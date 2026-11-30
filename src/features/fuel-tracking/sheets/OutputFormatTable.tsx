@@ -2,7 +2,7 @@
 // Tableau de Suivi Conso au format du fichier « Output App Fuel » : blocs INVENTAIRE, DONNÉES DE STOCK INITIAL et DONNÉES DE RAVITAILLEMENT.
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
-import type { ConsoRow, FiabiliteFuelSensor, MoisAnalyse, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRow, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -36,6 +36,26 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
   return <span title={tip} style={{ fontWeight: 700, color }}>{pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>;
 };
 
+// Relevé ENOC retenu (quantité et compteur) : le plus récent du jour entre le relevé de gardien et les refuelings ; d'où il vient au survol
+const POINT_LABEL: Record<ReleveEnocPoint["type"], string> = {
+  gardien: "relevé de gardien", avant: "niveau avant refueling", apres: "niveau après refueling",
+  apres_estime: "niveau après refueling estimé (niveau avant + quantité approuvée, demande non clôturée)",
+};
+const heureFr = (h: string | null | undefined) => (h ? `${fr(h.slice(0, 10))}${h.length > 10 ? ` à ${h.slice(11, 16)}` : ""}` : "heure inconnue");
+const releveEnoc = (v: number | null | undefined, rel: ReleveEnoc | null | undefined, quoi: "quantite" | "compteur", d = 0) => {
+  const p = quoi === "quantite" ? rel?.releve : rel?.releve_compteur;
+  const lines = [
+    p ? `Source : ENOC — ${POINT_LABEL[p.type]}${p.ref ? ` ${p.ref}` : ""}, ${heureFr(p.heure)}.` : "Aucun relevé ENOC utilisable ce jour-là.",
+    "Règle : relevé ENOC le plus récent du jour entre la société de gardiennage et les refuelings (niveau avant, niveau après).",
+    ...(rel?.nb_releves && rel.nb_releves > 1 ? [`${rel.nb_releves} relevés ENOC ce jour-là.`] : []),
+    ...(rel?.ecartes?.length ? ["Écartés : " + rel.ecartes.join(" ; ") + "."] : []),
+  ];
+  const tip = lines.join("\n");
+  if (v === null || v === undefined) return <span style={{ color: "#94A0B4" }} title={tip}>n.d.</span>;
+  return <span title={tip} style={p?.type === "apres_estime" ? { color: "#B7791F" } : undefined}>
+    {v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d })}{p?.type === "apres_estime" ? " *" : ""}</span>;
+};
+
 const INVENTAIRE: Col[] = [
   { h: "Nom du site", w: 150, f: "site_name", left: true, render: (r) => r.site_name ?? "—" },
   { h: "Région O&M", w: 110, f: "inventaire.region", render: (r) => txt(r.inventaire?.region) },
@@ -47,13 +67,13 @@ const INVENTAIRE: Col[] = [
 const STOCK_INITIAL: Col[] = [
   { h: "Date de Relevé Initiale", w: 95, f: "stock_initial_sources.date", render: (r) => fr(r.stock_initial_sources?.date) },
   { h: "Qtité laissée à la date initiale (relevé de terrain)", w: 115, f: "stock_initial_sources.terrain_l", tot: ["stock_initial_sources", "terrain_l"], render: (r) => num(r.stock_initial_sources?.terrain_l) },
-  { h: "Qtité laissée à la date initiale (Société de gardiennage)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => num(r.stock_initial_sources?.gardiennage_l) },
+  { h: "Qtité laissée à la date initiale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_initial_sources?.gardiennage_l, r.stock_initial_sources?.releve_enoc, "quantite") },
   { h: "Qtité laissée à la date initiale (Fuel Sensor FMS)", w: 115, f: "stock_initial_sources.fms_l", tot: ["stock_initial_sources", "fms_l"], render: (r) => num(r.stock_initial_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_initial_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_initial_sources?.fms_fiabilite_pct, r.stock_initial_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_initial_sources.retenue_l", tot: ["stock_initial_sources", "retenue_l"], render: (r) => <b>{num(r.stock_initial_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_initial_sources.source", left: true, render: (r) => txt(r.stock_initial_sources?.source) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
-  { h: "Relevé Visuel Compteur genset (Société de gardiennage)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => num(r.stock_initial_sources?.compteur_gardiennage_h, 2) },
+  { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_initial_sources?.compteur_gardiennage_h, r.stock_initial_sources?.releve_enoc, "compteur", 2) },
   { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => num(r.stock_initial_sources?.compteur_fms_h, 2) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => txt(r.stock_initial_sources?.source_compteur) },
@@ -64,13 +84,13 @@ const STOCK_FINAL: Col[] = [
     ? <span title="Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)">{fr(r.ravitaillement.date_finale_fichier)}</span>
     : <span style={{ color: "#94A0B4" }} title="Absente du fichier de clôture">n.d.</span>) },
   { h: "Qtité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
-  { h: "Qtité laissée à la date finale (Société de gardiennage)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => num(r.stock_final_sources?.gardiennage_l) },
+  { h: "Qtité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
   { h: "Qtité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_final_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_final_sources?.fms_fiabilite_pct, r.stock_final_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => txt(r.stock_final_sources?.source) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },
-  { h: "Relevé Visuel Compteur genset (Société de gardiennage)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => num(r.stock_final_sources?.compteur_gardiennage_h, 2) },
+  { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
   { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => num(r.stock_final_sources?.compteur_fms_h, 2) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_final_sources.compteur_retenu_h", tot: ["stock_final_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_final_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_final_sources.source_compteur", left: true, render: (r) => txt(r.stock_final_sources?.source_compteur) },
@@ -361,7 +381,11 @@ const SELECTION_ORIGINE: Record<string, string> = {
 const periodeEnoc = (r: ConsoRow) => (r.ravitaillement?.debut && r.ravitaillement?.fin
   ? `ENOC, du ${fr(r.ravitaillement.debut)} au ${fr(r.ravitaillement.fin)} (${r.ravitaillement.nb_mouvements_enoc ?? 0} mouvement(s) sur le site)`
   : "Pas de dates de relevé dans le fichier pour ce site : non calculé");
-const enoc = (v: (r: ConsoRow) => number | null | undefined) => (r: ConsoRow) => <span title={periodeEnoc(r)}>{num(v(r))}</span>;
+const enoc = (v: (r: ConsoRow) => number | null | undefined, col?: string) => (r: ConsoRow) => {
+  const corr = (r.ravitaillement?.corrections_refueling ?? []).filter((c) => c.colonne === col);
+  const tip = periodeEnoc(r) + (corr.length ? "\nCorrection (niveau après refueling retenu comme stock) : " + corr.map((c) => c.motif).join(" ; ") + "." : "");
+  return <span title={tip} style={corr.length ? { color: "#1F4E9E", fontWeight: 700 } : undefined}>{num(v(r))}{corr.length ? " ↺" : ""}</span>;
+};
 // Total QTE volée / vidangée : lues telles quelles sur la ligne du fichier de closing de la période ; ce sont elles qui entrent
 // dans la variation de stock. Période personnalisée (aucun bilan) : déclarations ENOC de la période (le fichier n'a que des totaux mensuels).
 const closing = (v: (r: ConsoRow) => number | null | undefined, champ: string, quoi: string) => (r: ConsoRow) => {
@@ -376,8 +400,8 @@ const closing = (v: (r: ConsoRow) => number | null | undefined, champ: string, q
     : `Source : fichier de closing — colonne « ${champ} » de la ligne du site${per}. Valeur utilisée dans la variation de stock (vols / vidanges ENOC mis de côté).`}>{num(x)}</span>;
 };
 const RAVITAILLEMENT: Col[] = [
-  { h: "Total Livraison Fuel EYDON", w: 105, f: "ravitaillement.eydon_l", tot: ["ravitaillement", "eydon_l"], render: enoc((r) => r.ravitaillement?.eydon_l) },
-  { h: "Total Livraison Fuel CARTE TOTAL", w: 105, f: "ravitaillement.carte_total_l", tot: ["ravitaillement", "carte_total_l"], render: enoc((r) => r.ravitaillement?.carte_total_l) },
+  { h: "Total Livraison Fuel EYDON", w: 105, f: "ravitaillement.eydon_l", tot: ["ravitaillement", "eydon_l"], render: enoc((r) => r.ravitaillement?.eydon_l, "eydon_l") },
+  { h: "Total Livraison Fuel CARTE TOTAL", w: 105, f: "ravitaillement.carte_total_l", tot: ["ravitaillement", "carte_total_l"], render: enoc((r) => r.ravitaillement?.carte_total_l, "carte_total_l") },
   { h: "Total Ajout", w: 90, f: "ravitaillement.ajout_l", tot: ["ravitaillement", "ajout_l"], render: enoc((r) => r.ravitaillement?.ajout_l) },
   { h: "Total Retrait", w: 90, f: "ravitaillement.retrait_l", tot: ["ravitaillement", "retrait_l"], render: enoc((r) => r.ravitaillement?.retrait_l) },
   { h: "Total QTE volée déclarée", w: 100, f: "ravitaillement.vole_retenu_l", tot: ["ravitaillement", "vole_retenu_l"],

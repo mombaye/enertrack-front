@@ -2216,13 +2216,20 @@ export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: numbe
   vole_l: number | null; fuite_l: number | null; vole_closing_l?: number | null; vidange_closing_l?: number | null; vole_retenu_l?: number | null; vidange_retenu_l?: number | null;
   pertes_source?: string | null; nb_mouvements_enoc: number | null; source: string | null; debut: string | null; fin: string | null;
   /** « Date de Relevé Finale » lue telle quelle dans la ligne du fichier de clôture (contrôle) ; null si absente du fichier. */
-  date_finale_fichier?: string | null };
+  date_finale_fichier?: string | null;
+  /** Refueling aligné sur le relevé ENOC retenu (niveau après refueling) : entrée retirée (relevé initial) ou ajoutée (relevé final). */
+  corrections_refueling?: Array<{ colonne: string; ref: string | null; delta_l: number; releve: "initial" | "final"; motif: string }> | null };
+
+/** Relevé ENOC retenu (le plus récent du jour entre gardien et refueling) : détail affiché au survol. */
+export type ReleveEnocPoint = { type: "gardien" | "avant" | "apres" | "apres_estime"; heure: string | null; ref?: string | null; quantite_l?: number | null };
+export type ReleveEnoc = { source: string | null; releve: ReleveEnocPoint | null; source_compteur: string | null; releve_compteur: ReleveEnocPoint | null;
+  nb_releves: number; ecartes: string[] | null };
 
 export type ConsoStockInitialSources = { date: string | null; terrain_l: number | null; gardiennage_l: number | null; fms_l: number | null;
   retenue_l: number | null; source: string | null; compteur_terrain_h?: number | null; compteur_gardiennage_h: number | null; compteur_fms_h: number | null;
   compteur_retenu_h: number | null; source_compteur: string | null;
   /** Fiabilité Fuel Sensor (%) : jours fiables ÷ 30 jours finissant à la date du relevé, données FMS seules. Affichage seulement. */
-  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor };
+  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; releve_enoc?: ReleveEnoc | null };
 
 export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
   fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];
