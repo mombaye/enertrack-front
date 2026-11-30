@@ -368,12 +368,22 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
   ];
 };
 // Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » (colonnes CE → CH du fichier Output App Fuel d'Ops) : target
-// Snowflake du mois, sinon fichier de clôture ; Delta = Target − Estimation (négatif = consommation au-dessus du target)
+// Snowflake du mois, sinon target calculé (fichier Fuel & Grid Targets), sinon fichier de clôture ; Delta = Target − Estimation (négatif = consommation au-dessus du target)
 const analyseTarget = (m?: MoisAnalyse): Col[] => {
   const n = m?.mois_n_libelle ?? "MOIS EN COURS", j = m?.jours_mois_n;
   const jtxt = j ? `${j} jours` : "nombre de jours du mois";
   const src = (r: ConsoRow) => r.analyse_target?.target_source ? `Source : ${r.analyse_target.target_source}` : "";
+  const fact = (r: ConsoRow) => r.analyse_target?.facturation_source ? `Source : ${r.analyse_target.facturation_source}` : "";
   return [
+    // Typologie / Puissance facturées : onglet « Akt Inv. Senegal » du fichier Fuel & Grid Targets (Configuration)
+    { h: "Typologie facturée", w: 130, f: "analyse_target.typologie_facturee", left: true,
+      render: (r) => r.analyse_target?.typologie_facturee
+        ? <span title={fact(r)}>{r.analyse_target.typologie_facturee}</span>
+        : <span style={{ color: "#94A0B4" }} title={r.analyse_target?.typologie_facturee_motif ?? "Fichier Fuel & Grid Targets non importé"}>n.d.</span> },
+    { h: "Puissance Facturée", w: 100, f: "analyse_target.puissance_facturee",
+      render: (r) => r.analyse_target?.puissance_facturee != null
+        ? <span title={fact(r)}>{r.analyse_target.puissance_facturee.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</span>
+        : <span style={{ color: "#94A0B4" }} title={r.analyse_target?.puissance_facturee_motif ?? "Fichier Fuel & Grid Targets non importé"}>n.d.</span> },
     { h: "Fuel target [L/jr]", w: 100, f: "analyse_target.target_l_j", tot: ["analyse_target", "target_l_j"],
       render: (r) => litres(r.analyse_target?.target_l_j, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
         : `Fuel target [L/mois] ÷ ${jtxt} (${n}). ${src(r)}`) },

@@ -2178,6 +2178,8 @@ export type ConsoRow = {
   /** Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » : target Snowflake (MTH_FUEL_TARGET du mois) sinon fichier de
    *  clôture ; Delta = Target − Estimation (négatif = au-dessus du target) ; alerte à ±200 L ; null avec sa raison si n.d. */
   analyse_target?: {
+    typologie_facturee?: string | null; puissance_facturee?: number | null; facturation_source?: string | null;
+    typologie_facturee_motif?: string | null; puissance_facturee_motif?: string | null;
     target_l_j: number | null; target_mois_l: number | null; target_source: string | null; target_motif: string | null;
     jours_mois_n: number | null; mois_n_libelle: string | null; estimation_mois_l: number | null; delta_l: number | null; delta_motif: string | null;
     seuil_alerte_l: number; alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null; alerte_detail: string | null };
