@@ -1268,6 +1268,46 @@ export async function getStockImports(params: { page?: number; limit?: number; s
   return data;
 }
 
+export type TargetCalcStatut = "target" | "non_facturee" | "non_calculable";
+export type TargetCalcSite = {
+  site_id: string;
+  site_id_fichier: string;
+  site_connu: boolean;
+  typologie_facturee: string | null;
+  puissance_facturee: number | null;
+  redevance_fuel: string | null;
+  statut: TargetCalcStatut;
+  methode: string | null;
+  target_annuel_l: number | null;
+  target_mensuel_l: number | null;
+  motif: string | null;
+  alertes: string[];
+};
+export type TargetsCalcResponse = {
+  fichier: {
+    id: number;
+    file_name: string;
+    received_at: string;
+    date_facture: string | null;
+    sites: number | null;
+    redevance_oui: number | null;
+    redevance_non_facturee: number | null;
+    targets_kpis: number | null;
+    targets_abaque: number | null;
+    non_calculables: number | null;
+    sites_inconnus: number | null;
+  } | null;
+  regle: string;
+  data: TargetCalcSite[];
+  pagination: Pagination;
+};
+
+/** Fichier « Fuel & Grid Targets » en vigueur et, par site, typologie / puissance facturées et target fuel calculé. */
+export async function getTargetsCalc(params: { q?: string; filtre?: "tous" | TargetCalcStatut; page?: number; limit?: number }) {
+  const { data } = await api.get<TargetsCalcResponse>(`${BASE}/stock/targets-calcules/`, { params: cleanParams(params) });
+  return data;
+}
+
 export async function uploadStockImport(file: File, sourceType: Exclude<ImportSourceType, "ENOC">) {
   const fd = new FormData();
   fd.append("file", file);
@@ -2135,6 +2175,12 @@ export type ConsoRow = {
     /** Alerte App Fuel du bloc mensuel : « Conforme » si |Delta| < seuil (200 L, consigne du fichier Output App Fuel), « En écart » sinon,
      *  « Variation négative » prioritaire ; null si Delta n.d. (raison dans alerte_motif). */
     seuil_alerte_l?: number; alerte?: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif?: string | null; alerte_detail?: string | null };
+  /** Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » : target Snowflake (MTH_FUEL_TARGET du mois) sinon fichier de
+   *  clôture ; Delta = Target − Estimation (négatif = au-dessus du target) ; alerte à ±200 L ; null avec sa raison si n.d. */
+  analyse_target?: {
+    target_l_j: number | null; target_mois_l: number | null; target_source: string | null; target_motif: string | null;
+    jours_mois_n: number | null; mois_n_libelle: string | null; estimation_mois_l: number | null; delta_l: number | null; delta_motif: string | null;
+    seuil_alerte_l: number; alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null; alerte_detail: string | null };
   ravitaillement?: ConsoRavitaillement;
   site_id: string;
   site_name: string | null;

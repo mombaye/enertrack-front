@@ -367,6 +367,28 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
     { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_mensuelle?.alerte, r.analyse_mensuelle?.alerte_detail) },
   ];
 };
+// Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » (colonnes CE → CH du fichier Output App Fuel d'Ops) : target
+// Snowflake du mois, sinon fichier de clôture ; Delta = Target − Estimation (négatif = consommation au-dessus du target)
+const analyseTarget = (m?: MoisAnalyse): Col[] => {
+  const n = m?.mois_n_libelle ?? "MOIS EN COURS", j = m?.jours_mois_n;
+  const jtxt = j ? `${j} jours` : "nombre de jours du mois";
+  const src = (r: ConsoRow) => r.analyse_target?.target_source ? `Source : ${r.analyse_target.target_source}` : "";
+  return [
+    { h: "Fuel target [L/jr]", w: 100, f: "analyse_target.target_l_j", tot: ["analyse_target", "target_l_j"],
+      render: (r) => litres(r.analyse_target?.target_l_j, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
+        : `Fuel target [L/mois] ÷ ${jtxt} (${n}). ${src(r)}`) },
+    { h: "Fuel target [L/mois]", w: 110, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
+      render: (r) => litres(r.analyse_target?.target_mois_l, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
+        : `Fuel target [L/jr] × ${jtxt}. ${src(r)}`, true) },
+    { h: `Delta conso ${n} Vs Target`, w: 130, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
+      render: (r) => litres(r.analyse_target?.delta_l, r.analyse_target?.delta_motif ?? `Fuel target [L/mois] − Estimation Consommation Mois de ${n}`, true,
+        `consommation estimée en ${n.toLowerCase()} au-dessus du target`) },
+    // Consigne du fichier Output App Fuel (colonne CG) : conforme si −200 L < Delta < 200 L, en écart au-delà
+    { h: "Alerte App Fuel", w: 160, f: "analyse_target.alerte", tot: ["analyse_target", "alerte"],
+      render: (r) => alerteBadge(r.analyse_target?.alerte, r.analyse_target?.alerte_motif, `Delta conso ${n} Vs Target n.d.`) },
+    { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_target?.alerte, r.analyse_target?.alerte_detail) },
+  ];
+};
 const SELECTION_LABEL: Record<string, string> = {
   PUISSANCE_MEDIANE_GE: "puissance médiane GE", PUISSANCE_MEDIANE_REDRESSEUR: "puissance médiane redresseur",
   LOAD_DC_PLUS_RECHARGE_BATTERIE: "Load DC telco + Recharge batterie", LOAD_DC_SEUL: "Load DC telco seul (recharge batterie n.d.)",
@@ -474,6 +496,7 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
     { name: "ESTIMATION CONSOMMATION FUEL THEORIQUE", cols: ESTIMATION_THEORIQUE },
     { name: "ANALYSE VARIATION DE STOCK Vs ESTIMATION THEORIQUE", cols: ANALYSE_VARIATION },
     { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRECEDENT", cols: analyseMensuelle(mois) },
+    { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET", cols: analyseTarget(mois) },
   ];
   const all = groups.flatMap((g) => g.cols);
   // Colonne vide entre deux blocs : séparation visuelle nette (aucune donnée, ignorée par les lecteurs d'écran)
