@@ -331,6 +331,15 @@ function alerteDetail(alerte: string | null | undefined, d: string | null | unde
 }
 // Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (colonnes BX → CB du fichier
 // Output App Fuel d'Ops) : en-têtes construits avec les mois de la période affichée (jamais figés) ; n.d. avec sa raison au survol
+// Colonne « Seuil de tolérance Alerte (L) » du bloc « Vs TARGET » : comme la partie variation de stock, formule choisie dans la
+// liste déroulante de l'en-tête (appliquée à tous les sites), base = Fuel target [L/mois] ; défaut 200 L fixe (consigne Ops)
+const seuilTargetCol = (deltaLib: string): Col => ({
+  h: "Seuil de tolérance Alerte (L)", w: 150, f: "analyse_target.tolerance_l", render: (r) => {
+    const a = r.analyse_target;
+    if (a?.tolerance_l == null) return <span style={{ color: "#94A0B4" }} title={a?.tolerance_motif ?? "Target n.d. : seuil non calculable"}>n.d.</span>;
+    return <span title={`${a.tolerance_formule ?? ""} — « Conforme » si |${deltaLib}| < seuil, « En écart » au-delà`}>
+      {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
+  } });
 const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
   const n = m?.mois_n_libelle ?? "MOIS EN COURS", n1 = m?.mois_n1_libelle ?? "MOIS PRÉCÉDENT", j = m?.jours_mois_n;
   const jtxt = j ? `${j} jours` : "nombre de jours du mois";
@@ -393,7 +402,8 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
     { h: `Delta conso ${n} Vs Target`, w: 130, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
       render: (r) => litres(r.analyse_target?.delta_l, r.analyse_target?.delta_motif ?? `Fuel target [L/mois] − Estimation Consommation Mois de ${n}`, true,
         `consommation estimée en ${n.toLowerCase()} au-dessus du target`) },
-    // Consigne du fichier Output App Fuel (colonne CG) : conforme si −200 L < Delta < 200 L, en écart au-delà
+    seuilTargetCol(`Delta conso ${n} Vs Target`),
+    // Consigne du fichier Output App Fuel (colonne CG) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà
     { h: "Alerte App Fuel", w: 160, f: "analyse_target.alerte", tot: ["analyse_target", "alerte"],
       render: (r) => alerteBadge(r.analyse_target?.alerte, r.analyse_target?.alerte_motif, `Delta conso ${n} Vs Target n.d.`) },
     { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_target?.alerte, r.analyse_target?.alerte_detail) },
@@ -450,11 +460,18 @@ const RAVITAILLEMENT: Col[] = [
     render: closing((r) => r.ravitaillement?.vidange_retenu_l, "Qté vidangée / Fuite / Écart de stock", "vidanges / fuites") },
 ];
 
-export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois }: {
+export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois,
+  seuilTarget, onSeuilTarget }: {
   rows: ConsoRow[]; onDetail: (r: ConsoRow) => void; totaux?: ConsoTotaux; nbSites?: number;
   mois?: MoisAnalyse;   // mois N / N-1 de la période affichée (en-têtes du bloc d'analyse mensuelle)
   seuil?: SeuilAlerte; onSeuil?: (code: string) => void;   // liste déroulante « Seuil de tolérance Alerte » : appliqué à tous les sites
+  seuilTarget?: SeuilAlerte; onSeuilTarget?: (code: string) => void;     // idem, bloc mensuel Vs TARGET (base = target du mois)
 } & ColFilterProps) {
+  // Liste déroulante de seuil par colonne : variation de stock et bloc mensuel Vs TARGET
+  const seuilMenus: Record<string, { s?: SeuilAlerte; on?: (code: string) => void; label: string }> = {
+    "analyse_variation.tolerance_l": { s: seuil, on: onSeuil, label: "Formule du seuil de tolérance (tous les sites)" },
+    "analyse_target.tolerance_l": { s: seuilTarget, on: onSeuilTarget, label: "Formule du seuil de tolérance Vs target (tous les sites)" },
+  };
   const [menu, setMenu] = useState<{ key: string; title: string; anchor: DOMRect } | null>(null);
   // En-tête de colonne + bouton ▼ (filtre « comme Excel ») ; bouton plein quand un filtre est actif sur la colonne :
   // un clic sur ce même bouton enlève alors le filtre de la colonne
@@ -540,14 +557,17 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
               <Fragment key={g.name}>
                 <th aria-hidden style={{ ...gap, position: "sticky", top: TOT_H + 30, zIndex: 2 }} />
                 {g.cols.map((c) => <th key={c.h} scope="col" style={{ ...th, minWidth: c.w, maxWidth: c.w }}>{head(c.h, c.f)}
-                  {c.f === "analyse_variation.tolerance_l" && seuil && onSeuil && (
-                    <select aria-label="Formule du seuil de tolérance (tous les sites)" value={seuil.code} onChange={(e) => onSeuil(e.target.value)}
-                      title={`Formule appliquée à tous les sites : ${seuil.options.find((o) => o.code === seuil.code)?.libelle ?? ""}`}
-                      style={{ display: "block", width: "100%", marginTop: 5, fontSize: 10.5, fontWeight: 600, padding: "2px 3px", borderRadius: 5,
-                        border: "1px solid #8EA9DB", background: seuil.code === seuil.defaut ? "#fff" : "#FFC000", color: "#000", cursor: "pointer" }}>
-                      {seuil.options.map((o) => <option key={o.code} value={o.code}>{o.libelle}</option>)}
-                    </select>
-                  )}</th>)}
+                  {c.f && seuilMenus[c.f]?.s && seuilMenus[c.f]?.on && (() => {
+                    const { s, on, label } = seuilMenus[c.f!] as { s: SeuilAlerte; on: (code: string) => void; label: string };
+                    return (
+                      <select aria-label={label} value={s.code} onChange={(e) => on(e.target.value)}
+                        title={`Appliqué à tous les sites : ${s.options.find((o) => o.code === s.code)?.libelle ?? ""}`}
+                        style={{ display: "block", width: "100%", marginTop: 5, fontSize: 10.5, fontWeight: 600, padding: "2px 3px", borderRadius: 5,
+                          border: "1px solid #8EA9DB", background: s.code === s.defaut ? "#fff" : "#FFC000", color: "#000", cursor: "pointer" }}>
+                        {s.options.map((o) => <option key={o.code} value={o.code}>{o.libelle}</option>)}
+                      </select>
+                    );
+                  })()}</th>)}
               </Fragment>
             ))}
           </tr>
