@@ -2131,7 +2131,10 @@ export type ConsoRow = {
     mois_n: string | null; mois_n_libelle: string | null; jours_mois_n: number | null; estimation_mois_l: number | null;
     mois_n1: string | null; mois_n1_libelle: string | null; conso_n1_l: number | null; jours_n1: number | null;
     periode_n1: [string | null, string | null] | null; fichier_n1?: string | null; formule_n1_coherente?: boolean | null;
-    equivalent_n1_l: number | null; equivalent_n1_motif: string | null; delta_l: number | null; delta_motif: string | null };
+    equivalent_n1_l: number | null; equivalent_n1_motif: string | null; delta_l: number | null; delta_motif: string | null;
+    /** Alerte App Fuel du bloc mensuel : « Conforme » si |Delta| < seuil (200 L, consigne du fichier Output App Fuel), « En écart » sinon,
+     *  « Variation négative » prioritaire ; null si Delta n.d. (raison dans alerte_motif). */
+    seuil_alerte_l?: number; alerte?: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif?: string | null; alerte_detail?: string | null };
   ravitaillement?: ConsoRavitaillement;
   site_id: string;
   site_name: string | null;

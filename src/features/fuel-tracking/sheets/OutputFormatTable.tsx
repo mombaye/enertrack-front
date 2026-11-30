@@ -307,26 +307,28 @@ const ANALYSE_VARIATION: Col[] = [
       {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
   } },
   // Process validation conso fuel : conforme si |Variation de stock − Consommation théorique| ≤ max(50 L ; 5 %)
-  { h: "Alerte App Fuel", w: 160, f: "analyse_variation.alerte", tot: ["analyse_variation", "alerte"], render: (r) => {
-    const a = r.analyse_variation;
-    if (!a?.alerte) return <span style={{ color: "#94A0B4" }} title={a?.alerte_motif ?? "Variation de stock ou conso théorique n.d."}>n.d.</span>;
-    // Variation de stock négative : alerte à part (violet), stock ou mouvement à corriger avant toute comparaison
-    if (a.alerte === "Variation négative") return <span title={a.alerte_motif ?? undefined} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
-      background: "#F3E8FF", color: "#6B21A8", border: "1px solid #C4B5FD" }}>⊖ Variation négative</span>;
-    const ecart = a.alerte === "En écart";
-    return <span title={a.alerte_motif ?? undefined} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
-      background: ecart ? "#FDE8E8" : "#E6F4EA", color: ecart ? "#B42318" : "#1E7B3C" }}>{ecart ? "⚠ En écart" : "✓ Conforme"}</span>;
-  } },
+  { h: "Alerte App Fuel", w: 160, f: "analyse_variation.alerte", tot: ["analyse_variation", "alerte"],
+    render: (r) => alerteBadge(r.analyse_variation?.alerte, r.analyse_variation?.alerte_motif, "Variation de stock ou conso théorique n.d.") },
   // Détail de l'alerte en langage clair, affiché en entier (retour à la ligne), liseré de la couleur de l'alerte
-  { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => {
-    const a = r.analyse_variation;
-    const d = a?.alerte_detail;
-    if (!d) return <span style={{ color: "#94A0B4" }}>n.d.</span>;
-    const color = a?.alerte === "Variation négative" ? "#6B21A8" : a?.alerte === "En écart" ? "#B42318" : a?.alerte === "Conforme" ? "#1E7B3C" : "#94A0B4";
-    return <span style={{ display: "block", width: 424, whiteSpace: "normal", lineHeight: 1.35, textAlign: "left", paddingLeft: 7,
-      borderLeft: `3px solid ${color}`, color: a?.alerte ? "#1B2433" : "#6B7A90" }}>{d}</span>;
-  } },
+  { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_variation?.alerte, r.analyse_variation?.alerte_detail) },
 ];
+// Badge « Alerte App Fuel » (analyse variation et analyse mensuelle) ; survol = motif / détail ; n.d. si non calculable
+function alerteBadge(alerte: string | null | undefined, tip: string | null | undefined, nd: string) {
+  if (!alerte) return <span style={{ color: "#94A0B4" }} title={tip ?? nd}>n.d.</span>;
+  // Variation de stock négative : alerte à part (violet), stock ou mouvement à corriger avant toute comparaison
+  if (alerte === "Variation négative") return <span title={tip ?? undefined} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
+    background: "#F3E8FF", color: "#6B21A8", border: "1px solid #C4B5FD" }}>⊖ Variation négative</span>;
+  const ecart = alerte === "En écart";
+  return <span title={tip ?? undefined} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
+    background: ecart ? "#FDE8E8" : "#E6F4EA", color: ecart ? "#B42318" : "#1E7B3C" }}>{ecart ? "⚠ En écart" : "✓ Conforme"}</span>;
+}
+// Détail de l'Alerte App Fuel en langage clair, affiché en entier (retour à la ligne), liseré de la couleur de l'alerte
+function alerteDetail(alerte: string | null | undefined, d: string | null | undefined) {
+  if (!d) return <span style={{ color: "#94A0B4" }}>n.d.</span>;
+  const color = alerte === "Variation négative" ? "#6B21A8" : alerte === "En écart" ? "#B42318" : alerte === "Conforme" ? "#1E7B3C" : "#94A0B4";
+  return <span style={{ display: "block", width: 424, whiteSpace: "normal", lineHeight: 1.35, textAlign: "left", paddingLeft: 7,
+    borderLeft: `3px solid ${color}`, color: alerte ? "#1B2433" : "#6B7A90" }}>{d}</span>;
+}
 // Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (colonnes BX → CB du fichier
 // Output App Fuel d'Ops) : en-têtes construits avec les mois de la période affichée (jamais figés) ; n.d. avec sa raison au survol
 const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
@@ -357,6 +359,12 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
       render: (r) => litres(r.analyse_mensuelle?.delta_l, r.analyse_mensuelle?.delta_motif
         ?? `Estimation Consommation Mois de ${n} − Equivalent consommation Mois de ${n1}`, true,
         `consommation estimée en ${n.toLowerCase()} inférieure au mois précédent (${n1.toLowerCase()})`) },
+    // Consigne du fichier Output App Fuel (colonne CB) : conforme si −200 L < Delta < 200 L, en écart au-delà (hausse ou baisse)
+    { h: "Alerte App Fuel", w: 160, f: "analyse_mensuelle.alerte", tot: ["analyse_mensuelle", "alerte"], render: (r) => {
+      const a = r.analyse_mensuelle;
+      return alerteBadge(a?.alerte, a?.alerte_motif, `Delta conso ${n} Vs ${n1} n.d.`);
+    } },
+    { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_mensuelle?.alerte, r.analyse_mensuelle?.alerte_detail) },
   ];
 };
 const SELECTION_LABEL: Record<string, string> = {
