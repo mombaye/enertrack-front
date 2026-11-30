@@ -485,7 +485,8 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
           <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
-            seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)} />
+            seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)}
+            seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />
         </div>
         <nav aria-label="Pagination des sites" style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center", padding: "8px 12px", fontSize: 12, color: FT.textMid }}>
           <span>

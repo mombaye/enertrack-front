@@ -2172,9 +2172,9 @@ export type ConsoRow = {
     mois_n1: string | null; mois_n1_libelle: string | null; conso_n1_l: number | null; jours_n1: number | null;
     periode_n1: [string | null, string | null] | null; fichier_n1?: string | null; formule_n1_coherente?: boolean | null;
     equivalent_n1_l: number | null; equivalent_n1_motif: string | null; delta_l: number | null; delta_motif: string | null;
-    /** Alerte App Fuel du bloc mensuel : « Conforme » si |Delta| < seuil (200 L, consigne du fichier Output App Fuel), « En écart » sinon,
-     *  « Variation négative » prioritaire ; null si Delta n.d. (raison dans alerte_motif). */
-    seuil_alerte_l?: number; seuil_code?: string; alerte?: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif?: string | null; alerte_detail?: string | null };
+    /** Alerte App Fuel du bloc mensuel : « Conforme » si |Delta| < seuil (choisi à l'écran, base = équivalent N-1 ; défaut 200 L,
+     *  consigne du fichier Output App Fuel), « En écart » sinon, « Variation négative » prioritaire ; null si Delta n.d. (raison dans alerte_motif). */
+    seuil_alerte_l?: number | null; seuil_code?: string; tolerance_l?: number | null; tolerance_formule?: string | null; tolerance_motif?: string | null; alerte?: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif?: string | null; alerte_detail?: string | null };
   /** Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » : target Snowflake (MTH_FUEL_TARGET du mois) sinon fichier de
    *  clôture ; Delta = Target − Estimation (négatif = au-dessus du target) ; alerte à ±200 L ; null avec sa raison si n.d. */
   analyse_target?: {
@@ -2301,6 +2301,7 @@ export type ConsoResponse = {
   analyse_mensuelle?: MoisAnalyse;   // libellés des mois N / N-1 du bloc d'analyse mensuelle
   seuil_alerte?: SeuilAlerte;   // seuil de tolérance de l'Alerte App Fuel appliqué à tous les sites + choix possibles
   seuil_alerte_target?: SeuilAlerte;    // seuil de tolérance du bloc Vs TARGET appliqué à tous les sites + choix possibles
+  seuil_alerte_mensuel?: SeuilAlerte;   // seuil de tolérance du bloc Vs mois précédent appliqué à tous les sites + choix possibles
   kpis_closing?: ClosingKpis | null;
   detail?: string;
   fraicheur?: ConsoFraicheur;
@@ -2332,6 +2333,7 @@ export type ConsoFilters = {
   filtres_colonnes?: string;   // JSON {colonne: [valeurs cochées]} (filtres « comme Excel » des en-têtes)
   seuil?: string;              // seuil de tolérance de l'Alerte App Fuel (code « minimum L_pourcentage »), tous les sites
   seuil_target?: string;       // seuil de tolérance du bloc Vs TARGET (code « minimum L_pourcentage » du target), tous les sites
+  seuil_mensuel?: string;      // seuil de tolérance du bloc Vs mois précédent (code « minimum L_pourcentage » de l'équivalent N-1)
 };
 
 /** Valeurs d'une colonne du tableau Suivi Conso (bouton ▼ de l'en-tête), parmi les sites retenus par les autres filtres. */

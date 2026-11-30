@@ -329,17 +329,18 @@ function alerteDetail(alerte: string | null | undefined, d: string | null | unde
   return <span style={{ display: "block", width: 424, whiteSpace: "normal", lineHeight: 1.35, textAlign: "left", paddingLeft: 7,
     borderLeft: `3px solid ${color}`, color: alerte ? "#1B2433" : "#6B7A90" }}>{d}</span>;
 }
-// Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (colonnes BX → CB du fichier
-// Output App Fuel d'Ops) : en-têtes construits avec les mois de la période affichée (jamais figés) ; n.d. avec sa raison au survol
-// Colonne « Seuil de tolérance Alerte (L) » du bloc « Vs TARGET » : comme la partie variation de stock, formule choisie dans la
-// liste déroulante de l'en-tête (appliquée à tous les sites), base = Fuel target [L/mois] ; défaut 200 L fixe (consigne Ops)
-const seuilTargetCol = (deltaLib: string): Col => ({
-  h: "Seuil de tolérance Alerte (L)", w: 150, f: "analyse_target.tolerance_l", render: (r) => {
-    const a = r.analyse_target;
-    if (a?.tolerance_l == null) return <span style={{ color: "#94A0B4" }} title={a?.tolerance_motif ?? "Target n.d. : seuil non calculable"}>n.d.</span>;
+// Colonne « Seuil de tolérance Alerte (L) » des blocs « Vs mois précédent » et « Vs TARGET » : comme la partie variation de stock,
+// formule choisie dans la liste déroulante de l'en-tête (appliquée à tous les sites), base = équivalent N-1 ou Fuel target [L/mois] ;
+// défaut 200 L fixe (consigne du fichier Output App Fuel)
+const seuilBlocCol = (bloc: "analyse_mensuelle" | "analyse_target", deltaLib: string, nd: string): Col => ({
+  h: "Seuil de tolérance Alerte (L)", w: 150, f: `${bloc}.tolerance_l`, render: (r) => {
+    const a = r[bloc];
+    if (a?.tolerance_l == null) return <span style={{ color: "#94A0B4" }} title={a?.tolerance_motif ?? nd}>n.d.</span>;
     return <span title={`${a.tolerance_formule ?? ""} — « Conforme » si |${deltaLib}| < seuil, « En écart » au-delà`}>
       {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
   } });
+// Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (colonnes BX → CB du fichier
+// Output App Fuel d'Ops) : en-têtes construits avec les mois de la période affichée (jamais figés) ; n.d. avec sa raison au survol
 const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
   const n = m?.mois_n_libelle ?? "MOIS EN COURS", n1 = m?.mois_n1_libelle ?? "MOIS PRÉCÉDENT", j = m?.jours_mois_n;
   const jtxt = j ? `${j} jours` : "nombre de jours du mois";
@@ -368,7 +369,8 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
       render: (r) => litres(r.analyse_mensuelle?.delta_l, r.analyse_mensuelle?.delta_motif
         ?? `Estimation Consommation Mois de ${n} − Equivalent consommation Mois de ${n1}`, true,
         `consommation estimée en ${n.toLowerCase()} inférieure au mois précédent (${n1.toLowerCase()})`) },
-    // Consigne du fichier Output App Fuel (colonne CB) : conforme si −200 L < Delta < 200 L, en écart au-delà (hausse ou baisse)
+    seuilBlocCol("analyse_mensuelle", `Delta conso ${n} Vs ${n1}`, "Équivalent N-1 n.d. : seuil non calculable"),
+    // Consigne du fichier Output App Fuel (colonne CB) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà (hausse ou baisse)
     { h: "Alerte App Fuel", w: 160, f: "analyse_mensuelle.alerte", tot: ["analyse_mensuelle", "alerte"], render: (r) => {
       const a = r.analyse_mensuelle;
       return alerteBadge(a?.alerte, a?.alerte_motif, `Delta conso ${n} Vs ${n1} n.d.`);
@@ -402,7 +404,7 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
     { h: `Delta conso ${n} Vs Target`, w: 130, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
       render: (r) => litres(r.analyse_target?.delta_l, r.analyse_target?.delta_motif ?? `Fuel target [L/mois] − Estimation Consommation Mois de ${n}`, true,
         `consommation estimée en ${n.toLowerCase()} au-dessus du target`) },
-    seuilTargetCol(`Delta conso ${n} Vs Target`),
+    seuilBlocCol("analyse_target", `Delta conso ${n} Vs Target`, "Target n.d. : seuil non calculable"),
     // Consigne du fichier Output App Fuel (colonne CG) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà
     { h: "Alerte App Fuel", w: 160, f: "analyse_target.alerte", tot: ["analyse_target", "alerte"],
       render: (r) => alerteBadge(r.analyse_target?.alerte, r.analyse_target?.alerte_motif, `Delta conso ${n} Vs Target n.d.`) },
@@ -461,15 +463,17 @@ const RAVITAILLEMENT: Col[] = [
 ];
 
 export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois,
-  seuilTarget, onSeuilTarget }: {
+  seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel }: {
   rows: ConsoRow[]; onDetail: (r: ConsoRow) => void; totaux?: ConsoTotaux; nbSites?: number;
   mois?: MoisAnalyse;   // mois N / N-1 de la période affichée (en-têtes du bloc d'analyse mensuelle)
   seuil?: SeuilAlerte; onSeuil?: (code: string) => void;   // liste déroulante « Seuil de tolérance Alerte » : appliqué à tous les sites
   seuilTarget?: SeuilAlerte; onSeuilTarget?: (code: string) => void;     // idem, bloc mensuel Vs TARGET (base = target du mois)
+  seuilMensuel?: SeuilAlerte; onSeuilMensuel?: (code: string) => void;   // idem, bloc Vs mois précédent (base = équivalent N-1)
 } & ColFilterProps) {
-  // Liste déroulante de seuil par colonne : variation de stock et bloc mensuel Vs TARGET
+  // Liste déroulante de seuil par colonne : variation de stock, bloc Vs mois précédent et bloc Vs TARGET
   const seuilMenus: Record<string, { s?: SeuilAlerte; on?: (code: string) => void; label: string }> = {
     "analyse_variation.tolerance_l": { s: seuil, on: onSeuil, label: "Formule du seuil de tolérance (tous les sites)" },
+    "analyse_mensuelle.tolerance_l": { s: seuilMensuel, on: onSeuilMensuel, label: "Formule du seuil de tolérance Vs mois précédent (tous les sites)" },
     "analyse_target.tolerance_l": { s: seuilTarget, on: onSeuilTarget, label: "Formule du seuil de tolérance Vs target (tous les sites)" },
   };
   const [menu, setMenu] = useState<{ key: string; title: string; anchor: DOMRect } | null>(null);
