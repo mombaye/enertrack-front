@@ -2,7 +2,7 @@
 // Tableau de Suivi Conso au format du fichier « Output App Fuel » : blocs INVENTAIRE, DONNÉES DE STOCK INITIAL et DONNÉES DE RAVITAILLEMENT.
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
-import type { ConsoRow, MoisAnalyse, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRow, FiabiliteFuelSensor, MoisAnalyse, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -19,6 +19,23 @@ type ColFilterProps = { colFilters?: ColFilters; onColFilter?: (key: string, val
 export type ConsoTotaux = Record<string, Record<string, { total: number | null; sites: number; comptage?: boolean; oui?: boolean; valeur?: string;
   autres?: Record<string, number> }>> | null | undefined;
 
+// Fiabilité Fuel Sensor (%) : calculée avec les seules données FMS, affichée pour information (n'entre dans aucun calcul) ;
+// le survol explique les paramètres pris en compte
+const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | undefined) => {
+  if (pct === null || pct === undefined) {
+    return <span style={{ color: "#94A0B4" }} title={`Fiabilité Fuel Sensor n.d. : ${f?.fiabilite_motif ?? "lecture FMS en cours"}`}>n.d.</span>;
+  }
+  const ecarts = Object.entries(f?.fiabilite_ecarts ?? {});
+  const tip = [
+    `Fiabilité Fuel Sensor = ${f?.fiabilite_jours_fiables ?? "?"} jour(s) fiable(s) sur ${f?.fiabilite_jours ?? 30} (du ${fr(f?.fiabilite_debut)} au ${fr(f?.fiabilite_fin)}) = ${pct.toLocaleString("fr-FR")} %.`,
+    "Un jour est fiable si :", ...(f?.fiabilite_criteres ?? []).map((c) => `  • ${c}`),
+    ecarts.length ? `Jours non fiables : ${ecarts.map(([k, n]) => `${n} × ${k}`).join(" ; ")}.` : "Aucun jour non fiable.",
+    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Indicatif : n'entre pas dans le choix du stock retenu.",
+  ].join("\n");
+  const color = pct >= 80 ? "#1E7B3C" : pct >= 50 ? "#B7791F" : "#B42318";
+  return <span title={tip} style={{ fontWeight: 700, color }}>{pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>;
+};
+
 const INVENTAIRE: Col[] = [
   { h: "Nom du site", w: 150, f: "site_name", left: true, render: (r) => r.site_name ?? "—" },
   { h: "Région O&M", w: 110, f: "inventaire.region", render: (r) => txt(r.inventaire?.region) },
@@ -32,6 +49,7 @@ const STOCK_INITIAL: Col[] = [
   { h: "Qtité laissée à la date initiale (relevé de terrain)", w: 115, f: "stock_initial_sources.terrain_l", tot: ["stock_initial_sources", "terrain_l"], render: (r) => num(r.stock_initial_sources?.terrain_l) },
   { h: "Qtité laissée à la date initiale (Société de gardiennage)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => num(r.stock_initial_sources?.gardiennage_l) },
   { h: "Qtité laissée à la date initiale (Fuel Sensor FMS)", w: 115, f: "stock_initial_sources.fms_l", tot: ["stock_initial_sources", "fms_l"], render: (r) => num(r.stock_initial_sources?.fms_l) },
+  { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_initial_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_initial_sources?.fms_fiabilite_pct, r.stock_initial_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_initial_sources.retenue_l", tot: ["stock_initial_sources", "retenue_l"], render: (r) => <b>{num(r.stock_initial_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_initial_sources.source", left: true, render: (r) => txt(r.stock_initial_sources?.source) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
@@ -48,6 +66,7 @@ const STOCK_FINAL: Col[] = [
   { h: "Qtité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
   { h: "Qtité laissée à la date finale (Société de gardiennage)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => num(r.stock_final_sources?.gardiennage_l) },
   { h: "Qtité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
+  { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_final_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_final_sources?.fms_fiabilite_pct, r.stock_final_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => txt(r.stock_final_sources?.source) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },

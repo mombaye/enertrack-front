@@ -2220,7 +2220,13 @@ export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: numbe
 
 export type ConsoStockInitialSources = { date: string | null; terrain_l: number | null; gardiennage_l: number | null; fms_l: number | null;
   retenue_l: number | null; source: string | null; compteur_terrain_h?: number | null; compteur_gardiennage_h: number | null; compteur_fms_h: number | null;
-  compteur_retenu_h: number | null; source_compteur: string | null };
+  compteur_retenu_h: number | null; source_compteur: string | null;
+  /** Fiabilité Fuel Sensor (%) : jours fiables ÷ 30 jours finissant à la date du relevé, données FMS seules. Affichage seulement. */
+  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor };
+
+export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
+  fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];
+  fiabilite_ecarts?: Record<string, number> };
 
 export type SeuilAlerte = { code: string; defaut: string; options: Array<{ code: string; libelle: string }> };
 /** Mois N (période affichée) et N-1 des en-têtes du bloc d'analyse mensuelle : jamais figés. */
