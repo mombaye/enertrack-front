@@ -13,7 +13,7 @@ import { actionBtn, Dash, fmtDateTime, Num, tdStyle, thStyle } from "./stockRegi
 
 const STATUT: Record<TargetCalcStatut, { label: string; color: string; bg: string }> = {
   target: { label: "Target calculé", color: FT.green, bg: "rgba(22,163,74,.10)" },
-  non_facturee: { label: "Pas de target (redevance 0, sans New Target)", color: FT.textMid, bg: FT.slateL },
+  non_facturee: { label: "Pas de target (redevance 0, hors KPIs / New Target)", color: FT.textMid, bg: FT.slateL },
   non_calculable: { label: "Non calculable", color: FT.orange, bg: "rgba(234,88,12,.10)" },
 };
 
@@ -78,7 +78,7 @@ export function TargetsFuelGridCard() {
       <SheetTitle
         icon={<Target size={17} />}
         title="Configuration — Targets Fuel & Grid (target fuel par site)"
-        subtitle="Importer le fichier « ESCO Senegal — Fuel & Grid Targets » (onglets Akt Inv. Senegal, KPIs par site, Senegal grid&fuel, New Target Senegal). Priorité aux nouveaux targets de l'onglet « New Target Senegal » (÷ 12), même sans redevance fuel ; sinon, pour chaque site dont la « Redevance Fuel facturée » est « Oui », le target est calculé (KPIs par site, sinon abaque, ÷ 12). Redevance « 0 » sans New Target : pas de target. Repris dans le Suivi Carburant, bloc « Vs TARGET » (New Target en premier, puis Snowflake). Le fichier le plus récent (Date Facture) fait foi."
+        subtitle="Importer le fichier « ESCO Senegal — Fuel & Grid Targets » (onglets Akt Inv. Senegal, KPIs par site, Senegal grid&fuel, New Target Senegal). Target annuel ÷ 12, dans cet ordre : 1. onglet « KPIs par site », 2. onglet « New Target Senegal » (ces deux onglets quelle que soit la redevance fuel), 3. abaque si la « Redevance Fuel facturée » est « Oui ». Redevance « 0 » hors KPIs / New Target : pas de target. Même résultat que la colonne « Reference Monthly Fuel Targets » du closing. Repris dans le Suivi Carburant, bloc « Vs TARGET » (KPIs / New Target en premier, puis Snowflake). Le fichier le plus récent (Date Facture) fait foi."
       />
       <div style={{ marginTop: 16, display: "grid", gap: 12 }}>
         <label htmlFor="targets-file" style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "16px", borderRadius: FT.radius,
@@ -114,7 +114,7 @@ export function TargetsFuelGridCard() {
               <span>Date facture : <strong style={{ color: FT.text }}>{fmtDay(f.date_facture) ?? "—"}</strong></span>
               <span>Importé le {fmtDateTime(f.received_at, true)}</span>
               <span>{f.sites ?? 0} sites · <strong style={{ color: FT.green }}>{(f.targets_new ?? 0) + (f.targets_kpis ?? 0) + (f.targets_abaque ?? 0)}</strong> targets calculés
-                ({f.targets_new ?? 0} New Target{f.targets_new_sans_redevance ? ` dont ${f.targets_new_sans_redevance} sans redevance fuel` : ""}, {f.targets_kpis ?? 0} KPIs, {f.targets_abaque ?? 0} abaque) · {f.redevance_non_facturee ?? 0} redevance 0 sans New Target
+                ({f.targets_kpis ?? 0} KPIs{f.targets_kpis_sans_redevance ? ` dont ${f.targets_kpis_sans_redevance} sans redevance fuel` : ""}, {f.targets_new ?? 0} New Target{f.targets_new_sans_redevance ? ` dont ${f.targets_new_sans_redevance} sans redevance fuel` : ""}, {f.targets_abaque ?? 0} abaque) · {f.redevance_non_facturee ?? 0} redevance 0 hors KPIs / New Target
                 {f.onglet_new_target === false ? <> · <strong style={{ color: FT.orange }}>onglet « New Target Senegal » absent</strong></> : null}
                 {f.non_calculables ? <> · <strong style={{ color: FT.orange }}>{f.non_calculables}</strong> non calculable(s)</> : null}
                 {f.sites_inconnus ? ` · ${f.sites_inconnus} site(s) inconnu(s) de Gestion des sites` : ""}</span>

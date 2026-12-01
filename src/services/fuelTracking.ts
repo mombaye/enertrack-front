@@ -1294,6 +1294,7 @@ export type TargetsCalcResponse = {
     redevance_non_facturee: number | null;
     targets_new?: number | null;
     targets_new_sans_redevance?: number | null;
+    targets_kpis_sans_redevance?: number | null;
     onglet_new_target?: boolean | null;
     targets_kpis: number | null;
     targets_abaque: number | null;
