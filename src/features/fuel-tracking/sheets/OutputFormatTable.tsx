@@ -2,6 +2,7 @@
 // Tableau de Suivi Conso au format du fichier « Output App Fuel » : blocs INVENTAIRE, DONNÉES DE STOCK INITIAL et DONNÉES DE RAVITAILLEMENT.
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { ConsoRow, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
@@ -386,6 +387,35 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
     { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_mensuelle?.alerte, r.analyse_mensuelle?.alerte_detail) },
   ];
 };
+// Infobulle de calcul : affichée dès le survol (ou le focus clavier), rendue hors du tableau (aucune coupure au défilement)
+type CalcLine = { label: string; value: string; note?: string; strong?: boolean };
+const CalcTip = ({ title, lines, foot, children }: { title: string; lines: CalcLine[]; foot?: string; children: ReactNode }) => {
+  const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const show = (el: HTMLElement) => {
+    const b = el.getBoundingClientRect();
+    const up = b.bottom + 220 > window.innerHeight;
+    setPos({ x: Math.max(8, Math.min(b.left + b.width / 2 - 210, window.innerWidth - 428)), y: up ? b.top - 6 : b.bottom + 6, up });
+  };
+  return (
+    <span tabIndex={0} style={{ cursor: "help", borderBottom: "1px dotted #94A0B4" }} aria-label={[title, ...lines.map((l) => `${l.label} ${l.value}`), foot].filter(Boolean).join(". ")}
+      onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={() => setPos(null)} onFocus={(e) => show(e.currentTarget)} onBlur={() => setPos(null)}>
+      {children}
+      {pos && createPortal(
+        <div role="tooltip" style={{ position: "fixed", left: pos.x, top: pos.y, transform: pos.up ? "translateY(-100%)" : undefined, zIndex: 9999,
+          width: 420, background: "#fff", color: "#1A2233", border: `1px solid ${NAVY}`, borderRadius: 6, boxShadow: "0 6px 18px rgba(0,0,0,.18)",
+          padding: "10px 12px", fontSize: 12, lineHeight: 1.45, textAlign: "left", whiteSpace: "normal", pointerEvents: "none", fontWeight: 400 }}>
+          <div style={{ fontWeight: 700, color: NAVY, marginBottom: 6 }}>{title}</div>
+          {lines.map((l) => (
+            <div key={l.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "2px 0",
+              borderTop: l.strong ? "1px solid #D5DCE8" : undefined, marginTop: l.strong ? 4 : 0, paddingTop: l.strong ? 6 : 2 }}>
+              <span>{l.label}{l.note ? <span style={{ display: "block", color: "#5B6577", fontSize: 11 }}>{l.note}</span> : null}</span>
+              <span style={{ fontWeight: l.strong ? 700 : 600, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{l.value}</span>
+            </div>))}
+          {foot ? <div style={{ marginTop: 6, color: "#5B6577", fontSize: 11 }}>{foot}</div> : null}
+        </div>, document.body)}
+    </span>
+  );
+};
 // Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET » (colonnes CE → CH du fichier Output App Fuel d'Ops) : target
 // Snowflake du mois, sinon target calculé (fichier Fuel & Grid Targets), sinon fichier de clôture ; Delta = Target − Estimation (négatif = consommation au-dessus du target)
 const analyseTarget = (m?: MoisAnalyse): Col[] => {
@@ -421,13 +451,29 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
         "variation de stock négative sur la période") },
     { h: `Delta conso ${n} Vs Target = (A) − (B)`, w: 140, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
       render: (r) => {
-        const a = r.analyse_target;
-        const f2 = (v: number) => `${v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`;
-        const calc = a?.delta_l != null && a.target_mois_l != null && a.estimation_mois_l != null
-          ? `(A) Fuel target ${f2(a.target_mois_l)} − (B) Estimation Consommation Mois de ${n} ${f2(a.estimation_mois_l)} = ${f2(a.delta_l)}`
-          : null;
-        return litres(a?.delta_l, a?.delta_motif ?? calc ?? `Fuel target [L/mois] − Estimation Consommation Mois de ${n}`, true,
-          `consommation estimée en ${n.toLowerCase()} au-dessus du target`);
+        const a = r.analyse_target, am = r.analyse_mensuelle;
+        const L = (v: number | null | undefined) => v == null ? "n.d."
+          : `${v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`;
+        const nb = (v: number) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const jm = a?.jours_mois_n ?? j;
+        const lines: CalcLine[] = [
+          { label: `(A) Fuel target ${n}`, value: L(a?.target_mois_l),
+            note: a?.target_mois_l == null ? `n.d. : ${a?.target_motif ?? "target absent"}` : (a?.target_source ?? undefined) },
+          { label: `(B) Estimation Consommation Mois de ${n}`, value: L(a?.estimation_mois_l),
+            note: a?.estimation_mois_l == null ? `n.d. : ${am?.conso_moyenne_motif ?? "estimation du mois absente"}`
+              : am?.conso_moyenne_l_j != null && jm ? `= Conso Moyenne ${nb(am.conso_moyenne_l_j)} L/jr × ${jm} jours` : undefined },
+          { label: "Delta = (A) − (B)", strong: true,
+            value: a?.delta_l != null && a.target_mois_l != null && a.estimation_mois_l != null
+              ? `${nb(a.target_mois_l)} − ${nb(a.estimation_mois_l)} = ${L(a.delta_l)}` : "n.d." },
+        ];
+        const foot = a?.delta_l == null ? `Calcul impossible : ${a?.delta_motif ?? "(A) ou (B) n.d."}`
+          : a.delta_l < 0 ? `Négatif : consommation estimée en ${n.toLowerCase()} au-dessus du target de ${L(-a.delta_l)}.`
+          : `Positif : consommation estimée en ${n.toLowerCase()} sous le target de ${L(a.delta_l)}.`;
+        const v = a?.delta_l;
+        const txt = v == null ? <span style={{ color: "#94A0B4" }}>n.d.</span>
+          : <span style={{ fontWeight: 700, color: v < 0 ? "#B7791F" : undefined }}>
+              {v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{v < 0 ? " *" : ""}</span>;
+        return <CalcTip title={`Delta conso ${n} Vs Target — calcul`} lines={lines} foot={foot}>{txt}</CalcTip>;
       } },
     seuilBlocCol("analyse_target", `Delta conso ${n} Vs Target`, "Target n.d. : seuil non calculable"),
     // Consigne du fichier Output App Fuel (colonne CG) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà
