@@ -1292,6 +1292,9 @@ export type TargetsCalcResponse = {
     sites: number | null;
     redevance_oui: number | null;
     redevance_non_facturee: number | null;
+    targets_new?: number | null;
+    targets_new_sans_redevance?: number | null;
+    onglet_new_target?: boolean | null;
     targets_kpis: number | null;
     targets_abaque: number | null;
     non_calculables: number | null;
@@ -2134,6 +2137,9 @@ export type ConsoRow = {
     tm_dg_on_visibilite_pct?: number | null; tm_rectifier_visibilite_pct?: number | null; tm_terrain_visibilite_pct?: number | null;
     tm_index_fms_visibilite_pct?: number | null; tm_dg_on_ecart_motif?: string | null; tm_rectifier_ecart_motif?: string | null;
     tm_terrain_ecart_motif?: string | null; tm_index_fms_ecart_motif?: string | null; tm_sources_ecartees?: string[] | null;
+    tm_controleur_h?: number | null; tm_controleur_jours?: number | null; tm_controleur_motif?: string | null;
+    tm_controleur_visibilite_pct?: number | null; tm_controleur_ecart_motif?: string | null; tm_rectifier_source?: string | null;
+    tm_compteur_a_verifier?: boolean | null; tm_compteur_motif?: string | null; tm_kwh_ge?: number | null;
     p_batt_kw?: number | null; p_batt_jours?: number | null; p_batt_median_day_kw?: number | null;
     p_batt_median_period_kw?: number | null; p_batt_current_a?: number | null; p_batt_voltage_v?: number | null;
     p_batt_dispo_pct?: number | null; p_batt_pos?: number | null; p_batt_reserve?: string | null; p_batt_motif?: string | null;

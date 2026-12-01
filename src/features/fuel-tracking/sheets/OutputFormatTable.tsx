@@ -132,7 +132,9 @@ const VIS_DEF: Record<string, string> = {
   tm_rectifier: "créneaux 5 min reçus (RECTIFIER_EFFICIENCY_STATUS) ÷ (288 × jours de la période)",
   tm_terrain: "compteur cumulatif relevé aux deux dates du fichier : l'écart couvre toute la période (100 %)",
   tm_index_fms: "compteur cumulatif FMS lu aux deux dates du fichier : l'écart couvre toute la période (100 %)",
+  tm_controleur: "jours renseignés (GENSET_REPORT.DG_RUNTIME_CONTROLLER) ÷ jours de la période",
 };
+const TM_ORDRE = "Ordre : Index Compteur FMS → compteur contrôleur GE → relevé de terrain → Alarme day_dg_on FMS → Alarme day_rectifier_on FMS (hors réseau) ; seules les sources vues sur plus de 50 % de la période et cohérentes avec les kWh produits par le GE (kWh ÷ h ≤ PRP + 10 %, pas de 0 h quand le GE a tourné)";
 const vis = (k: string, label: string): Col => ({
   h: `Visibilité ${label} (%)`, w: 90, f: `estimation_theorique.${k}_visibilite_pct`, render: (r) => {
     const e = r.estimation_theorique as Record<string, unknown> | undefined;
@@ -158,7 +160,7 @@ const ESTIMATION_THEORIQUE: Col[] = [
     joursTip(r, r.estimation_theorique?.tm_dg_on_jours, "Snowflake GENSET_REPORT (Day DG On)")) },
   vis("tm_dg_on", "Alarme day_dg_on FMS"),
   { h: "Temps de marche GE (Alarme day_rectifier_on FMS)", w: 115, f: "estimation_theorique.tm_rectifier_h", tot: ["estimation_theorique", "tm_rectifier_h"], render: (r) => heuresV(r.estimation_theorique?.tm_rectifier_ecart_motif, r.estimation_theorique?.tm_rectifier_h,
-    r.estimation_theorique?.tm_rectifier_motif ?? `${joursTip(r, r.estimation_theorique?.tm_rectifier_jours, "Snowflake RECTIFIER_EFFICIENCY_STATUS : créneaux 5 min Good / Aged / Warning")} — disponibilité ${r.estimation_theorique?.tm_rectifier_dispo_pct ?? "n.d."} %${r.estimation_theorique?.tm_rectifier_off_grid === true ? "" : r.estimation_theorique?.tm_rectifier_off_grid === false ? " — site raccordé au réseau : heures réseau + GE, non retenues comme temps de marche GE" : " — type de raccordement inconnu : non retenues comme temps de marche GE"}`) },
+    r.estimation_theorique?.tm_rectifier_motif ?? `${joursTip(r, r.estimation_theorique?.tm_rectifier_jours, r.estimation_theorique?.tm_rectifier_source && !r.estimation_theorique.tm_rectifier_source.startsWith("RECTIFIER_EFFICIENCY") ? `Snowflake ${r.estimation_theorique.tm_rectifier_source}, par jour borné à 24 h` : "Snowflake RECTIFIER_EFFICIENCY_STATUS : créneaux 5 min Good / Aged / Warning")} — disponibilité ${r.estimation_theorique?.tm_rectifier_dispo_pct ?? "n.d."} %${r.estimation_theorique?.tm_rectifier_off_grid === true ? "" : r.estimation_theorique?.tm_rectifier_off_grid === false ? " — site raccordé au réseau : heures réseau + GE, non retenues comme temps de marche GE" : " — type de raccordement inconnu : non retenues comme temps de marche GE"}`) },
   vis("tm_rectifier", "Alarme day_rectifier_on FMS"),
   { h: "Temps de marche GE (relevé de terrain)", w: 115, f: "estimation_theorique.tm_terrain_h", tot: ["estimation_theorique", "tm_terrain_h"], render: (r) => heuresV(r.estimation_theorique?.tm_terrain_ecart_motif, r.estimation_theorique?.tm_terrain_h,
     r.estimation_theorique?.tm_terrain_motif ?? "Relevé Visuel Compteur genset (relevé de terrain) : relevé final − relevé initial") },
@@ -166,12 +168,18 @@ const ESTIMATION_THEORIQUE: Col[] = [
   { h: "Temps de marche GE (Index Compteur FMS)", w: 115, f: "estimation_theorique.tm_index_fms_h", tot: ["estimation_theorique", "tm_index_fms_h"], render: (r) => heuresV(r.estimation_theorique?.tm_index_fms_ecart_motif, r.estimation_theorique?.tm_index_fms_h,
     r.estimation_theorique?.tm_index_fms_motif ?? "Relevé Visuel Compteur genset (Index Compteur FMS) : relevé final − relevé initial") },
   vis("tm_index_fms", "Index Compteur FMS"),
-  { h: "Temps de marche GE retenu", w: 105, f: "estimation_theorique.tm_retenu_h", tot: ["estimation_theorique", "tm_retenu_h"], render: (r) => <b>{heures(r.estimation_theorique?.tm_retenu_h,
-    r.estimation_theorique?.tm_source ? `Retenu : ${r.estimation_theorique.tm_source}` : "Aucune source de temps de marche pour ce site")}</b> },
+  { h: "Temps de marche GE (compteur contrôleur)", w: 115, f: "estimation_theorique.tm_controleur_h", tot: ["estimation_theorique", "tm_controleur_h"], render: (r) => heuresV(r.estimation_theorique?.tm_controleur_ecart_motif, r.estimation_theorique?.tm_controleur_h,
+    r.estimation_theorique?.tm_controleur_h == null ? (r.estimation_theorique?.tm_controleur_motif ?? "Aucune valeur DG_RUNTIME_CONTROLLER sur la période")
+      : joursTip(r, r.estimation_theorique?.tm_controleur_jours, "Snowflake GENSET_REPORT (DG_RUNTIME_CONTROLLER, compteur du contrôleur GE)")) },
+  vis("tm_controleur", "compteur contrôleur"),
+  { h: "Temps de marche GE retenu", w: 105, f: "estimation_theorique.tm_retenu_h", tot: ["estimation_theorique", "tm_retenu_h"], render: (r) => <><b>{heures(r.estimation_theorique?.tm_retenu_h,
+    [r.estimation_theorique?.tm_source ? `Retenu : ${r.estimation_theorique.tm_source}` : "Aucune source de temps de marche pour ce site",
+     r.estimation_theorique?.tm_compteur_motif ? `Compteur à vérifier — ${r.estimation_theorique.tm_compteur_motif}` : null].filter(Boolean).join(" ; "))}</b>
+    {r.estimation_theorique?.tm_compteur_a_verifier ? <span style={{ color: "#B7791F", marginLeft: 4 }} title={`Compteur à vérifier — ${r.estimation_theorique.tm_compteur_motif ?? ""}`}>⚠</span> : null}</> },
   { h: "Source de donnée Temps de marche GE", w: 160, f: "estimation_theorique.tm_source", left: true, tot: ["estimation_theorique", "tm_source"], render: (r) => (r.estimation_theorique?.tm_source
-    ? <span title={`Ordre : Index Compteur FMS → relevé de terrain → Alarme day_dg_on FMS → Alarme day_rectifier_on FMS ; seules les sources vues sur plus de 50 % de la période${r.estimation_theorique.tm_sources_ecartees?.length ? ` — écartée(s) : ${r.estimation_theorique.tm_sources_ecartees.join(", ")}` : ""}`}>{r.estimation_theorique.tm_source}</span>
+    ? <span title={`${TM_ORDRE}${r.estimation_theorique.tm_kwh_ge != null ? ` — énergie GE ${r.estimation_theorique.tm_kwh_ge.toLocaleString("fr-FR")} kWh` : ""}${r.estimation_theorique.tm_sources_ecartees?.length ? ` — écartée(s) : ${r.estimation_theorique.tm_sources_ecartees.join(", ")}` : ""}`}>{r.estimation_theorique.tm_source}</span>
     : <span style={{ color: "#94A0B4" }} title={r.estimation_theorique?.tm_sources_ecartees?.length
-      ? `Aucune source vue sur plus de 50 % de la période — écartée(s) : ${r.estimation_theorique.tm_sources_ecartees.join(", ")}` : "Aucune source de temps de marche"}>n.d.</span>) },
+      ? `Aucune source retenable (visibilité > 50 % et cohérente avec les kWh produits) — écartée(s) : ${r.estimation_theorique.tm_sources_ecartees.join(", ")}` : "Aucune source de temps de marche"}>n.d.</span>) },
   mm("p_rect", "min", "redresseur"),
   { h: "Puissance médiane mesurée redresseur (kW)", w: 115, f: "estimation_theorique.p_rect_kw", tot: ["estimation_theorique", "p_rect_kw"], render: (r) => kw(r.estimation_theorique?.p_rect_kw,
     [`P_DC ÷ rendement (RECTIFIER_EFFICIENCY_STATUS) — source : ${r.estimation_theorique?.p_rect_source ?? "PUISSANCE_REDRESSEUR_INDISPONIBLE"}`,
