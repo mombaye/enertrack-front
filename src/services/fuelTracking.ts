@@ -2190,6 +2190,16 @@ export type ConsoRow = {
     jours_mois_n: number | null; mois_n_libelle: string | null; estimation_mois_l: number | null; delta_l: number | null; delta_motif: string | null;
     seuil_alerte_l: number | null; seuil_code?: string; tolerance_l?: number | null; tolerance_formule?: string | null; tolerance_motif?: string | null;
     alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null; alerte_detail: string | null };
+  /** Bloc « ESTIMATION STOCK FUEL » (colonnes CJ / CK du fichier Output App Fuel) : stock retenu ramené au premier / dernier jour
+   *  du mois (stock − taux journalier × jours, plancher 0 L) ; null avec sa raison si n.d. */
+  estimation_stock?: {
+    mois_n_libelle?: string | null; date_debut_mois?: string; date_fin_mois?: string;
+    stock_debut_mois_l: number | null; stock_debut_motif: string | null; stock_debut_calcul?: string | null;
+    stock_debut_jours?: number | null; stock_debut_taux_l_j?: number | null; stock_debut_plancher?: boolean;
+    stock_fin_mois_l: number | null; stock_fin_motif: string | null; stock_fin_calcul?: string | null;
+    stock_fin_jours?: number | null; stock_fin_taux_l_j?: number | null; stock_fin_plancher?: boolean;
+    stock_debut_releve_l?: number | null; stock_debut_date_releve?: string | null; stock_debut_date_estimee?: string; stock_debut_taux_lib?: string;
+    stock_fin_releve_l?: number | null; stock_fin_date_releve?: string | null; stock_fin_date_estimee?: string; stock_fin_taux_lib?: string };
   ravitaillement?: ConsoRavitaillement;
   site_id: string;
   site_name: string | null;

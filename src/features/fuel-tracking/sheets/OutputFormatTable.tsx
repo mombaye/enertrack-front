@@ -482,6 +482,42 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
     { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_target?.alerte, r.analyse_target?.alerte_detail) },
   ];
 };
+// Bloc « ESTIMATION STOCK FUEL » (colonnes CJ / CK du fichier Output App Fuel d'Ops) : Qtité laissée retenue ramenée au premier
+// jour du mois (− conso moyenne du mois précédent × jours depuis le relevé initial) et au dernier jour (− Conso Moyenne sur la
+// période × jours restants après le relevé final), plancher 0 L ; calcul au survol
+type StockEdge = { v: number | null | undefined; motif: string | null | undefined; plancher?: boolean; releve?: number | null;
+  dateReleve?: string | null; dateEst?: string; jours?: number | null; taux?: number | null; tauxLib?: string; estLabel?: string };
+const stockCell = (e: StockEdge, quoi: string, title: string) => {
+  if (e.v == null) return <span style={{ color: "#94A0B4" }} title={`n.d. : ${e.motif ?? "donnée absente"}`}>n.d.</span>;
+  const nb = (x: number) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = (x?: string | null) => x ? x.slice(0, 10).split("-").reverse().join("/") : "n.d.";
+  const lines: CalcLine[] = [{ label: `${quoi} au ${dt(e.dateReleve)}`, value: e.releve != null ? `${nb(e.releve)} L` : "n.d.", note: "Qtité laissée retenue" }];
+  if (e.jours && e.taux != null)
+    lines.push({ label: `− ${e.tauxLib ?? "conso moyenne"}`, value: `− ${nb(e.taux * e.jours)} L`,
+      note: `${nb(e.taux)} L/jr × ${e.jours} jour${e.jours > 1 ? "s" : ""} (du ${dt(e.dateReleve)} au ${dt(e.dateEst)})` });
+  lines.push({ label: `= Qté estimée ${e.estLabel ?? `au ${dt(e.dateEst)}`}`, value: `${nb(e.v)} L`, strong: true });
+  const foot = e.plancher ? "Estimation négative ramenée à 0 L (règle du fichier Output App Fuel) : stock ou conso moyenne à vérifier."
+    : !e.jours ? `Relevé ${e.dateReleve && e.dateEst && e.dateReleve.slice(0, 10) > e.dateEst ? "postérieur à cette date" : "fait ce jour-là"} : stock repris sans ajustement (règle du fichier Output App Fuel).`
+    : undefined;
+  const txt = <span style={{ fontWeight: 700, color: e.plancher ? "#B7791F" : undefined }}>{nb(e.v)}{e.plancher ? " *" : ""}</span>;
+  return <CalcTip title={title} lines={lines} foot={foot}>{txt}</CalcTip>;
+};
+const estimationStock = (m?: MoisAnalyse): Col[] => {
+  const n = m?.mois_n_libelle ?? "du mois";
+  return [
+    { h: "Estimation Qté laissée au premier jour du mois", w: 140, f: "estimation_stock.stock_debut_mois_l", tot: ["estimation_stock", "stock_debut_mois_l"],
+      render: (r) => { const e = r.estimation_stock; return stockCell({ v: e?.stock_debut_mois_l, motif: e ? e.stock_debut_motif : "bloc non calculé",
+        plancher: e?.stock_debut_plancher, releve: e?.stock_debut_releve_l, dateReleve: e?.stock_debut_date_releve, dateEst: e?.stock_debut_date_estimee,
+        jours: e?.stock_debut_jours, taux: e?.stock_debut_taux_l_j, tauxLib: e?.stock_debut_taux_lib,
+        estLabel: e?.date_debut_mois ? `au début du ${e.date_debut_mois.split("-").reverse().join("/")} (fin de journée du ${(e.stock_debut_date_estimee ?? "").split("-").reverse().join("/")})` : undefined }, "Stock initial",
+        `Qté laissée au premier jour du mois (${n.toLowerCase()}) — calcul`); } },
+    { h: "Estimation Qté laissée au dernier jour du mois", w: 140, f: "estimation_stock.stock_fin_mois_l", tot: ["estimation_stock", "stock_fin_mois_l"],
+      render: (r) => { const e = r.estimation_stock; return stockCell({ v: e?.stock_fin_mois_l, motif: e ? e.stock_fin_motif : "bloc non calculé",
+        plancher: e?.stock_fin_plancher, releve: e?.stock_fin_releve_l, dateReleve: e?.stock_fin_date_releve, dateEst: e?.stock_fin_date_estimee,
+        jours: e?.stock_fin_jours, taux: e?.stock_fin_taux_l_j, tauxLib: e?.stock_fin_taux_lib }, "Stock final",
+        `Qté laissée au dernier jour du mois (${n.toLowerCase()}) — calcul`); } },
+  ];
+};
 const SELECTION_LABEL: Record<string, string> = {
   PUISSANCE_MEDIANE_GE: "puissance médiane GE", PUISSANCE_MEDIANE_REDRESSEUR: "puissance médiane redresseur",
   LOAD_DC_PLUS_RECHARGE_BATTERIE: "Load DC telco + Recharge batterie", LOAD_DC_SEUL: "Load DC telco seul (recharge batterie n.d.)",
@@ -599,6 +635,7 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
     { name: "ANALYSE VARIATION DE STOCK Vs ESTIMATION THEORIQUE", cols: ANALYSE_VARIATION },
     { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRECEDENT", cols: analyseMensuelle(mois) },
     { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET", cols: analyseTarget(mois) },
+    { name: "ESTIMATION STOCK FUEL", cols: estimationStock(mois) },
   ];
   const all = groups.flatMap((g) => g.cols);
   // Colonne vide entre deux blocs : séparation visuelle nette (aucune donnée, ignorée par les lecteurs d'écran)
