@@ -2141,6 +2141,10 @@ export type ConsoRow = {
     tm_controleur_h?: number | null; tm_controleur_jours?: number | null; tm_controleur_motif?: string | null;
     tm_controleur_visibilite_pct?: number | null; tm_controleur_ecart_motif?: string | null; tm_rectifier_source?: string | null;
     tm_compteur_a_verifier?: boolean | null; tm_compteur_motif?: string | null; tm_kwh_ge?: number | null;
+    /** Contrôle du relevé de terrain contre FMS / contrôleur / day_dg_on / day_rectifier_on (hors réseau) : écart toléré
+     *  max(10 h, 20 %) ; affichage seulement. null si relevé de terrain absent (raison dans tm_terrain_controle_motif). */
+    tm_terrain_controle?: "Cohérent" | "En écart" | "Non comparable" | null; tm_terrain_controle_motif?: string | null;
+    tm_terrain_controle_detail?: Array<{ source: string; h: number; ecart_h: number; tolerance_h: number; ecart_pct: number | null; coherent: boolean }> | null;
     p_batt_kw?: number | null; p_batt_jours?: number | null; p_batt_median_day_kw?: number | null;
     p_batt_median_period_kw?: number | null; p_batt_current_a?: number | null; p_batt_voltage_v?: number | null;
     p_batt_dispo_pct?: number | null; p_batt_pos?: number | null; p_batt_reserve?: string | null; p_batt_motif?: string | null;

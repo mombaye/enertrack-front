@@ -166,6 +166,23 @@ const ESTIMATION_THEORIQUE: Col[] = [
   { h: "Temps de marche GE (relevé de terrain)", w: 115, f: "estimation_theorique.tm_terrain_h", tot: ["estimation_theorique", "tm_terrain_h"], render: (r) => heuresV(r.estimation_theorique?.tm_terrain_ecart_motif, r.estimation_theorique?.tm_terrain_h,
     r.estimation_theorique?.tm_terrain_motif ?? "Relevé Visuel Compteur genset (relevé de terrain) : relevé final − relevé initial") },
   vis("tm_terrain", "relevé de terrain"),
+  // Contrôle du relevé de terrain contre les autres sources (affichage seulement, le temps de marche retenu ne change pas)
+  { h: "Contrôle relevé de terrain Vs FMS (day_dg_on, day_rectifier_on, index, contrôleur)", w: 150, f: "estimation_theorique.tm_terrain_controle",
+    tot: ["estimation_theorique", "tm_terrain_controle"], render: (r) => {
+      const e = r.estimation_theorique;
+      const c = e?.tm_terrain_controle;
+      if (!c) return <span style={{ color: "#94A0B4" }} title={e?.tm_terrain_controle_motif ?? "Relevé de terrain absent"}>n.d.</span>;
+      if (c === "Non comparable") return <span style={{ color: "#5B6577" }} title={e?.tm_terrain_controle_motif ?? ""}>Non comparable</span>;
+      const nb = (x: number) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const lines: CalcLine[] = [{ label: "Relevé de terrain (compteur final − initial)", value: `${nb(e?.tm_terrain_h ?? 0)} h`, strong: false },
+        ...(e?.tm_terrain_controle_detail ?? []).map((x) => ({ label: `${x.coherent ? "✓" : "✗"} ${x.source}`, value: `${nb(x.h)} h`,
+          note: `écart ${x.ecart_h > 0 ? "+" : ""}${nb(x.ecart_h)} h${x.ecart_pct != null ? ` (${x.ecart_pct > 0 ? "+" : ""}${x.ecart_pct.toLocaleString("fr-FR")} %)` : ""} — toléré ± ${nb(x.tolerance_h)} h` }))];
+      const foot = c === "En écart"
+        ? "Écart au-delà de max(10 h, 20 %) : relevé de terrain faux, compteur FMS / alarme qui ne remonte pas, ou GE remplacé. Le temps de marche retenu n'est pas modifié."
+        : "Toutes les sources comparées sont dans la tolérance max(10 h, 20 %).";
+      const badge = <span style={{ fontWeight: 700, color: c === "En écart" ? "#B7791F" : "#2F7D4F" }}>{c}{c === "En écart" ? " *" : ""}</span>;
+      return <CalcTip title="Relevé de terrain Vs autres sources — contrôle" lines={lines} foot={foot}>{badge}</CalcTip>;
+    } },
   { h: "Temps de marche GE (Index Compteur FMS)", w: 115, f: "estimation_theorique.tm_index_fms_h", tot: ["estimation_theorique", "tm_index_fms_h"], render: (r) => heuresV(r.estimation_theorique?.tm_index_fms_ecart_motif, r.estimation_theorique?.tm_index_fms_h,
     r.estimation_theorique?.tm_index_fms_motif ?? "Relevé Visuel Compteur genset (Index Compteur FMS) : relevé final − relevé initial") },
   vis("tm_index_fms", "Index Compteur FMS"),
