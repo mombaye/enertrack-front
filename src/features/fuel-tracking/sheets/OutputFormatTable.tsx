@@ -409,19 +409,22 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
     { h: "Fuel target [L/mois]", w: 110, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
       render: (r) => litres(r.analyse_target?.target_mois_l, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
         : `Fuel target [L/jr] × ${jtxt}. ${src(r)}`, true) },
-    // Valeurs du calcul du Delta, affichées juste avant lui : Fuel target [L/mois] (colonne précédente) − Estimation du mois
-    // (même valeur que la colonne du bloc « Vs mois précédent »)
-    { h: `Estimation Consommation Mois de ${n} (pour le Delta)`, w: 140, f: "analyse_target.estimation_mois_l", tot: ["analyse_target", "estimation_mois_l"],
+    // Les 2 valeurs du calcul du Delta, affichées juste avant lui : (A) Fuel target du mois − (B) Estimation du mois
+    // (B = même valeur que la colonne du bloc « Vs mois précédent »)
+    { h: `(A) Fuel target ${n} retenu pour le Delta [L]`, w: 140, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
+      render: (r) => litres(r.analyse_target?.target_mois_l, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
+        : `Valeur A du Delta = Fuel target [L/mois]. ${src(r)}`, true) },
+    { h: `(B) Estimation Consommation Mois de ${n} retenue pour le Delta [L]`, w: 150, f: "analyse_target.estimation_mois_l", tot: ["analyse_target", "estimation_mois_l"],
       render: (r) => litres(r.analyse_target?.estimation_mois_l, r.analyse_mensuelle?.conso_moyenne_motif
         ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}`
-        : `Reprise de « Estimation Consommation Mois de ${n} » (bloc Vs mois précédent) : Conso Moyenne sur la période × ${jtxt}`, false,
+        : `Valeur B du Delta = « Estimation Consommation Mois de ${n} » (bloc Vs mois précédent) : Conso Moyenne sur la période × ${jtxt}`, true,
         "variation de stock négative sur la période") },
-    { h: `Delta conso ${n} Vs Target`, w: 130, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
+    { h: `Delta conso ${n} Vs Target = (A) − (B)`, w: 140, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
       render: (r) => {
         const a = r.analyse_target;
         const f2 = (v: number) => `${v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`;
         const calc = a?.delta_l != null && a.target_mois_l != null && a.estimation_mois_l != null
-          ? `Fuel target [L/mois] ${f2(a.target_mois_l)} − Estimation Consommation Mois de ${n} ${f2(a.estimation_mois_l)} = ${f2(a.delta_l)}`
+          ? `(A) Fuel target ${f2(a.target_mois_l)} − (B) Estimation Consommation Mois de ${n} ${f2(a.estimation_mois_l)} = ${f2(a.delta_l)}`
           : null;
         return litres(a?.delta_l, a?.delta_motif ?? calc ?? `Fuel target [L/mois] − Estimation Consommation Mois de ${n}`, true,
           `consommation estimée en ${n.toLowerCase()} au-dessus du target`);
