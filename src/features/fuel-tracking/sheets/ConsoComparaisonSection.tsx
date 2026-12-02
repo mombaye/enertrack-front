@@ -233,8 +233,10 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
   // Une seule nouvelle tentative (plus de relances en boucle) ; tant que des valeurs FMS / ENOC sont lues en tâche de fond,
-  // la page se relance seule toutes les 3 s (au plus 2 min) : les valeurs arrivent sans action ni écran bloqué.
+  // la page se relance seule : toutes les 3 s la première minute, puis toutes les 15 s jusqu'à 20 min (une lecture de
+  // ~1 600 sites prend plusieurs minutes côté Snowflake). Au-delà, le message le dit et propose de relancer.
   const pendingSince = useRef<number | null>(null);
+  const [pendingTimedOut, setPendingTimedOut] = useState(false);
   const q = useQuery({
     queryKey: ["consommations", params], queryFn: () => getConsommations(params), placeholderData: keepPreviousData,
     retry: 1, staleTime: 60_000,
@@ -242,9 +244,15 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
       const n = query.state.data?.sources_en_attente ?? 0;
       if (!n) { pendingSince.current = null; return false; }
       pendingSince.current ??= Date.now();
-      return Date.now() - pendingSince.current < 120_000 ? 3000 : false;
+      const age = Date.now() - pendingSince.current;
+      if (age < 60_000) return 3000;
+      if (age < 20 * 60_000) return 15_000;
+      setPendingTimedOut(true);
+      return false;
     },
   });
+  useEffect(() => { if (!(q.data?.sources_en_attente)) setPendingTimedOut(false); }, [q.data?.sources_en_attente]);
+  const retryPending = () => { pendingSince.current = null; setPendingTimedOut(false); void q.refetch(); };
   useEffect(() => { setPage(1); }, [debut, fin]);
   const d = q.data;
   // Page suivante préchargée : le clic sur « Suivant » affiche ses sites sans attente.
@@ -473,7 +481,14 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         {d?.avertissement_sources && <div role="note" style={{ padding: "6px 12px", fontSize: 12, background: FT.orangeL }}>{d.avertissement_sources}</div>}
         {!pageLoading && (d?.sources_en_attente ?? 0) > 0 && (
           <div role="status" style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, background: FT.blueL, color: FT.text }}>
-            Lecture des valeurs Fuel Sensor FMS et relevés de gardien ENOC pour {d!.sources_en_attente} site(s)… elles s'affichent automatiquement (cases « n.d. » en attendant).
+            {pendingTimedOut ? (
+              <>
+                Les valeurs Fuel Sensor FMS et relevés de gardien ENOC de {d!.sources_en_attente} site(s) ne sont pas encore disponibles (lecture plus longue que prévu) : cases « n.d. » en attendant.{" "}
+                <button type="button" onClick={retryPending} style={{ fontSize: 12, fontWeight: 700, textDecoration: "underline", background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit" }}>Vérifier à nouveau</button>
+              </>
+            ) : (
+              <>Lecture des valeurs Fuel Sensor FMS et relevés de gardien ENOC pour {d!.sources_en_attente} site(s)… elles s'affichent automatiquement (cases « n.d. » en attendant).</>
+            )}
           </div>
         )}
         {pageLoading && (

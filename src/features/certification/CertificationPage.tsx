@@ -16,7 +16,7 @@ import {
   listCertResults, checkEfmsHealth, pollBillingImportStatus, deleteCertBatch, resumeCertBatch,
   decideCertResult, getCertResultHistory, exportCertResults, getCertBatchKpis, getCertBatchSites, countersDone,
 } from "@/services/certification";
-import type { CertCounters, CertCategory, CertResultFilters } from "@/services/certification";
+import type { CertCounters, CertCategory, CertProgressInfo, CertResultFilters } from "@/services/certification";
 import { CertSummaryDialog } from "./CertSummaryDialog";
 import {
   CertificationBatch, CertResultStatus, CertificationResult,
@@ -197,7 +197,22 @@ function canResume(b: CertificationBatch) {
   return pendingCount(b) > 0;
 }
 
-function CertProgress({ counters, status }: { counters: Counters; status: string }) {
+/** Libellé de la phase en cours (calcul par lots, cahier v4) — rien n'est inventé : sans information, rien n'est affiché. */
+function progressLabel(p: CertProgressInfo | null | undefined, status: string): string | null {
+  if (!p) return null;
+  const lot = p.chunk && p.chunks ? ` — lot ${p.chunk} / ${p.chunks}${p.size ? ` (${p.size} factures)` : ""}` : "";
+  if (status === "RUNNING") {
+    if (p.phase === "prepare") return "Préparation des factures…";
+    if (p.phase === "prefetch") return `Lecture des données FMS (Snowflake)${lot}`;
+    if (p.phase === "compute") return `Calcul des factures${lot}`;
+  }
+  if (status === "FAILED" && p.phase === "failed" && p.pending)
+    return `${p.pending} facture(s) restée(s) en attente : données FMS non lues (Snowflake indisponible ou trop lent). « Reprendre le calcul » ne recalcule que celles-ci.`;
+  return null;
+}
+
+function CertProgress({ counters, status, progress }: { counters: Counters; status: string; progress?: CertProgressInfo | null }) {
+  const phase = progressLabel(progress, status);
   const t = Math.max(counters.total, 1);
   const processed = countersDone(counters);
   const targetPct = counters.total > 0 ? pct(processed, t) : 0;
@@ -279,6 +294,7 @@ function CertProgress({ counters, status }: { counters: Counters; status: string
             </span>
             <span className="ml-auto text-[11px] text-slate-400 tabular-nums">{processed} / {counters.total}</span>
           </div>
+          {phase && <div className={`text-[11px] ${status === "FAILED" ? "text-red-600" : "text-slate-500"}`} role="status">{phase}</div>}
           <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden flex">
             {segments.map((s, i) => s.val > 0 && (
               <div key={i} className={`${s.color} transition-all duration-700 ease-out`} style={{ width: `${pct(s.val, t)}%` }} />
@@ -1281,7 +1297,7 @@ export default function CertificationPage() {
                       }`}>{selectedBatch.status}</span>
                     </div>
                   </div>
-                  <CertProgress status={selectedBatch.status} counters={selectedBatch} />
+                  <CertProgress status={selectedBatch.status} counters={selectedBatch} progress={selectedBatch.progress} />
                   <BatchDashboard batchId={selectedBatch.id} status={selectedBatch.status} />
                 </div>
               )}
@@ -1647,6 +1663,7 @@ export default function CertificationPage() {
                   ) : (
                     <CertProgress
                       status={activePoll?.status ?? "RUNNING"}
+                      progress={activePoll?.progress}
                       counters={{
                         ...(activePoll?.counters ?? {}),
                         total: activePoll?.counters?.total ?? (importResult.rowsCreated + importResult.rowsUpdated),

@@ -53,6 +53,17 @@ export type CertifiedByRule =
   | "ACM_30J"       // ACM fallback  — 30j
   | "HISTO_3MOIS";
 
+/** Phase en cours d'une campagne (calcul par lots) ; null quand rien n'est en cours. */
+export type CertProgressInfo = {
+  phase: "prepare" | "prefetch" | "compute" | "failed";
+  chunk?: number;
+  chunks?: number;
+  size?: number;
+  pending?: number;
+  error?: string | null;
+  since: string;
+};
+
 export type CertificationBatch = {
   id: number;
   import_batch: number;
@@ -65,6 +76,7 @@ export type CertificationBatch = {
   launched_by_username: string | null;
   launched_at: string;
   finished_at: string | null;
+  progress?: CertProgressInfo | null;
 } & CertCounters;
 
 export type CertificationBatchDetail = CertificationBatch & {
@@ -160,6 +172,7 @@ export type BatchStatusPoll = {
   launched_at: string;
   finished_at: string | null;
   celery_task_id: string | null;
+  progress?: CertProgressInfo | null;
   counters: CertCounters;
 };
 
