@@ -122,13 +122,27 @@ const SOURCE_MM: Record<MinMax, string> = {
   p_ge: "jours de marche (production GE ÷ heures de marche, GENSET_REPORT) ; jour au-delà de 105 % × kVA × 0,8 écarté",
   p_grid: "puissances AC journalières (compteur AC, Snowflake), mesures > 0",
 };
+// % du temps de la période passé à chaque niveau de la puissance (crête / médiane / minimale, ± 20 % de la médiane)
+type Niveau = "crete" | "mediane" | "min";
+const NIVEAU_DEF: Record<Niveau, string> = {
+  crete: "niveau crête : valeurs ≥ médiane × 1,2", mediane: "niveau médian : entre médiane × 0,8 et médiane × 1,2", min: "niveau minimal : valeurs ≤ médiane × 0,8",
+};
+const pctTemps = (r: ConsoRow, p: MinMax, n: Niveau) => {
+  const e = r.estimation_theorique as Record<string, unknown> | undefined;
+  const v = e?.[`${p}_pct_${n}`] as number | null | undefined;
+  if (v == null) return null;
+  const moy = n === "mediane" ? null : (e?.[`${p}_${n === "crete" ? "crete" : "min"}_moy_kw`] as number | null | undefined);
+  const tip = `${v.toLocaleString("fr-FR")} % du temps mesuré au ${NIVEAU_DEF[n]}${p === "p_ge" ? " (pondéré par les heures de marche GE de chaque jour)" : ""}`
+    + (moy != null ? ` ; puissance moyenne du niveau ${moy.toLocaleString("fr-FR")} kW` : "");
+  return <div title={tip} style={{ fontSize: 10.5, color: "#5B6B82", marginTop: 2 }}>{v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % du temps</div>;
+};
 const mm = (p: MinMax, which: "min" | "max", label: string): Col => ({
   h: `Puissance ${which} mesurée ${label} (kW)`, w: 105, f: `estimation_theorique.${p}_${which}_kw`,
   render: (r) => {
     const e = r.estimation_theorique as Record<string, unknown> | undefined;
     const v = e?.[`${p}_${which}_kw`] as number | null | undefined;
-    return kw(v, v == null ? ((e?.[`${p}_motif`] as string | null | undefined) ?? "Aucune mesure sur la période")
-      : `${which === "min" ? "Plus petite" : "Plus grande"} des valeurs qui servent à la médiane : ${SOURCE_MM[p]}`);
+    return <>{kw(v, v == null ? ((e?.[`${p}_motif`] as string | null | undefined) ?? "Aucune mesure sur la période")
+      : `${which === "min" ? "Plus petite" : "Plus grande"} des valeurs qui servent à la médiane : ${SOURCE_MM[p]}`)}{pctTemps(r, p, which === "min" ? "min" : "crete")}</>;
   },
 });
 // Visibilité de chaque source de temps de marche GE (%) : seule une source vue sur plus de 50 % de la période est retenue
@@ -203,19 +217,19 @@ const ESTIMATION_THEORIQUE: Col[] = [
     : <span style={{ color: "#94A0B4" }} title={r.estimation_theorique?.tm_sources_ecartees?.length
       ? `Aucune source retenable (visibilité > 50 % et cohérente avec les kWh produits) — écartée(s) : ${r.estimation_theorique.tm_sources_ecartees.join(", ")}` : "Aucune source de temps de marche"}>n.d.</span>) },
   mm("p_rect", "min", "redresseur"),
-  { h: "Puissance médiane mesurée redresseur (kW)", w: 115, f: "estimation_theorique.p_rect_kw", tot: ["estimation_theorique", "p_rect_kw"], render: (r) => kw(r.estimation_theorique?.p_rect_kw,
+  { h: "Puissance médiane mesurée redresseur (kW)", w: 115, f: "estimation_theorique.p_rect_kw", tot: ["estimation_theorique", "p_rect_kw"], render: (r) => <>{kw(r.estimation_theorique?.p_rect_kw,
     [`P_DC ÷ rendement (RECTIFIER_EFFICIENCY_STATUS) — source : ${r.estimation_theorique?.p_rect_source ?? "PUISSANCE_REDRESSEUR_INDISPONIBLE"}`,
      `${r.estimation_theorique?.p_rect_jours ?? 0} jour(s) qualifié(s) (≥ 50 % de disponibilité)`,
      r.estimation_theorique?.p_rect_dispo_pct != null ? `disponibilité période ${r.estimation_theorique.p_rect_dispo_pct.toLocaleString("fr-FR")} %` : null,
-     r.estimation_theorique?.p_rect_motif ?? null].filter(Boolean).join(" ; ")) },
+     r.estimation_theorique?.p_rect_motif ?? null].filter(Boolean).join(" ; "))}{pctTemps(r, "p_rect", "mediane")}</> },
   mm("p_rect", "max", "redresseur"),
   mm("p_ge", "min", "générateur"),
-  { h: "Puissance médiane mesurée générateur (kW)", w: 115, f: "estimation_theorique.p_ge_kw", tot: ["estimation_theorique", "p_ge_kw"], render: (r) => kw(r.estimation_theorique?.p_ge_kw,
-    r.estimation_theorique?.p_ge_motif ?? `Médiane de la production GE ÷ heures de marche (GENSET_REPORT, Snowflake) — ${r.estimation_theorique?.p_ge_jours ?? 0} jour(s) de marche ; jour au-delà de 105 % × kVA × 0,8 écarté`) },
+  { h: "Puissance médiane mesurée générateur (kW)", w: 115, f: "estimation_theorique.p_ge_kw", tot: ["estimation_theorique", "p_ge_kw"], render: (r) => <>{kw(r.estimation_theorique?.p_ge_kw,
+    r.estimation_theorique?.p_ge_motif ?? `Médiane de la production GE ÷ heures de marche (GENSET_REPORT, Snowflake) — ${r.estimation_theorique?.p_ge_jours ?? 0} jour(s) de marche ; jour au-delà de 105 % × kVA × 0,8 écarté`)}{pctTemps(r, "p_ge", "mediane")}</> },
   mm("p_ge", "max", "générateur"),
   mm("p_grid", "min", "Grid"),
-  { h: "Puissance Grid médiane mesurée (kW)", w: 115, f: "estimation_theorique.p_grid_kw", tot: ["estimation_theorique", "p_grid_kw"], render: (r) => kw(r.estimation_theorique?.p_grid_kw,
-    `Médiane des puissances AC journalières (compteur AC, Snowflake) — ${r.estimation_theorique?.p_grid_jours ?? 0} jour(s) mesuré(s)`) },
+  { h: "Puissance Grid médiane mesurée (kW)", w: 115, f: "estimation_theorique.p_grid_kw", tot: ["estimation_theorique", "p_grid_kw"], render: (r) => <>{kw(r.estimation_theorique?.p_grid_kw,
+    `Médiane des puissances AC journalières (compteur AC, Snowflake) — ${r.estimation_theorique?.p_grid_jours ?? 0} jour(s) mesuré(s)`)}{pctTemps(r, "p_grid", "mediane")}</> },
   mm("p_grid", "max", "Grid"),
   { h: "Puissance Médiane Load DC telco (kW)", w: 115, f: "estimation_theorique.p_load_dc_kw", tot: ["estimation_theorique", "p_load_dc_kw"], render: (r) => kw(r.estimation_theorique?.p_load_dc_kw,
     r.estimation_theorique?.p_load_dc_motif ?? `Médiane du load DC telco journalier (AVERAGE_LOAD, Snowflake) — ${r.estimation_theorique?.p_load_dc_jours ?? 0} jour(s) mesuré(s)`) },
@@ -271,6 +285,18 @@ const ESTIMATION_THEORIQUE: Col[] = [
     return e?.conso_theorique_l != null && e.cph_extrapolation
       ? <span title={tip} style={{ color: "#B7791F" }}>{e.conso_theorique_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} *</span>
       : <b>{kw(e?.conso_theorique_l, tip)}</b>;
+  } },
+  { h: "Consommation théorique pondérée par le temps (L)", w: 125, f: "estimation_theorique.conso_ponderee_l", tot: ["estimation_theorique", "conso_ponderee_l"], render: (r) => {
+    const e = r.estimation_theorique;
+    const det = (e?.conso_ponderee_detail ?? []).filter((d) => d.pct);
+    const tip = e?.conso_ponderee_l != null && det.length
+      ? ["Σ CPH(puissance du niveau) × temps de marche GE retenu × % du temps du niveau",
+         ...det.map((d) => `${d.niveau} : ${d.p_kw?.toLocaleString("fr-FR") ?? "n.d."} kW × ${d.pct?.toLocaleString("fr-FR")} % = ${d.heures.toLocaleString("fr-FR")} h × ${d.cph_l_h?.toLocaleString("fr-FR") ?? "n.d."} L/h = ${d.litres.toLocaleString("fr-FR")} L`),
+         e.conso_ponderee_motif].filter(Boolean).join("\n")
+      : (e?.conso_ponderee_motif ?? "Répartition du temps par niveau de puissance non disponible");
+    return e?.conso_ponderee_l != null && e.conso_ponderee_extrapolation
+      ? <span title={tip} style={{ color: "#B7791F" }}>{e.conso_ponderee_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} *</span>
+      : <b>{kw(e?.conso_ponderee_l, tip)}</b>;
   } },
   // AVANT / APRÈS : ancien calcul (baisses signalées par Snowflake) gardé à côté du nouveau (niveau de cuve) pour comparer
   { h: "Consommation Snowflake fuel sensor — Avant (L)", w: 120, f: "estimation_theorique.conso_fuel_sensor_avant_l",

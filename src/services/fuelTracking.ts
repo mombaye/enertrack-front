@@ -2134,6 +2134,15 @@ export type ConsoRow = {
     /** Min / max (kW) : plus petite et plus grande des valeurs journalières qui servent à la médiane (même filtre, même période). */
     p_rect_min_kw?: number | null; p_rect_max_kw?: number | null; p_ge_min_kw?: number | null; p_ge_max_kw?: number | null;
     p_grid_min_kw?: number | null; p_grid_max_kw?: number | null;
+    /** % du temps mesuré à chaque niveau (crête ≥ médiane × 1,2 ; minimale ≤ médiane × 0,8 ; médiane = le reste) et puissance
+     *  moyenne des crêtes / des minimales (kW), pour p_rect, p_ge (pondéré par les heures de marche), p_grid, p_load_dc. */
+    p_rect_pct_crete?: number | null; p_rect_pct_mediane?: number | null; p_rect_pct_min?: number | null; p_rect_crete_moy_kw?: number | null; p_rect_min_moy_kw?: number | null;
+    p_ge_pct_crete?: number | null; p_ge_pct_mediane?: number | null; p_ge_pct_min?: number | null; p_ge_crete_moy_kw?: number | null; p_ge_min_moy_kw?: number | null;
+    p_grid_pct_crete?: number | null; p_grid_pct_mediane?: number | null; p_grid_pct_min?: number | null; p_grid_crete_moy_kw?: number | null; p_grid_min_moy_kw?: number | null;
+    p_load_dc_pct_crete?: number | null; p_load_dc_pct_mediane?: number | null; p_load_dc_pct_min?: number | null; p_load_dc_crete_moy_kw?: number | null; p_load_dc_min_moy_kw?: number | null;
+    /** Conso théorique pondérée : Σ CPH(P niveau) × temps de marche retenu × % du niveau ; null + raison si non calculable. */
+    conso_ponderee_l?: number | null; conso_ponderee_motif?: string | null; conso_ponderee_extrapolation?: boolean | null;
+    conso_ponderee_detail?: { niveau: string; p_kw: number | null; pct: number | null; heures: number; cph_l_h: number | null; litres: number }[] | null;
     /** Visibilité (%) de chaque source de temps de marche GE ; source à 50 % ou moins écartée du temps de marche retenu. */
     tm_dg_on_visibilite_pct?: number | null; tm_rectifier_visibilite_pct?: number | null; tm_terrain_visibilite_pct?: number | null;
     tm_index_fms_visibilite_pct?: number | null; tm_dg_on_ecart_motif?: string | null; tm_rectifier_ecart_motif?: string | null;
