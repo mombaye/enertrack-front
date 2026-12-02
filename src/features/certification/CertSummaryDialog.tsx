@@ -13,7 +13,8 @@ const RULE_LABEL: Record<string, string> = {
   ACM_PERIODE: "ACM — période", ACM_30J: "ACM — 30 j", HISTO_3MOIS: "Historique 3 mois",
 };
 const STATUS_LABEL: Record<string, string> = {
-  NEEDS_REVIEW: "Contestée", MESURE_A_VERIFIER: "Mesure à vérifier",
+  NEEDS_REVIEW: "Analyses FMS à faire", ANALYSES_SENELEC: "Analyses Senelec à faire",
+  MESURE_A_VERIFIER: "Mesure à vérifier", MONTANT_NON_COHERENT: "Montant non cohérent",
 };
 
 function duration(s: number | null) {
@@ -76,11 +77,12 @@ export function CertSummaryDialog({ batchId, onClose, onShowStatus }: {
             <div className="py-10 text-center text-[13px] text-slate-400">Aucune facture dans cette campagne.</div>
           ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <Tile label="Certifiées" g={s.groups.certified} tone="bg-emerald-50 border-emerald-200 text-emerald-800" icon={<CheckCircle2 className="w-3.5 h-3.5" />} />
                 <Tile label="À analyser" g={s.groups.to_review} tone="bg-amber-50 border-amber-200 text-amber-800" icon={<AlertTriangle className="w-3.5 h-3.5" />} />
                 <Tile label="Contrat inconnu" g={s.groups.unknown_contract} tone="bg-red-50 border-red-200 text-red-700" icon={<HelpCircle className="w-3.5 h-3.5" />} />
                 <Tile label="FMS indisponible" g={s.groups.fms_unavailable} tone="bg-slate-50 border-slate-200 text-slate-700" icon={<Receipt className="w-3.5 h-3.5" />} />
+                {s.groups.rejected && <Tile label="Rejetées (doublons, décisions)" g={s.groups.rejected} tone="bg-rose-50 border-rose-200 text-rose-700" icon={<HelpCircle className="w-3.5 h-3.5" />} />}
               </div>
 
               {s.groups.pending.count > 0 && (

@@ -9,8 +9,42 @@ export type CertResultStatus =
   | "FMS_UNAVAILABLE"
   | "CERTIFIED_FMS"
   | "CERTIFIED_SENELEC"
-  | "NEEDS_REVIEW"
-  | "MESURE_A_VERIFIER"; // ✅ v4 — alerte mesure (Conso_Facturée < 50% FMS ou Histo)
+  | "NEEDS_REVIEW"        // Analyses FMS à faire
+  | "ANALYSES_SENELEC"    // Analyses Senelec à faire
+  | "MESURE_A_VERIFIER"   // ✅ v4 — alerte mesure (Conso_Facturée < 50% FMS ou Histo)
+  | "MONTANT_NON_COHERENT"
+  | "PERIODE_DEJA_FACTUREE"
+  | "PERIODE_IMPAYEE"
+  | "CERTIFIED_WITH_GAP"  // Certifié avec écart (montant approuvé malgré l'écart)
+  | "REJECTED";
+
+/** Catégories de statut du cahier des charges v4 (§3.3). */
+export type CertCategory = "CERTIFIE" | "ANOMALIE" | "ALERTE_MESURE" | "REJET";
+export type CertDecision = "APPROVED" | "REJECTED";
+
+/** Compteurs de campagne : un par statut calculé (segments exclusifs). */
+export type CertCounters = {
+  total: number;
+  certified_fms: number;
+  certified_senelec: number;
+  needs_review: number;
+  unknown_contract: number;
+  fms_unavailable: number;
+  mesure_alert: number;
+  analyses_senelec: number;
+  montant_incoherent: number;
+  periode_deja_facturee: number;
+  periode_impayee: number;
+  certified_with_gap: number;
+  rejected: number;
+};
+
+/** Nombre de factures déjà traitées (tout statut autre que « En attente certification »). */
+export function countersDone(c: Partial<CertCounters>) {
+  return (c.certified_fms ?? 0) + (c.certified_senelec ?? 0) + (c.needs_review ?? 0) + (c.unknown_contract ?? 0)
+    + (c.fms_unavailable ?? 0) + (c.mesure_alert ?? 0) + (c.analyses_senelec ?? 0) + (c.montant_incoherent ?? 0)
+    + (c.periode_deja_facturee ?? 0) + (c.periode_impayee ?? 0) + (c.certified_with_gap ?? 0) + (c.rejected ?? 0);
+}
 
 export type CertifiedByRule =
   | "FMS_PERIODE"   // Grid primaire — période
@@ -31,14 +65,7 @@ export type CertificationBatch = {
   launched_by_username: string | null;
   launched_at: string;
   finished_at: string | null;
-  total: number;
-  certified_fms: number;
-  certified_senelec: number;
-  needs_review: number;
-  unknown_contract: number;
-  fms_unavailable: number;
-  mesure_alert: number; // ✅ v4
-};
+} & CertCounters;
 
 export type CertificationBatchDetail = CertificationBatch & {
   breakdown: {
@@ -111,6 +138,19 @@ export type CertificationResult = {
   variation_montant_pct: string | null;
   montant_coherent: boolean | null;
   montant_check_error: string | null;
+
+  // Étapes 4-5 et suivi / validation (cahier v4 §2.3)
+  doublon_facture: string | null;
+  flag_index_incoherent: boolean;
+  flag_facture_estimee: boolean;
+  observations: string | null;
+  date_statut: string | null;
+  status_avant_decision: CertResultStatus | null;
+  decision_validation: CertDecision | null;
+  decision_by_username: string | null;
+  decision_comment: string | null;
+  date_decision: string | null;
+  date_cloture: string | null;
 };
 
 export type BatchStatusPoll = {
@@ -120,15 +160,7 @@ export type BatchStatusPoll = {
   launched_at: string;
   finished_at: string | null;
   celery_task_id: string | null;
-  counters: {
-    total: number;
-    certified_fms: number;
-    certified_senelec: number;
-    needs_review: number;
-    unknown_contract: number;
-    fms_unavailable: number;
-    mesure_alert: number; // ✅ v4
-  };
+  counters: CertCounters;
 };
 
 export type EfmsHealth = {
@@ -170,17 +202,106 @@ export async function pollBatchStatus(id: number) {
   return data;
 }
 
-export async function listCertResults(params?: {
+/** Filtres de l'interface (cahier v4 §3.3). `status` accepte plusieurs statuts séparés par des virgules. */
+export type CertResultFilters = {
   cert_batch?: number;
-  status?: CertResultStatus;
+  status?: string;
+  category?: CertCategory;
   site?: string;
+  site_q?: string;
   invoice?: string;
+  date_from?: string;
+  date_to?: string;
+  decision?: CertDecision | "PENDING";
+  variation_min?: number;
+  variation_max?: number;
   fms_available?: boolean;
   flag_mesure_alert?: boolean; // ✅ v4
-  page?: number;
-  page_size?: number;
-}) {
+  flag_index_incoherent?: boolean;
+};
+
+export async function listCertResults(params?: CertResultFilters & { page?: number; page_size?: number }) {
   const { data } = await api.get(`${BASE}/results/`, { params });
+  return data;
+}
+
+/** Approuver / Rejeter une facture en anomalie ou en alerte mesure (irréversible). */
+export async function decideCertResult(id: number, decision: "APPROVE" | "REJECT", comment?: string) {
+  const { data } = await api.post<CertificationResult>(`${BASE}/results/${id}/decision/`, { decision, comment });
+  return data;
+}
+
+export type CertStatusHistoryEntry = {
+  from_status: CertResultStatus | null;
+  to_status: CertResultStatus;
+  source: "AUTO" | "DECISION" | "RELANCE";
+  changed_at: string;
+  changed_by: string | null;
+  comment: string | null;
+};
+
+export async function getCertResultHistory(id: number) {
+  const { data } = await api.get<CertStatusHistoryEntry[]>(`${BASE}/results/${id}/history/`);
+  return data;
+}
+
+/** Export CSV / Excel des résultats filtrés — nom de fichier fourni par le serveur (CERTIFICATION_GRID_…). */
+export async function exportCertResults(params: CertResultFilters, fmt: "xlsx" | "csv") {
+  const resp = await api.get(`${BASE}/results/export/`, { params: { ...params, fmt }, responseType: "blob" });
+  const cd: string = resp.headers?.["content-disposition"] ?? "";
+  const name = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `CERTIFICATION_GRID.${fmt}`;
+  const url = URL.createObjectURL(resp.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+  return name;
+}
+
+export type CertKpis = {
+  total: number;
+  total_traite: number;
+  taux_certification_auto: number | null;
+  taux_anomalie: number | null;
+  taux_alerte_mesure: number | null;
+  taux_rejet_auto: number | null;
+  mesures_a_verifier: number;
+  en_attente_decision: number;
+  incoherences_index: number;
+  delai_traitement_auto_h: number | null;
+  delai_validation_j: number | null;
+  taux_approbation_manuelle: number | null;
+  ecart_montant_moyen_pct: number | null;
+  cibles: Record<string, number>;
+};
+
+export async function getCertBatchKpis(id: number) {
+  const { data } = await api.get<CertKpis>(`${BASE}/batches/${id}/kpis/`);
+  return data;
+}
+
+export type CertSiteMonitoringRow = {
+  site_id: string;
+  site_name: string | null;
+  has_facture_echeance: boolean;
+  last_invoice_date: string | null;
+  jours_depuis_derniere: number | null;
+  alerte_derniere_ancienne: boolean;
+};
+
+export type CertSiteMonitoring = {
+  echeance: string;
+  nb_sites_monitores: number;
+  nb_sites_avec_facture: number;
+  nb_sites_sans_facture: number;
+  nb_derniere_facture_ancienne: number;
+  sites: CertSiteMonitoringRow[];
+};
+
+export async function getCertBatchSites(id: number, onlyMissing = false) {
+  const { data } = await api.get<CertSiteMonitoring>(`${BASE}/batches/${id}/sites/`,
+    { params: onlyMissing ? { only_missing: 1 } : undefined });
   return data;
 }
 
@@ -256,7 +377,7 @@ export type CertBatchSummary = {
   total: number;
   montant_ttc_total: number;
   factures_sans_montant: number;
-  groups: Record<"certified" | "to_review" | "unknown_contract" | "fms_unavailable" | "pending", CertSummaryGroup>;
+  groups: Record<"certified" | "to_review" | "unknown_contract" | "fms_unavailable" | "pending" | "rejected", CertSummaryGroup>;
   by_status: Record<CertResultStatus, { count: number; montant_ttc: number }>;
   certified_by_rule: Partial<Record<CertifiedByRule, number>>;
   coverage: { sites_rattaches: number; factures_avec_site: number; factures_avec_fms: number; factures_avec_acm: number };

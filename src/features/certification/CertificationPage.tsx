@@ -9,12 +9,14 @@ import {
   AlertTriangle, RefreshCw, BarChart3, Filter,
   Zap, Check, Database, Calendar, FileDown,
   Cpu, Receipt, Activity, TrendingUp, Trash2, ListChecks, RotateCcw,
+  Search, History, MapPin, Clock, XCircle, Info,
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import {
   listCertBatches, launchCertification, pollBatchStatus,
   listCertResults, checkEfmsHealth, pollBillingImportStatus, deleteCertBatch, resumeCertBatch,
+  decideCertResult, getCertResultHistory, exportCertResults, getCertBatchKpis, getCertBatchSites, countersDone,
 } from "@/services/certification";
+import type { CertCounters, CertCategory, CertResultFilters } from "@/services/certification";
 import { CertSummaryDialog } from "./CertSummaryDialog";
 import {
   CertificationBatch, CertResultStatus, CertificationResult,
@@ -38,15 +40,28 @@ async function importBillingFile(file: File, echeance: string) {
 // Taille de page du tableau des résultats (pagination serveur).
 const RESULTS_PAGE_SIZE = 50;
 
+// Grille des statuts du cahier des charges v4 (§2.1) + décisions manuelles (§2.5).
 const STATUS_CFG: Record<string, { label: string; dot: string; pill: string }> = {
-  PENDING_CERTIFICATION: { label: "En attente",    dot: "bg-slate-300",   pill: "bg-slate-50   text-slate-500  border-slate-200" },
+  PENDING_CERTIFICATION: { label: "En attente certification", dot: "bg-slate-300", pill: "bg-slate-50 text-slate-500 border-slate-200" },
   CERTIFIED_FMS:         { label: "Certifié FMS",  dot: "bg-emerald-500", pill: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   CERTIFIED_SENELEC:     { label: "Certifié Sénélec", dot: "bg-sky-500",  pill: "bg-sky-50     text-sky-700    border-sky-200" },
-  NEEDS_REVIEW:          { label: "Contestées",    dot: "bg-amber-400",   pill: "bg-amber-50   text-amber-700  border-amber-200" },
+  CERTIFIED_WITH_GAP:    { label: "Certifié avec écart", dot: "bg-teal-500", pill: "bg-teal-50 text-teal-700 border-teal-200" },
+  NEEDS_REVIEW:          { label: "Analyses FMS à faire", dot: "bg-amber-400", pill: "bg-amber-50 text-amber-700 border-amber-200" },
+  ANALYSES_SENELEC:      { label: "Analyses Sénélec à faire", dot: "bg-yellow-400", pill: "bg-yellow-50 text-yellow-800 border-yellow-200" },
+  MONTANT_NON_COHERENT:  { label: "Montant non cohérent", dot: "bg-orange-400", pill: "bg-orange-50 text-orange-700 border-orange-200" },
   UNKNOWN_CONTRACT:      { label: "Contrat inconnu", dot: "bg-red-400",   pill: "bg-red-50     text-red-600    border-red-200" },
+  PERIODE_DEJA_FACTUREE: { label: "Période déjà facturée", dot: "bg-rose-500", pill: "bg-rose-50 text-rose-700 border-rose-200" },
+  PERIODE_IMPAYEE:       { label: "Période facturée impayée", dot: "bg-rose-400", pill: "bg-rose-50 text-rose-700 border-rose-200" },
+  REJECTED:              { label: "Rejeté", dot: "bg-red-600", pill: "bg-red-50 text-red-700 border-red-300" },
   FMS_UNAVAILABLE:       { label: "FMS indispo",   dot: "bg-orange-400",  pill: "bg-orange-50  text-orange-600 border-orange-200" },
   // ✅ v4
   MESURE_A_VERIFIER:     { label: "Mesure à vérifier", dot: "bg-orange-500", pill: "bg-orange-50 text-orange-700 border-orange-300" },
+};
+
+// Statuts résolus par Approuver / Rejeter, et statut obtenu après « Approuver » (§2.5).
+const APPROVE_TO: Record<string, string> = {
+  MESURE_A_VERIFIER: "CERTIFIED_FMS", NEEDS_REVIEW: "CERTIFIED_FMS",
+  ANALYSES_SENELEC: "CERTIFIED_SENELEC", MONTANT_NON_COHERENT: "CERTIFIED_WITH_GAP",
 };
 
 // ✅ Grid primaire / ACM fallback — libellés corrigés
@@ -73,66 +88,6 @@ function getSourceTag(r: CertificationResult): { label: string; cls: string; tit
   if (r.acm_available)
     return { label: "ACM",  cls: "bg-violet-50  text-violet-700 border-violet-200", title: "ACM (fallback Grid absent)" };
   return { label: "Grid",   cls: "bg-sky-50     text-sky-700    border-sky-200",    title: "FMS Grid (source primaire)" };
-}
-
-// ─── Export Excel ─────────────────────────────────────────────────────────────
-function exportResultsToExcel(results: CertificationResult[], label: string) {
-  const rows = results.map(r => {
-    const src = r.acm_available ? "ACM (fallback)" : r.fms_available ? "Grid (primaire)" : "Indisponible";
-    return {
-      "N° Facture": r.numero_facture ?? "",
-      "N° Contrat": r.numero_compte_contrat ?? "",
-      "Site ID": r.site_id ?? "",
-      "Site": r.site_name ?? "",
-      "Début période": r.date_debut_periode ?? "",
-      "Fin période": r.date_fin_periode ?? "",
-      "Nb jours": r.nb_jours_facturation ?? "",
-      "Montant TTC": r.montant_ttc ? parseFloat(String(r.montant_ttc)) : "",
-      "Montant HTVA facturé": r.montant_hors_tva ? parseFloat(String(r.montant_hors_tva)) : "",
-      "Conso facturée (kWh)": r.conso_facturee_periode ? parseFloat(String(r.conso_facturee_periode)) : "",
-      "Conso norm. 30j (kWh)": r.conso_facturee_30j ? parseFloat(String(r.conso_facturee_30j)) : "",
-      "Source eFMS": src,
-      "Alerte mesure": r.flag_mesure_alert ? "OUI" : "non", // ✅ v4
-      "Grid dispo": r.fms_available ? "Oui" : "Non",
-      "Conso Grid période": r.conso_fms_periode ? parseFloat(String(r.conso_fms_periode)) : "",
-      "Conso Grid 30j": r.conso_fms_30j ? parseFloat(String(r.conso_fms_30j)) : "",
-      "Ratio Grid/période": r.ratio_fms_periode ? parseFloat(String(r.ratio_fms_periode)) : "",
-      "Ratio Grid/30j": r.ratio_fms_30j ? parseFloat(String(r.ratio_fms_30j)) : "",
-      "ACM dispo": r.acm_available ? "Oui" : "Non",
-      "Estim ACM période": r.estim_conso_acm_periode ? parseFloat(String(r.estim_conso_acm_periode)) : "",
-      "Estim ACM 30j": r.estim_conso_acm_30j ? parseFloat(String(r.estim_conso_acm_30j)) : "",
-      "Ratio ACM/période": r.ratio_acm_periode ? parseFloat(String(r.ratio_acm_periode)) : "",
-      "Ratio ACM/30j": r.ratio_acm_30j ? parseFloat(String(r.ratio_acm_30j)) : "",
-      "Histo 3M avg": r.histo_3mois_avg ? parseFloat(String(r.histo_3mois_avg)) : "",
-      "Ratio Histo 3M": r.ratio_histo_3mois ? parseFloat(String(r.ratio_histo_3mois)) : "",
-      "HTVA recalculé": r.montant_htva_calcule ? parseFloat(String(r.montant_htva_calcule)) : "",
-      "Variation montant (%)": r.variation_montant_pct ? parseFloat(String(r.variation_montant_pct)) : "",
-      "Montant cohérent": r.montant_coherent === null ? "" : r.montant_coherent ? "Oui" : "Non",
-      "Statut": STATUS_CFG[r.status]?.label ?? r.status,
-      "Règle": r.certified_by_rule ? (RULE_LABELS[r.certified_by_rule] ?? r.certified_by_rule) : "",
-      "Erreur FMS": r.fms_error ?? "",
-      "Erreur ACM": r.acm_error ?? "",
-    };
-  });
-
-  const ws = XLSX.utils.json_to_sheet(rows);
-  ws["!cols"] = Array(Object.keys(rows[0] ?? {}).length).fill({ wch: 22 });
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Résultats");
-
-  // Récap avec ventilation sources
-  const byStatus = rows.reduce((a, r) => { a[r["Statut"]] = (a[r["Statut"]] || 0) + 1; return a; }, {} as Record<string, number>);
-  const recap = Object.entries(byStatus).map(([s, n]) => ({ "Statut": s, "Nb": n }));
-  recap.push(
-    { "Statut": "— dont Grid (primaire)", "Nb": rows.filter(r => r["Source eFMS"].includes("Grid")).length },
-    { "Statut": "— dont ACM (fallback)",  "Nb": rows.filter(r => r["Source eFMS"].includes("ACM")).length },
-    { "Statut": "— dont alerte mesure",   "Nb": rows.filter(r => r["Alerte mesure"] === "OUI").length }, // ✅ v4
-    { "Statut": "TOTAL", "Nb": rows.length },
-  );
-  const wsR = XLSX.utils.json_to_sheet(recap);
-  wsR["!cols"] = [{ wch: 28 }, { wch: 10 }];
-  XLSX.utils.book_append_sheet(wb, wsR, "Récapitulatif");
-  XLSX.writeFile(wb, `Certification_${label.replace(/[^a-zA-Z0-9_-]/g, "_")}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
@@ -229,17 +184,12 @@ function RatioPill({ value, threshold = 0.95 }: { value: string | null; threshol
 }
 
 // ─── Progress complet (avec mesure_alert v4) ──────────────────────────────────
-type Counters = {
-  total: number; certified_fms: number; certified_senelec: number;
-  needs_review: number; unknown_contract: number; fms_unavailable: number;
-  mesure_alert?: number; // ✅ v4
-};
+type Counters = Partial<CertCounters> & { total: number };
 
 // Campagne à reprendre : arrêtée, bloquée depuis plus de 2 h (même délai que le serveur), ou terminée avec des factures en attente.
 const STUCK_AFTER_MS = 2 * 3600 * 1000;
 function pendingCount(b: CertificationBatch) {
-  const done = b.certified_fms + b.certified_senelec + b.needs_review + b.unknown_contract + b.fms_unavailable + (b.mesure_alert ?? 0);
-  return Math.max(0, b.total - done);
+  return Math.max(0, b.total - countersDone(b));
 }
 function canResume(b: CertificationBatch) {
   if (b.status === "FAILED") return true;
@@ -249,7 +199,7 @@ function canResume(b: CertificationBatch) {
 
 function CertProgress({ counters, status }: { counters: Counters; status: string }) {
   const t = Math.max(counters.total, 1);
-  const processed = counters.certified_fms + counters.certified_senelec + counters.needs_review + counters.unknown_contract + counters.fms_unavailable + (counters.mesure_alert ?? 0);
+  const processed = countersDone(counters);
   const targetPct = counters.total > 0 ? pct(processed, t) : 0;
   const [displayPct, setDisplayPct] = useState(targetPct);
   const animRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -269,22 +219,33 @@ function CertProgress({ counters, status }: { counters: Counters; status: string
   }, [targetPct, status]);
 
   // ✅ Inclut mesure_alert avec couleur orange
+  const c = (k: keyof CertCounters) => counters[k] ?? 0;
   const segments = [
-    { val: counters.certified_fms,    color: "bg-emerald-500" },
-    { val: counters.certified_senelec,color: "bg-sky-500" },
-    { val: counters.mesure_alert ?? 0,color: "bg-orange-400" }, // ✅ v4
-    { val: counters.needs_review,      color: "bg-amber-400" },
-    { val: counters.unknown_contract,  color: "bg-red-400" },
-    { val: counters.fms_unavailable,   color: "bg-slate-300" },
+    { val: c("certified_fms"),      color: "bg-emerald-500" },
+    { val: c("certified_senelec"),  color: "bg-sky-500" },
+    { val: c("certified_with_gap"), color: "bg-teal-500" },
+    { val: c("mesure_alert"),       color: "bg-orange-400" }, // ✅ v4
+    { val: c("needs_review"),       color: "bg-amber-400" },
+    { val: c("analyses_senelec"),   color: "bg-yellow-400" },
+    { val: c("montant_incoherent"), color: "bg-orange-300" },
+    { val: c("unknown_contract"),   color: "bg-red-400" },
+    { val: c("periode_deja_facturee") + c("periode_impayee"), color: "bg-rose-400" },
+    { val: c("rejected"),           color: "bg-red-600" },
+    { val: c("fms_unavailable"),    color: "bg-slate-300" },
   ];
 
   const kpis = [
-    { label: "Certifié FMS",    val: counters.certified_fms,     cls: "text-emerald-600" },
-    { label: "Certifié Sénélec",val: counters.certified_senelec, cls: "text-sky-600" },
-    { label: "⚠ Mesure alerte", val: counters.mesure_alert ?? 0, cls: "text-orange-600" }, // ✅ v4
-    { label: "Contestées",      val: counters.needs_review,      cls: "text-amber-600" },
-    { label: "Inconnu",         val: counters.unknown_contract,   cls: "text-red-500" },
-    { label: "FMS indispo",     val: counters.fms_unavailable,    cls: "text-slate-400" },
+    { label: "Certifié FMS",     val: c("certified_fms"),      cls: "text-emerald-600" },
+    { label: "Certifié Sénélec", val: c("certified_senelec"),  cls: "text-sky-600" },
+    { label: "Certifié avec écart", val: c("certified_with_gap"), cls: "text-teal-600" },
+    { label: "⚠ Mesure à vérifier", val: c("mesure_alert"),   cls: "text-orange-600" }, // ✅ v4
+    { label: "Analyses FMS",     val: c("needs_review"),       cls: "text-amber-600" },
+    { label: "Analyses Sénélec", val: c("analyses_senelec"),   cls: "text-yellow-700" },
+    { label: "Montant non cohérent", val: c("montant_incoherent"), cls: "text-orange-500" },
+    { label: "Contrat inconnu",  val: c("unknown_contract"),   cls: "text-red-500" },
+    { label: "Période déjà facturée / impayée", val: c("periode_deja_facturee") + c("periode_impayee"), cls: "text-rose-600" },
+    { label: "Rejeté",           val: c("rejected"),           cls: "text-red-700" },
+    { label: "FMS indispo",      val: c("fms_unavailable"),    cls: "text-slate-400" },
   ];
 
   const circumference = 2 * Math.PI * 28;
@@ -326,7 +287,7 @@ function CertProgress({ counters, status }: { counters: Counters; status: string
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-11">
         {kpis.map((k, i) => (
           <div key={i} className="text-center py-2 px-1 rounded-lg bg-slate-50 border border-slate-100">
             <div className={`text-lg font-bold tabular-nums ${k.cls}`}>{k.val}</div>
@@ -379,8 +340,137 @@ function DataRow({ label, children }: { label: string; children: React.ReactNode
 //
 // Tout le reste du fichier (imports, helpers, autres composants, Page) est identique.
 
-function ResultRow({ result }: { result: CertificationResult }) {
-  const [open, setOpen] = useState(false);
+// ─── Validation Approuver / Rejeter (cahier v4 §3.2) + historique des statuts ──
+function ValidationPanel({ result, open, onDecided }: {
+  result: CertificationResult; open: boolean; onDecided: (r: CertificationResult) => void;
+}) {
+  const qc = useQueryClient();
+  const [confirm, setConfirm] = useState<"APPROVE" | "REJECT" | null>(null);
+  const [comment, setComment] = useState("");
+  const { data: history } = useQuery({
+    queryKey: ["cert-result-history", result.id, result.status],
+    queryFn: () => getCertResultHistory(result.id),
+    enabled: open,
+  });
+  const mut = useMutation({
+    mutationFn: (d: "APPROVE" | "REJECT") => decideCertResult(result.id, d, comment || undefined),
+    onSuccess: (r) => {
+      toast.success(`Facture ${r.numero_facture} : ${STATUS_CFG[r.status]?.label ?? r.status}`);
+      setConfirm(null);
+      onDecided(r);   // la fiche affiche le nouveau statut ; la liste est rechargée à sa fermeture
+      qc.invalidateQueries({ queryKey: ["cert-batches"] });
+      qc.invalidateQueries({ queryKey: ["cert-kpis", r.cert_batch] });
+      qc.invalidateQueries({ queryKey: ["cert-result-history", r.id] });
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.detail ?? "Décision impossible"),
+  });
+  const approveTo = APPROVE_TO[result.status];
+
+  return (
+    <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+      <DataCard title="Validation" icon={<ShieldCheck className="w-3 h-3" />}>
+        {result.decision_validation ? (
+          <div className="text-[12px] text-slate-700 space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold">
+              {result.decision_validation === "APPROVED"
+                ? <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Approuvée</>
+                : <><XCircle className="w-3.5 h-3.5 text-red-600" /> Rejetée</>}
+              <span className="font-normal text-slate-500">
+                par {result.decision_by_username ?? "—"} le {fmtDT(result.date_decision)}
+              </span>
+            </div>
+            {result.status_avant_decision && (
+              <div className="text-[11px] text-slate-500">
+                Statut avant décision : {STATUS_CFG[result.status_avant_decision]?.label ?? result.status_avant_decision}
+              </div>
+            )}
+            {result.decision_comment && <div className="text-[11px] text-slate-600 italic">« {result.decision_comment} »</div>}
+          </div>
+        ) : approveTo ? (
+          <div className="space-y-2">
+            <p className="text-[11px] text-slate-500">
+              {result.status === "MESURE_A_VERIFIER"
+                ? "Vérifiez la facture ET la source de mesure (AC Meter ou historique Sénélec) avant de décider."
+                : "Vérifiez les données FMS, l'historique Sénélec et le recalcul HTVA avant de décider."}
+            </p>
+            <textarea value={comment} onChange={e => setComment(e.target.value)} rows={2}
+              placeholder="Commentaire (facultatif)" aria-label="Commentaire de validation"
+              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] focus:outline-none focus:ring-1 focus:ring-sky-400" />
+            {confirm ? (
+              <div role="alertdialog" aria-label="Confirmer la décision" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 space-y-2">
+                <div className="text-[12px] text-amber-900">
+                  {confirm === "APPROVE"
+                    ? <>Approuver : la facture passe en <strong>{STATUS_CFG[approveTo]?.label}</strong>.</>
+                    : <>Rejeter : la facture passe en <strong>Rejeté</strong>.</>}
+                  {" "}Action irréversible.
+                </div>
+                <div className="flex gap-2 justify-end">
+                  <button onClick={() => setConfirm(null)} disabled={mut.isPending}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600">Annuler</button>
+                  <button onClick={() => mut.mutate(confirm)} disabled={mut.isPending}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-white ${confirm === "APPROVE" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}`}>
+                    {mut.isPending && <Loader2 className="w-3 h-3 animate-spin" />} Confirmer
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button onClick={() => setConfirm("APPROVE")}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold">
+                  <Check className="w-3.5 h-3.5" /> Approuver
+                </button>
+                <button onClick={() => setConfirm("REJECT")}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 text-[12px] font-bold">
+                  <X className="w-3.5 h-3.5" /> Rejeter
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-400">
+            {result.status.startsWith("CERTIFIED") ? "Certification automatique — aucune action requise."
+              : result.status === "UNKNOWN_CONTRACT" ? "Corriger le référentiel contrat → site puis « Reprendre le calcul »."
+              : result.status === "PERIODE_DEJA_FACTUREE" ? "Rejet automatique : vérifier la facture et clôturer."
+              : result.status === "PERIODE_IMPAYEE" ? "Rejet automatique : régularisation puis relance."
+              : "Aucune validation manuelle pour ce statut."}
+          </p>
+        )}
+        {result.date_cloture && <div className="text-[10px] text-slate-400 pt-1">Clôturée le {fmtDT(result.date_cloture)}</div>}
+      </DataCard>
+
+      <DataCard title="Historique des statuts" icon={<History className="w-3 h-3" />}>
+        {!history ? (
+          <p className="text-[11px] text-slate-400">Chargement…</p>
+        ) : history.length === 0 ? (
+          <p className="text-[11px] text-slate-400">Aucun historique (facture calculée avant le suivi des statuts).</p>
+        ) : (
+          <ol className="space-y-1">
+            {history.map((h, i) => (
+              <li key={i} className="text-[11px] text-slate-600">
+                <span className="tabular-nums text-slate-400">{fmtDT(h.changed_at)}</span>{" · "}
+                {h.from_status ? `${STATUS_CFG[h.from_status]?.label ?? h.from_status} → ` : ""}
+                <strong>{STATUS_CFG[h.to_status]?.label ?? h.to_status}</strong>
+                {" · "}{h.source === "AUTO" ? "automatique" : h.source === "DECISION" ? `décision ${h.changed_by ?? ""}` : "relance"}
+                {h.comment ? <span className="italic"> — {h.comment}</span> : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </DataCard>
+    </div>
+  );
+}
+
+function ResultRow({ result: listed }: { result: CertificationResult }) {
+  const qc = useQueryClient();
+  const [open, setOpenState] = useState(false);
+  const [decided, setDecided] = useState<CertificationResult | null>(null);
+  const result = decided ?? listed;
+  const setOpen = (o: boolean) => {
+    setOpenState(o);
+    if (!o && decided) qc.invalidateQueries({ queryKey: ["cert-results"] });
+  };
+  useEffect(() => { setDecided(null); }, [listed]);
   const src = getSourceTag(result);
 
   // Grid était-il la source de certification ?
@@ -398,7 +488,7 @@ function ResultRow({ result }: { result: CertificationResult }) {
     <>
       <tr
         onClick={() => setOpen(true)}
-        className={`group border-b border-slate-100 cursor-pointer transition-all hover:bg-slate-50/80 ${isAlert ? "bg-orange-50/30" : ""}`}
+        className={`group border-b border-slate-100 cursor-pointer transition-all hover:bg-slate-50/80 ${result.status === "MESURE_A_VERIFIER" ? "bg-orange-100/70" : isAlert ? "bg-orange-50/30" : ""}`}
       >
         <td className="pl-4 pr-2 py-2.5 w-6">
           <span className="text-slate-300 group-hover:text-slate-500 transition-colors">
@@ -447,6 +537,15 @@ function ResultRow({ result }: { result: CertificationResult }) {
           <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${src.cls}`} title={src.title}>
             {src.label}
           </span>
+        </td>
+
+        <td className="px-3 py-2.5 text-center">
+          {result.observations ? (
+            <span title={result.observations} aria-label={result.observations}
+              className={`inline-flex items-center ${result.flag_index_incoherent || result.doublon_facture ? "text-amber-600" : "text-slate-400"}`}>
+              {result.flag_index_incoherent || result.doublon_facture ? <AlertTriangle className="w-3.5 h-3.5" /> : <Info className="w-3.5 h-3.5" />}
+            </span>
+          ) : <span className="text-slate-300 text-[11px]">—</span>}
         </td>
       </tr>
 
@@ -521,6 +620,18 @@ function ResultRow({ result }: { result: CertificationResult }) {
                 </div>
               );
             })()}
+
+            {result.observations && (
+              <div className="mb-3 flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5">
+                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="text-[12px] font-bold text-amber-900">Observations</div>
+                  <ul className="text-[11px] text-amber-800 mt-0.5 list-disc pl-4">
+                    {result.observations.split("\n").map((o, i) => <li key={i}>{o}</li>)}
+                  </ul>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5">
 
@@ -670,10 +781,106 @@ function ResultRow({ result }: { result: CertificationResult }) {
                 </span>
               </div>
             )}
+
+            <ValidationPanel result={result} open={open} onDecided={setDecided} />
           </div>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+// ─── Tableau de bord de la campagne : KPI et monitoring des sites (cahier v4 §3.1, §2.4) ──
+function Kpi({ label, value, sub, tone = "text-slate-800", alert, onClick }: {
+  label: string; value: string; sub?: string; tone?: string; alert?: "red" | "orange" | "amber"; onClick?: () => void;
+}) {
+  const ring = alert === "red" ? "border-red-300 bg-red-50" : alert === "orange" ? "border-orange-300 bg-orange-50"
+    : alert === "amber" ? "border-amber-300 bg-amber-50" : "border-slate-100 bg-slate-50";
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag onClick={onClick} className={`text-left rounded-lg border px-3 py-2 ${ring} ${onClick ? "hover:brightness-95 transition" : ""}`}>
+      <div className={`text-[17px] font-extrabold tabular-nums leading-tight ${tone}`}>{value}</div>
+      <div className="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">{label}</div>
+      {sub && <div className="text-[10px] text-slate-400 leading-tight">{sub}</div>}
+    </Tag>
+  );
+}
+
+const pctStr = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleString("fr-FR")} %`);
+const numStr = (v: number | null | undefined, unit = "") => (v == null ? "—" : `${v.toLocaleString("fr-FR")}${unit}`);
+
+function BatchDashboard({ batchId, status }: { batchId: number; status: string }) {
+  const [showSites, setShowSites] = useState(false);
+  const live = status === "RUNNING" || status === "PENDING";
+  const { data: k } = useQuery({
+    queryKey: ["cert-kpis", batchId], queryFn: () => getCertBatchKpis(batchId), refetchInterval: live ? 10000 : false,
+  });
+  const { data: sites, isError: sitesError } = useQuery({
+    queryKey: ["cert-sites", batchId], queryFn: () => getCertBatchSites(batchId), staleTime: 60000,
+  });
+  const over = (v: number | null | undefined, max: number) => v != null && v > max;
+
+  return (
+    <div className="mt-4">
+      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Tableau de bord de l'échéance</div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+        <Kpi label="Sites monitorés" value={sites ? numStr(sites.nb_sites_monitores) : sitesError ? "—" : "…"} sub="référentiel contrats" />
+        <Kpi label="Sites avec facture" value={sites ? numStr(sites.nb_sites_avec_facture) : "…"} />
+        <Kpi label="⚠ Sites sans facture" value={sites ? numStr(sites.nb_sites_sans_facture) : "…"}
+          tone={sites && sites.nb_sites_sans_facture > 0 ? "text-red-700" : "text-slate-800"}
+          alert={sites && sites.nb_sites_sans_facture > 0 ? "red" : undefined}
+          sub={sites ? `${sites.nb_derniere_facture_ancienne} dernière facture > 60 j · voir la liste` : undefined}
+          onClick={sites ? () => setShowSites(true) : undefined} />
+        <Kpi label="⚠ Mesures à vérifier" value={k ? numStr(k.mesures_a_verifier) : "…"}
+          tone={k && k.mesures_a_verifier > 0 ? "text-orange-700" : "text-slate-800"}
+          alert={k && k.mesures_a_verifier > 0 ? "orange" : undefined} sub={k ? `taux ${pctStr(k.taux_alerte_mesure)} · cible < 5 %` : undefined} />
+        <Kpi label="Taux de certification auto" value={k ? pctStr(k.taux_certification_auto) : "…"} sub="cible > 80 %"
+          tone={k && k.taux_certification_auto != null && k.taux_certification_auto < 80 ? "text-amber-700" : "text-emerald-700"} />
+        <Kpi label="Taux d'anomalie" value={k ? pctStr(k.taux_anomalie) : "…"} sub="alerte si > 15 %"
+          alert={k && over(k.taux_anomalie, 15) ? "amber" : undefined} />
+        <Kpi label="Taux de rejet auto" value={k ? pctStr(k.taux_rejet_auto) : "…"} sub="alerte si > 5 %"
+          alert={k && over(k.taux_rejet_auto, 5) ? "amber" : undefined} />
+        <Kpi label="À valider" value={k ? numStr(k.en_attente_decision) : "…"} sub={k ? `${numStr(k.incoherences_index)} incohérence(s) d'index` : undefined} />
+        <Kpi label="Délai traitement auto" value={k ? numStr(k.delai_traitement_auto_h, " h") : "…"} sub="cible < 2 h" />
+        <Kpi label="Délai moyen validation" value={k ? numStr(k.delai_validation_j, " j") : "…"} sub="cible < 3 j" />
+        <Kpi label="Taux d'approbation manuelle" value={k ? pctStr(k.taux_approbation_manuelle) : "…"} />
+        <Kpi label="Écart montant moyen" value={k ? pctStr(k.ecart_montant_moyen_pct) : "…"} sub="cible < 3 %" />
+      </div>
+
+      <Dialog open={showSites} onOpenChange={setShowSites}>
+        <DialogContent className="max-w-3xl" style={{ maxHeight: "calc(100vh - 48px)", overflowY: "auto" }}>
+          <DialogTitle className="text-[15px] font-bold text-slate-900 flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-red-500" /> Sites sans facture — échéance {sites?.echeance}
+          </DialogTitle>
+          <DialogDescription className="text-[12px] text-slate-500">
+            {sites ? `${sites.nb_sites_sans_facture.toLocaleString("fr-FR")} site(s) monitoré(s) sur ${sites.nb_sites_monitores.toLocaleString("fr-FR")} sans facture Sénélec sur l'échéance. ` : ""}
+            Dernière facture = fin de la dernière période facturée reçue ; en ambre si elle date de plus de 60 jours avant l'échéance.
+          </DialogDescription>
+          {sites && (
+            <table className="w-full text-left text-[12px]">
+              <thead className="text-[10px] uppercase tracking-widest text-slate-400 border-b border-slate-100">
+                <tr><th className="py-1.5">Site</th><th>Nom</th><th>Dernière facture</th><th className="text-right">Jours</th></tr>
+              </thead>
+              <tbody>
+                {sites.sites.filter(r => !r.has_facture_echeance).map(r => (
+                  <tr key={r.site_id} className="border-b border-slate-50">
+                    <td className="py-1.5 font-semibold text-slate-700">{r.site_id}</td>
+                    <td className="text-slate-500 truncate max-w-[220px]">{r.site_name ?? "—"}</td>
+                    <td className={r.alerte_derniere_ancienne ? "text-amber-700 font-semibold" : "text-slate-600"}>
+                      {r.alerte_derniere_ancienne && <Clock className="w-3 h-3 inline mr-1 -mt-0.5" />}
+                      {r.last_invoice_date ? fmtDate(r.last_invoice_date) : "Aucune facture reçue"}
+                    </td>
+                    <td className={`text-right tabular-nums ${r.alerte_derniere_ancienne ? "text-amber-700 font-semibold" : "text-slate-500"}`}>
+                      {r.jours_depuis_derniere ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
@@ -720,8 +927,18 @@ export default function CertificationPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pollingBatchId, setPollingBatchId] = useState<number | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
-  const [statusFilter, setStatusFilter]   = useState("");
+  // Filtres du cahier v4 §3.3
+  const [statusSel, setStatusSel]         = useState<string[]>([]);
+  const [category, setCategory]           = useState<CertCategory | "">("");
+  const [siteQ, setSiteQ]                 = useState("");
+  const [dateFrom, setDateFrom]           = useState("");
+  const [dateTo, setDateTo]               = useState("");
+  const [decisionF, setDecisionF]         = useState<"" | "APPROVED" | "REJECTED" | "PENDING">("");
+  const [variationMin, setVariationMin]   = useState(0);
   const [onlyAlerts, setOnlyAlerts]       = useState(false); // ✅ v4 filtre alerte
+  const [onlyIndex, setOnlyIndex]         = useState(false);
+  const [debouncedSiteQ, setDebouncedSiteQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDebouncedSiteQ(siteQ.trim()), 350); return () => clearTimeout(t); }, [siteQ]);
   const [resultsPage, setResultsPage]     = useState(1);
   const [summaryBatchId, setSummaryBatchId] = useState<number | null>(null);
   // Campagne à supprimer (fenêtre de confirmation ouverte tant que non null).
@@ -814,16 +1031,29 @@ export default function CertificationPage() {
   }, [pollData]);
 
   // Pagination serveur : l'API renvoie les résultats par pages ; sans elle, seules les 20 premières factures s'affichaient.
-  useEffect(() => { setResultsPage(1); }, [selectedBatchId, statusFilter, onlyAlerts]);
+  const filters: CertResultFilters = {
+    cert_batch: selectedBatchId ?? undefined,
+    status: statusSel.length ? statusSel.join(",") : undefined,
+    category: category || undefined,
+    site_q: debouncedSiteQ || undefined,
+    date_from: dateFrom || undefined,
+    date_to: dateTo || undefined,
+    decision: decisionF || undefined,
+    variation_min: variationMin > 0 ? variationMin : undefined,
+    flag_mesure_alert: onlyAlerts ? true : undefined, // ✅ v4
+    flag_index_incoherent: onlyIndex ? true : undefined,
+  };
+  const filtersKey = JSON.stringify(filters);
+  const filtersActive = statusSel.length > 0 || !!category || !!siteQ || !!dateFrom || !!dateTo || !!decisionF
+    || variationMin > 0 || onlyAlerts || onlyIndex;
+  const resetFilters = () => {
+    setStatusSel([]); setCategory(""); setSiteQ(""); setDateFrom(""); setDateTo(""); setDecisionF("");
+    setVariationMin(0); setOnlyAlerts(false); setOnlyIndex(false);
+  };
+  useEffect(() => { setResultsPage(1); }, [filtersKey]);
   const { data: resultsRaw, isLoading: loadingResults, isError: resultsError } = useQuery({
-    queryKey: ["cert-results", selectedBatchId, statusFilter, onlyAlerts, resultsPage],
-    queryFn: () => listCertResults({
-      cert_batch: selectedBatchId!,
-      status: (statusFilter || undefined) as CertResultStatus,
-      flag_mesure_alert: onlyAlerts ? true : undefined, // ✅ v4
-      page: resultsPage,
-      page_size: RESULTS_PAGE_SIZE,
-    }),
+    queryKey: ["cert-results", selectedBatchId, filtersKey, resultsPage],
+    queryFn: () => listCertResults({ ...filters, page: resultsPage, page_size: RESULTS_PAGE_SIZE }),
     enabled: selectedBatchId !== null,
     placeholderData: (prev) => prev,
   });
@@ -834,21 +1064,13 @@ export default function CertificationPage() {
   const deleteTarget = deleteTargetId === null ? undefined : certBatches.find(b => b.id === deleteTargetId);
   const batchLabel = (b: { echeance: string; import_batch: number }) => (b.echeance !== "N/A" ? b.echeance : `#${b.import_batch}`);
 
-  const handleExport = async () => {
-    if (!selectedBatchId || !selectedBatch) return;
+  // Export serveur (cahier v4 §3.4) : résultats filtrés, CERTIFICATION_GRID_{mois}_{annee}_{statut}_{horodatage}.
+  const handleExport = async (fmt: "xlsx" | "csv") => {
+    if (!selectedBatchId) return;
     setIsExporting(true);
     try {
-      const all: CertificationResult[] = [];
-      let page = 1;
-      while (true) {
-        const raw = await listCertResults({ cert_batch: selectedBatchId, page, page_size: 200 });
-        const rows: CertificationResult[] = Array.isArray(raw) ? raw : (raw as any)?.results ?? [];
-        all.push(...rows);
-        if (Array.isArray(raw) || !(raw as any)?.next || page > 500) break;
-        page++;
-      }
-      exportResultsToExcel(all, selectedBatch.echeance !== "N/A" ? selectedBatch.echeance : `batch-${selectedBatch.id}`);
-      toast.success(`Export — ${all.length} factures`);
+      const name = await exportCertResults(filters, fmt);
+      toast.success(`Export — ${resultsTotal.toLocaleString("fr-FR")} factures · ${name}`);
     } catch { toast.error("Erreur export"); }
     finally { setIsExporting(false); }
   };
@@ -939,16 +1161,20 @@ export default function CertificationPage() {
     setShowImportModal(true);
   }
 
-  // ✅ v4 — filtre "Mesure à vérifier" ajouté
-  const STATUS_FILTERS = [
+  // Catégories de statut (boutons radio) et statuts (multi-sélection) — cahier v4 §3.3.
+  const CATEGORY_FILTERS: { val: CertCategory | ""; label: string }[] = [
     { val: "", label: "Tous" },
-    { val: "CERTIFIED_FMS",     label: "Certifié FMS" },
-    { val: "CERTIFIED_SENELEC", label: "Certifié Sénélec" },
-    { val: "MESURE_A_VERIFIER", label: "⚠ Mesure alerte" },
-    { val: "NEEDS_REVIEW",      label: "Contestées" },
-    { val: "UNKNOWN_CONTRACT",  label: "Inconnu" },
-    { val: "FMS_UNAVAILABLE",   label: "FMS indispo" },
+    { val: "CERTIFIE", label: "Certifié" },
+    { val: "ANOMALIE", label: "Anomalie" },
+    { val: "ALERTE_MESURE", label: "⚠ Alerte mesure" },
+    { val: "REJET", label: "Rejet" },
   ];
+  const STATUS_CHOICES = [
+    "CERTIFIED_FMS", "CERTIFIED_SENELEC", "CERTIFIED_WITH_GAP", "MESURE_A_VERIFIER", "NEEDS_REVIEW", "ANALYSES_SENELEC",
+    "MONTANT_NON_COHERENT", "UNKNOWN_CONTRACT", "PERIODE_DEJA_FACTUREE", "PERIODE_IMPAYEE", "REJECTED",
+    "PENDING_CERTIFICATION", "FMS_UNAVAILABLE",
+  ];
+  const toggleStatus = (st: string) => setStatusSel(sel => sel.includes(st) ? sel.filter(x => x !== st) : [...sel, st]);
 
   return (
     <div className="min-h-screen bg-[#F5F5F3]">
@@ -1055,49 +1281,92 @@ export default function CertificationPage() {
                       }`}>{selectedBatch.status}</span>
                     </div>
                   </div>
-                  <CertProgress
-                    status={selectedBatch.status}
-                    counters={{
-                      total:             selectedBatch.total,
-                      certified_fms:     selectedBatch.certified_fms,
-                      certified_senelec: selectedBatch.certified_senelec,
-                      needs_review:      selectedBatch.needs_review,
-                      unknown_contract:  selectedBatch.unknown_contract,
-                      fms_unavailable:   selectedBatch.fms_unavailable,
-                      mesure_alert:      selectedBatch.mesure_alert ?? 0, // ✅ v4
-                    }}
-                  />
+                  <CertProgress status={selectedBatch.status} counters={selectedBatch} />
+                  <BatchDashboard batchId={selectedBatch.id} status={selectedBatch.status} />
                 </div>
               )}
 
-              {/* filtres */}
-              <div className="px-5 py-2.5 border-b border-slate-100 flex items-center gap-2 flex-wrap bg-slate-50/50">
-                <Filter className="w-3 h-3 text-slate-300 shrink-0" />
-                {STATUS_FILTERS.map(f => (
-                  <button key={f.val} onClick={() => setStatusFilter(f.val)}
-                    className={`px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
-                      statusFilter === f.val
-                        ? "bg-slate-950 text-white border-slate-950"
-                        : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"
-                    }`}>{f.label}</button>
-                ))}
-
-                {/* ✅ v4 — toggle alerte mesure */}
-                <button onClick={() => setOnlyAlerts(o => !o)}
-                  className={`ml-1 flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
-                    onlyAlerts ? "bg-orange-500 text-white border-orange-500" : "bg-white text-orange-600 border-orange-200 hover:border-orange-300"
-                  }`}>
-                  <AlertTriangle className="w-3 h-3" /> Alertes seulement
-                </button>
-
-                <div className="ml-auto flex items-center gap-2">
-                  <span className="text-[11px] text-slate-400 tabular-nums">{resultsTotal.toLocaleString("fr-FR")} résultat{resultsTotal > 1 ? "s" : ""}</span>
-                  {selectedBatch?.status === "DONE" && (
-                    <button onClick={handleExport} disabled={isExporting}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold transition-all">
-                      {isExporting ? <><Loader2 className="w-3 h-3 animate-spin" /> Export…</> : <><FileDown className="w-3 h-3" /> Export Excel</>}
-                    </button>
+              {/* filtres — cahier v4 §3.3 */}
+              <div className="px-5 py-3 border-b border-slate-100 space-y-2 bg-slate-50/50">
+                <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Catégorie de statut">
+                  <Filter className="w-3 h-3 text-slate-300 shrink-0" />
+                  {CATEGORY_FILTERS.map(f => (
+                    <button key={f.val} role="radio" aria-checked={category === f.val} onClick={() => setCategory(f.val)}
+                      className={`px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
+                        category === f.val ? "bg-slate-950 text-white border-slate-950" : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"
+                      }`}>{f.label}</button>
+                  ))}
+                  <span className="mx-1 h-4 w-px bg-slate-200" />
+                  <div className="relative">
+                    <Search className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                    <input value={siteQ} onChange={e => setSiteQ(e.target.value)} placeholder="Site / Site_ID" aria-label="Rechercher un site"
+                      className="pl-6 pr-2 py-0.5 w-40 rounded border border-slate-200 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-sky-400" />
+                  </div>
+                  <label className="flex items-center gap-1 text-[11px] text-slate-500">
+                    Période du
+                    <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} aria-label="Début de période"
+                      className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white" />
+                    au
+                    <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} aria-label="Fin de période"
+                      className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white" />
+                  </label>
+                  <select value={decisionF} onChange={e => setDecisionF(e.target.value as any)} aria-label="Décision de validation"
+                    className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white text-slate-600">
+                    <option value="">Décision : toutes</option>
+                    <option value="PENDING">En attente de décision</option>
+                    <option value="APPROVED">Approuvé</option>
+                    <option value="REJECTED">Rejeté</option>
+                  </select>
+                  <label className="flex items-center gap-1.5 text-[11px] text-slate-500" title="Écart absolu entre HTVA Sénélec et HTVA recalculé">
+                    Variation montant ≥ <span className="tabular-nums font-semibold text-slate-700 w-9">{variationMin} %</span>
+                    <input type="range" min={0} max={100} step={1} value={variationMin} onChange={e => setVariationMin(Number(e.target.value))}
+                      aria-label="Variation montant minimale" className="w-24 accent-slate-900" />
+                  </label>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Statuts</span>
+                  {STATUS_CHOICES.map(st => {
+                    const on = statusSel.includes(st);
+                    return (
+                      <button key={st} onClick={() => toggleStatus(st)} aria-pressed={on}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10.5px] font-semibold transition ${
+                          on ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CFG[st]?.dot}`} />{STATUS_CFG[st]?.label ?? st}
+                      </button>
+                    );
+                  })}
+                  {/* ✅ v4 — toggle alerte mesure */}
+                  <button onClick={() => setOnlyAlerts(o => !o)} aria-pressed={onlyAlerts}
+                    className={`ml-1 flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
+                      onlyAlerts ? "bg-orange-500 text-white border-orange-500" : "bg-white text-orange-600 border-orange-200 hover:border-orange-300"
+                    }`}>
+                    <AlertTriangle className="w-3 h-3" /> Alertes mesure seulement
+                  </button>
+                  <button onClick={() => setOnlyIndex(o => !o)} aria-pressed={onlyIndex}
+                    className={`flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
+                      onlyIndex ? "bg-amber-500 text-white border-amber-500" : "bg-white text-amber-700 border-amber-200 hover:border-amber-300"
+                    }`}>
+                    <Info className="w-3 h-3" /> Incohérences d'index
+                  </button>
+                  {filtersActive && (
+                    <button onClick={resetFilters} className="text-[11px] font-semibold text-slate-500 underline underline-offset-2 ml-1">Réinitialiser</button>
                   )}
+
+                  <div className="ml-auto flex items-center gap-2">
+                    <span className="text-[11px] text-slate-400 tabular-nums">{resultsTotal.toLocaleString("fr-FR")} résultat{resultsTotal > 1 ? "s" : ""}</span>
+                    {selectedBatch?.status === "DONE" && (
+                      <>
+                        <button onClick={() => handleExport("xlsx")} disabled={isExporting}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold transition-all">
+                          {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileDown className="w-3 h-3" />} Export Excel
+                        </button>
+                        <button onClick={() => handleExport("csv")} disabled={isExporting}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 text-[11px] font-bold transition-all">
+                          CSV
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -1134,6 +1403,7 @@ export default function CertificationPage() {
                         <th className="px-3 py-2.5 text-center">
                           <span className="flex items-center justify-center gap-1"><Database className="w-3 h-3" /> Source</span>
                         </th>
+                        <th className="px-3 py-2.5 text-center">Obs.</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1167,7 +1437,7 @@ export default function CertificationPage() {
       <CertSummaryDialog
         batchId={summaryBatchId}
         onClose={() => setSummaryBatchId(null)}
-        onShowStatus={(st) => { if (summaryBatchId) setSelectedBatchId(summaryBatchId); setOnlyAlerts(false); setStatusFilter(st); }}
+        onShowStatus={(st) => { if (summaryBatchId) setSelectedBatchId(summaryBatchId); resetFilters(); setStatusSel(st ? [st] : []); }}
       />
 
       <Dialog open={deleteTarget !== undefined} onOpenChange={(o) => { if (!o && !deleteMut.isPending) setDeleteTargetId(null); }}>
@@ -1378,13 +1648,8 @@ export default function CertificationPage() {
                     <CertProgress
                       status={activePoll?.status ?? "RUNNING"}
                       counters={{
-                        total:             activePoll?.counters?.total ?? (importResult.rowsCreated + importResult.rowsUpdated),
-                        certified_fms:     activePoll?.counters?.certified_fms ?? 0,
-                        certified_senelec: activePoll?.counters?.certified_senelec ?? 0,
-                        needs_review:      activePoll?.counters?.needs_review ?? 0,
-                        unknown_contract:  activePoll?.counters?.unknown_contract ?? 0,
-                        fms_unavailable:   activePoll?.counters?.fms_unavailable ?? 0,
-                        mesure_alert:      activePoll?.counters?.mesure_alert ?? 0,   // ✅ v4
+                        ...(activePoll?.counters ?? {}),
+                        total: activePoll?.counters?.total ?? (importResult.rowsCreated + importResult.rowsUpdated),
                       }}
                     />
                   )}
