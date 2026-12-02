@@ -152,7 +152,8 @@ const pctTemps = (r: ConsoRow, p: MinMax, n: Niveau) => {
   if (v == null) return null;
   const moy = n === "mediane" ? null : (e?.[`${p}_${n === "crete" ? "crete" : "min"}_moy_kw`] as number | null | undefined);
   const tip = `${v.toLocaleString("fr-FR")} % du temps mesuré au ${NIVEAU_DEF[n]}${p === "p_ge" ? " (pondéré par les heures de marche GE de chaque jour)"
-    : p === "p_rect" ? " — mesures de 5 min, comparées au min, à la médiane et au max de leur jour" : ""}`
+    : p === "p_rect" ? " — mesures de 5 min, comparées au min, à la médiane et au max de leur jour"
+    : p === "p_grid" ? " — relevés AC du jour, comparés au min, à la médiane et au max de leur jour" : ""}`
     + (moy != null ? ` ; puissance moyenne du niveau ${moy.toLocaleString("fr-FR")} kW` : "");
   return <div title={tip} style={{ fontSize: 10.5, color: "#5B6B82", marginTop: 2 }}>{v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % du temps</div>;
 };
@@ -161,10 +162,12 @@ const mm = (p: MinMax, which: "min" | "max", label: string): Col => ({
   render: (r) => {
     const e = r.estimation_theorique as Record<string, unknown> | undefined;
     const v = e?.[`${p}_${which}_kw`] as number | null | undefined;
-    const motifMm = p === "p_rect" ? (e?.p_rect_min_max_motif as string | null | undefined) : null;
+    const moyJour = p === "p_rect" || p === "p_grid";   // décision du 03/12/2026 : moyenne des min / max journaliers
+    const motifMm = moyJour ? (e?.[`${p}_min_max_motif`] as string | null | undefined) : null;
+    const mesure = p === "p_rect" ? "mesure valide (P_DC ÷ rendement, RECTIFIER_EFFICIENCY_STATUS)" : "relevé AC > 0 (compteur AC, AC_METER)";
     const tip = v == null ? (motifMm ?? (e?.[`${p}_motif`] as string | null | undefined) ?? "Aucune mesure sur la période")
-      : p === "p_rect"
-        ? `Moyenne, sur les ${(e?.p_rect_min_max_jours as number | undefined) ?? "?"} jour(s) de la période du site (Date initiale → Date finale), de la ${which === "min" ? "plus petite" : "plus grande"} mesure valide de chaque jour (P_DC ÷ rendement, RECTIFIER_EFFICIENCY_STATUS)${motifMm ? ` ; ${motifMm}` : ""}`
+      : moyJour
+        ? `Moyenne, sur les ${(e?.[`${p}_min_max_jours`] as number | undefined) ?? "?"} jour(s) de la période du site (Date initiale → Date finale), du ${which === "min" ? "plus petit" : "plus grand"} ${mesure} de chaque jour${motifMm ? ` ; ${motifMm}` : ""}`
         : `${which === "min" ? "Plus petite" : "Plus grande"} des valeurs qui servent à la médiane : ${SOURCE_MM[p]}`;
     return <>{kw(v, tip)}{pctTemps(r, p, which === "min" ? "min" : "crete")}</>;
   },

@@ -2137,6 +2137,7 @@ export type ConsoRow = {
     /** Redresseur (décision du 03/12/2026) : p_rect_min_kw / p_rect_max_kw = moyenne des min / max journaliers sur la période ;
      *  nombre de jours pris en compte et raison si n.d. (jours synchronisés avant cette version). */
     p_rect_min_max_jours?: number | null; p_rect_min_max_motif?: string | null;
+    p_grid_min_max_jours?: number | null; p_grid_min_max_motif?: string | null;
     /** % du temps mesuré à chaque niveau (crête ≥ médiane × 1,2 ; minimale ≤ médiane × 0,8 ; médiane = le reste) et puissance
      *  moyenne des crêtes / des minimales (kW), pour p_rect, p_ge (pondéré par les heures de marche), p_grid, p_load_dc. */
     p_rect_pct_crete?: number | null; p_rect_pct_mediane?: number | null; p_rect_pct_min?: number | null; p_rect_crete_moy_kw?: number | null; p_rect_min_moy_kw?: number | null;
