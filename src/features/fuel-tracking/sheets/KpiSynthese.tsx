@@ -9,6 +9,13 @@ import { FT } from "../theme";
 
 const LEFT = ["nb_sites_ge", "stock_initial_l", "appoint_initial_l", "commande_mois_suivant_l", "commande_non_livree_l", "livree_l", "autre_l"];
 const MIDDLE = ["conso_moyenne_jour_l", "stock_final_l", "appoint_final_l", "conso_releves_l", "perdue_l", "check_l", "nb_sites"];
+// Tableau envoyé à la Finance (bloc de droite de l'en-tête du Closing), recalculé à partir du tableau Suivi Conso ; couleurs du fichier
+const FINANCE: { id: string; color?: string; bg?: string; bold?: boolean }[] = [
+  { id: "nb_jours" }, { id: "ecart_theorique_l", color: "#C00000" }, { id: "vol_probable_l", color: "#C00000" },
+  { id: "estimation_conso_mois_l", bold: true }, { id: "estimation_conso_prec_l", color: "#0070C0" },
+  { id: "savings_l", bold: true, bg: "#F4B6B6" }, { id: "estimation_stock_fin_l", color: "#5B9BD5" },
+  { id: "estimation_stock_fin_prec_l", color: "#0070C0" }, { id: "estimation_livraison_l", color: "#F4B183" },
+];
 
 const fmt = (k: string, n: number | null | undefined) => {
   if (n === null || n === undefined) return "n.d.";
@@ -33,13 +40,13 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
     const neg = v?.valeur !== null && v?.valeur !== undefined && v.valeur < 0;
     return (
       <button type="button" onClick={() => setOpen(id)} title="Voir d'où vient cette valeur"
-        style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: 12, alignItems: "baseline", width: "100%", textAlign: "left", padding: "7px 8px",
+        style={{ display: "grid", gridTemplateColumns: "80px 1fr", gap: 10, alignItems: "baseline", width: "100%", textAlign: "left", padding: "3px 6px",
           border: "none", borderBottom: `1px solid ${FT.border}`, background: "transparent", cursor: "pointer", borderRadius: 6 }}
         onMouseEnter={(e) => { e.currentTarget.style.background = FT.blueL; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-        <span style={{ textAlign: "right", fontWeight: 800, fontSize: 14, fontVariantNumeric: "tabular-nums", color: v?.valeur == null ? FT.textSub : neg ? FT.red : FT.navy }}>
+        <span style={{ textAlign: "right", fontWeight: 800, fontSize: 12.5, fontVariantNumeric: "tabular-nums", color: v?.valeur == null ? FT.textSub : neg ? FT.red : FT.navy }}>
           {fmt(id, v?.valeur)}
         </span>
-        <span style={{ fontSize: 12.5, color: FT.text }}>{v?.libelle ?? id}</span>
+        <span style={{ fontSize: 11.5, color: FT.text, lineHeight: 1.25 }}>{v?.libelle ?? id}</span>
       </button>
     );
   };
@@ -47,11 +54,27 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
   const cur = open ? k[open] : null;
   const det = cur?.detail;
   return (
-    <section aria-label="Synthèse conso fuel" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, padding: "12px 16px" }}>
-      <div style={{ fontSize: 15, fontWeight: 800, color: FT.text, marginBottom: 6 }}>Synthèse conso fuel — {titre}</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "0 28px" }}>
+    <section aria-label="Synthèse conso fuel" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, padding: "10px 14px" }}>
+      <div style={{ fontSize: 14, fontWeight: 800, color: FT.text, marginBottom: 4 }}>Synthèse conso fuel — {titre}</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "0 20px", alignItems: "start" }}>
         <div>{LEFT.map((id) => <Row key={id} id={id} />)}</div>
         <div>{MIDDLE.map((id) => <Row key={id} id={id} />)}</div>
+        {FINANCE.some((f) => k[f.id]) && (
+          <table aria-label="Tableau Finance" style={{ borderCollapse: "collapse", width: "100%", fontSize: 11.5, border: "1.5px solid #0B1220", alignSelf: "start" }}>
+            <tbody>
+              {FINANCE.filter((f) => k[f.id]).map((f) => {
+                const v = k[f.id];
+                return (
+                  <tr key={f.id} onClick={() => setOpen(f.id)} title="Voir d'où vient cette valeur" style={{ cursor: "pointer" }}>
+                    <td style={{ border: "1px solid #0B1220", padding: "3px 6px", color: f.color ?? FT.text, fontWeight: f.bold ? 800 : 600 }}>{v.libelle}</td>
+                    <td style={{ border: "1px solid #0B1220", padding: "3px 6px", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap",
+                      background: f.bg, color: v.valeur == null ? FT.textSub : v.valeur < 0 ? "#C00000" : FT.text }}>{fmt(f.id, v.valeur)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
       {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} />}
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 6 }}>Cliquez sur une valeur pour voir d'où elle vient. « n.d. » = donnée non disponible (jamais remplacée par 0).</div>
@@ -59,7 +82,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
       {open && cur && (
         <Modal title={cur.libelle} onClose={() => setOpen(null)} maxWidth={620}>
           <div style={{ display: "grid", gap: 12, fontSize: 13, color: FT.text }}>
-            <div style={{ fontSize: 26, fontWeight: 800, color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{fmt(open, cur.valeur)}{cur.valeur != null && open !== "nb_sites" && open !== "nb_sites_ge" && open !== "conso_moyenne_jour_l" ? " L" : open === "conso_moyenne_jour_l" && cur.valeur != null ? " L/jour" : ""}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{fmt(open, cur.valeur)}{cur.valeur != null && open !== "nb_sites" && open !== "nb_sites_ge" && open !== "nb_jours" && open !== "conso_moyenne_jour_l" ? " L" : open === "conso_moyenne_jour_l" && cur.valeur != null ? " L/jour" : ""}</div>
             {det ? (
               <>
                 <div><div style={{ fontWeight: 800, marginBottom: 2 }}>D'où vient la donnée</div>{det.source}</div>
@@ -103,8 +126,8 @@ const litres = (v: number | null, n: number, total: number) => (v === null
 
 function AnalyseTable({ groupes, total }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe }) {
   const shown = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
-  const th = { padding: "6px 8px", fontSize: 11.5, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}` };
-  const td = { padding: "6px 8px", fontSize: 13, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
+  const th = { padding: "4px 8px", fontSize: 11, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}` };
+  const td = { padding: "3px 8px", fontSize: 12, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
   return (
     <div style={{ marginTop: 12 }}>
       <div style={{ fontSize: 13, fontWeight: 800, color: FT.text, marginBottom: 4 }}>Analyse variation de stock Vs estimation théorique</div>

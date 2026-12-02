@@ -143,7 +143,8 @@ const SOURCE_MM: Record<MinMax, string> = {
 // % du temps de la période passé à chaque niveau de la puissance (crête / médiane / minimale, ± 20 % de la médiane)
 type Niveau = "crete" | "mediane" | "min";
 const NIVEAU_DEF: Record<Niveau, string> = {
-  crete: "niveau crête : valeurs ≥ médiane × 1,2", mediane: "niveau médian : entre médiane × 0,8 et médiane × 1,2", min: "niveau minimal : valeurs ≤ médiane × 0,8",
+  crete: "niveau crête (mesures plus proches de la puissance max que de la médiane)", mediane: "niveau médian (mesures plus proches de la médiane que du min et du max)",
+  min: "niveau minimal (mesures plus proches de la puissance min que de la médiane)",
 };
 const pctTemps = (r: ConsoRow, p: MinMax, n: Niveau) => {
   const e = r.estimation_theorique as Record<string, unknown> | undefined;
