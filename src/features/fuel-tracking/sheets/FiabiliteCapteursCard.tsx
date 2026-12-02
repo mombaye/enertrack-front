@@ -49,7 +49,7 @@ export function FiabiliteCapteursCard() {
       <SheetTitle
         icon={<Gauge size={17} />}
         title="Configuration — Fiabilité des capteurs (Fuel Sensor, débitmètre)"
-        subtitle="Fichier du Fuel Manager, 4 colonnes : Site Id, Site name, statut de fiabilité du fuel sensor (Oui/Non), statut de fiabilité du débitmètre (Oui/Non). Règle du 02/12/2026 : pour les stocks initial et final et le compteur, le Fuel Sensor (Snowflake) n'est retenu que si son statut est « Oui » ; sinon relevé ENOC, sinon relevé de terrain. Sans fichier, aucun Fuel Sensor n'est retenu. Le dernier fichier importé remplace le précédent ; une valeur autre que Oui / Non est rejetée."
+        subtitle="Fichier du Fuel Manager (ex. « ESCO_SN_Fuel_Sensor_Level_Status ») : Site ID, Site Name, « Données Fuel Sensor Fiables » (OUI / NON / NON INSTALLE), et si présents niveau, dernière donnée reçue et statut du débitmètre (Oui/Non). Le statut s'affiche dans le Suivi Conso (colonne « Données Fuel Sensor fiables »). Règle du 02/12/2026 : pour les stocks initial et final et le compteur, le Fuel Sensor (Snowflake) n'est retenu que si son statut est « Oui » ; sinon relevé ENOC, sinon relevé de terrain. Sans fichier, aucun Fuel Sensor n'est retenu. Le dernier fichier importé remplace le précédent ; une valeur autre que Oui / Non est rejetée."
       />
       <div style={{ marginTop: 16, display: "grid", gap: 12 }}>
         <label htmlFor="fiab-capteurs-file" style={{ position: "relative", display: "flex", alignItems: "center", gap: 12, padding: "16px", borderRadius: FT.radius,
@@ -70,8 +70,8 @@ export function FiabiliteCapteursCard() {
         {last && (
           <div role="status" style={{ fontSize: 13, color: STATUS[last.status]?.color ?? FT.text }}>
             {STATUS[last.status]?.label ?? last.status} : {last.rows_total} ligne(s) lue(s)
-            {typeof s.fuel_sensor_oui === "number" ? ` — Fuel Sensor : ${s.fuel_sensor_oui} Oui, ${s.fuel_sensor_non} Non, ${s.fuel_sensor_vide} vide(s)` : ""}
-            {typeof s.debitmetre_oui === "number" ? ` — débitmètre : ${s.debitmetre_oui} Oui, ${s.debitmetre_non} Non, ${s.debitmetre_vide} vide(s)` : ""}
+            {typeof s.fuel_sensor_oui === "number" ? ` — Fuel Sensor : ${s.fuel_sensor_oui} OUI, ${s.fuel_sensor_non - (s.fuel_sensor_non_installe ?? 0)} NON, ${s.fuel_sensor_non_installe ?? 0} NON INSTALLÉ, ${s.fuel_sensor_vide} vide(s)` : ""}
+            {typeof s.debitmetre_oui === "number" && (s.debitmetre_oui + s.debitmetre_non) > 0 ? ` — débitmètre : ${s.debitmetre_oui} Oui, ${s.debitmetre_non} Non, ${s.debitmetre_vide} vide(s)` : ""}
             {last.rows_rejected ? `, ${last.rows_rejected} ligne(s) rejetée(s) (valeur autre que Oui / Non)` : ""}
             {last.rows_warning ? `, ${last.rows_warning} avertissement(s) (site inconnu ou doublon)` : ""}.
             {last.status_message ? ` ${last.status_message}` : ""}

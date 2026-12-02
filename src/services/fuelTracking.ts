@@ -2291,7 +2291,12 @@ export type AnalyseGroupe = {
 };
 
 export type ConsoInventaire = { region: string | null; latitude: number | null; longitude: number | null; sla: string | null;
-  indoor_outdoor: string | null; on_grid: string | null; typologie_cible: string | null; typologie_facturee: string | null };
+  indoor_outdoor: string | null; on_grid: string | null; typologie_cible: string | null; typologie_facturee: string | null;
+  /** Statut de fiabilité du Fuel Sensor déclaré par le Fuel Manager (fichier « Fiabilité capteurs », Configuration) :
+   *  « OUI » (Fuel Sensor retenu pour les stocks), « NON », « NON INSTALLÉ » ; null + motif si absent. */
+  fuel_sensor_fiable?: string | null;
+  fuel_sensor_fiable_detail?: { motif?: string | null; fichier?: string | null; niveau_l_fichier?: number | string | null;
+    derniere_donnee_fs?: string | number | null; debitmetre?: string | null } | null };
 /** Bloc « DONNÉES DE RAVITAILLEMENT » : les 6 totaux viennent d'ENOC, sur la plage « Date de Relevé Initiale » → « Date de Relevé
  *  Finale » de la ligne du fichier du site (debut / fin). null = pas de dates de fichier pour ce site (jamais 0 par défaut). */
 export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: number | null; ajout_l: number | null; retrait_l: number | null;

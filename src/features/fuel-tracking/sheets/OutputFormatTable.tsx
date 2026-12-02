@@ -62,6 +62,22 @@ const releveEnoc = (v: number | null | undefined, rel: ReleveEnoc | null | undef
     {v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d })}{p?.type === "apres_estime" ? " *" : ""}</span>;
 };
 
+// Statut de fiabilité du Fuel Sensor déclaré par le Fuel Manager (fichier « Fiabilité capteurs ») : seul « OUI » permet de retenir
+// le Fuel Sensor pour les stocks (règle du 02/12/2026) ; détail du fichier au survol ; n.d. + raison si absent
+const FS_COULEUR: Record<string, string> = { "OUI": "#1E7B3C", "NON": "#B42318", "NON INSTALLÉ": "#5B6B82" };
+const fuelSensorFiable = (r: ConsoRow) => {
+  const v = r.inventaire?.fuel_sensor_fiable;
+  const d = r.inventaire?.fuel_sensor_fiable_detail;
+  if (!v) return <span style={{ color: "#94A0B4" }} title={`Statut n.d. : ${d?.motif ?? "aucun fichier « Fiabilité capteurs » importé (Configuration)"}`}>n.d.</span>;
+  const tip = [`Statut déclaré par le Fuel Manager (fichier « ${d?.fichier ?? "Fiabilité capteurs"} »)`,
+    v === "OUI" ? "Fuel Sensor retenu en priorité pour les stocks initial et final et le compteur"
+      : "Fuel Sensor non retenu : relevé ENOC, sinon relevé de terrain (règle du 02/12/2026)",
+    d?.niveau_l_fichier != null && d.niveau_l_fichier !== "" ? `Niveau dans le fichier : ${d.niveau_l_fichier}` : null,
+    d?.derniere_donnee_fs ? `Dernière donnée reçue du Fuel Sensor : ${d.derniere_donnee_fs}` : null,
+    d?.debitmetre ? `Débitmètre fiable : ${d.debitmetre}` : null].filter(Boolean).join("\n");
+  return <span title={tip} style={{ fontWeight: 700, color: FS_COULEUR[v] ?? "#0B1220" }}>{v}</span>;
+};
+
 const INVENTAIRE: Col[] = [
   { h: "Nom du site", w: 150, f: "site_name", left: true, render: (r) => r.site_name ?? "—" },
   { h: "Région O&M", w: 110, f: "inventaire.region", render: (r) => txt(r.inventaire?.region) },
@@ -69,6 +85,7 @@ const INVENTAIRE: Col[] = [
   { h: "On GRID / Offgrid", w: 90, f: "inventaire.on_grid", render: (r) => txt(r.inventaire?.on_grid) },
   { h: "Typologie Cible", w: 110, f: "inventaire.typologie_cible", render: (r) => txt(r.inventaire?.typologie_cible) },
   { h: "Typologie Facturée", w: 110, f: "inventaire.typologie_facturee", render: (r) => txt(r.inventaire?.typologie_facturee) },
+  { h: "Données Fuel Sensor fiables (Fuel Manager)", w: 110, f: "inventaire.fuel_sensor_fiable", render: fuelSensorFiable },
 ];
 const STOCK_INITIAL: Col[] = [
   { h: "Date de Relevé Initiale", w: 95, f: "stock_initial_sources.date", render: (r) => fr(r.stock_initial_sources?.date) },
