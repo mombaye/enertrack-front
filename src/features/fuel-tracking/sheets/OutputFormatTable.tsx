@@ -24,8 +24,9 @@ type ColFilterProps = { colFilters?: ColFilters; onColFilter?: (key: string, val
 export type ConsoTotaux = Record<string, Record<string, { total: number | null; sites: number; comptage?: boolean; oui?: boolean; valeur?: string;
   autres?: Record<string, number> }>> | null | undefined;
 
-// Fiabilité Fuel Sensor (%) : calculée avec les seules données FMS ; règle du Fuel Manager (02/12/2026) : le Fuel Sensor n'est
-// retenu (stock et compteur) que si elle est ≥ 80 %, sinon relevé ENOC, sinon relevé de terrain ; le survol explique les paramètres
+// Fiabilité Fuel Sensor (%) : calculée avec les seules données FMS, affichée pour information. Règle du Fuel Manager (02/12/2026) :
+// le Fuel Sensor n'est retenu (stock et compteur) que si son statut DÉCLARÉ est « Oui » (fichier « Fiabilité capteurs »), sinon
+// relevé ENOC, sinon relevé de terrain ; le survol explique les paramètres
 const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | undefined) => {
   if (pct === null || pct === undefined) {
     return <span style={{ color: "#94A0B4" }} title={`Fiabilité Fuel Sensor n.d. : ${f?.fiabilite_motif ?? "lecture FMS en cours"}`}>n.d.</span>;
@@ -35,7 +36,7 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
     `Fiabilité Fuel Sensor = ${f?.fiabilite_jours_fiables ?? "?"} jour(s) fiable(s) sur ${f?.fiabilite_jours ?? 30} (du ${fr(f?.fiabilite_debut)} au ${fr(f?.fiabilite_fin)}) = ${pct.toLocaleString("fr-FR")} %.`,
     "Un jour est fiable si :", ...(f?.fiabilite_criteres ?? []).map((c) => `  • ${c}`),
     ecarts.length ? `Jours non fiables : ${ecarts.map(([k, n]) => `${n} × ${k}`).join(" ; ")}.` : "Aucun jour non fiable.",
-    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Fuel Sensor retenu seulement si la fiabilité est ≥ 80 %, sinon relevé ENOC, sinon relevé de terrain.",
+    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Taux affiché pour information : le Fuel Sensor est retenu seulement si son statut de fiabilité déclaré est « Oui » (fichier « Fiabilité capteurs », Configuration), sinon relevé ENOC, sinon relevé de terrain.",
   ].join("\n");
   const color = pct >= 80 ? "#1E7B3C" : pct >= 50 ? "#B7791F" : "#B42318";
   return <span title={tip} style={{ fontWeight: 700, color }}>{pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>;
@@ -83,7 +84,7 @@ const STOCK_INITIAL: Col[] = [
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source_compteur, r.stock_initial_sources?.fms_ecarte_motif) },
 ];
-// Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si fiabilité ≥ 80 %, sinon relevé ENOC, sinon relevé de terrain
+// Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain
 const STOCK_FINAL: Col[] = [
   { h: "Date de Relevé Finale", w: 95, f: "ravitaillement.date_finale_fichier", render: (r) => (r.ravitaillement?.date_finale_fichier
     ? <span title="Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)">{fr(r.ravitaillement.date_finale_fichier)}</span>

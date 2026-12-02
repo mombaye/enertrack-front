@@ -12,6 +12,7 @@ import { Card, EmptyState, Modal, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { actionBtn, Dash, fmtDateTime, StatusPill, tdStyle, thStyle } from "./stockRegistryUi";
 import { BaseGeCard } from "./BaseGeCard";
+import { FiabiliteCapteursCard } from "./FiabiliteCapteursCard";
 import { TargetsFuelGridCard } from "./TargetsFuelGridCard";
 
 const ACCEPT = ".xlsb,.xlsx,.xlsm";
@@ -421,6 +422,7 @@ export function ConfigurationSheet() {
         </Modal>
       )}
       <BaseGeCard />
+      <FiabiliteCapteursCard />
       <TargetsFuelGridCard />
     </div>
   );

@@ -26,6 +26,7 @@ const UPLOAD_TYPES: Array<{ key: Exclude<ImportSourceType, "ENOC">; label: strin
   { key: "TANK_MODELS", label: IMPORT_SOURCE_LABEL.TANK_MODELS },
   { key: "TARGET_FUEL", label: IMPORT_SOURCE_LABEL.TARGET_FUEL },
   { key: "BASE_GE", label: IMPORT_SOURCE_LABEL.BASE_GE },
+  { key: "FIABILITE_CAPTEURS", label: IMPORT_SOURCE_LABEL.FIABILITE_CAPTEURS },
   { key: "TERRAIN_MENSUEL", label: IMPORT_SOURCE_LABEL.TERRAIN_MENSUEL },
 ];
 
