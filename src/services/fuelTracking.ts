@@ -2301,8 +2301,11 @@ export type ReleveEnoc = { source: string | null; releve: ReleveEnocPoint | null
 export type ConsoStockInitialSources = { date: string | null; terrain_l: number | null; gardiennage_l: number | null; fms_l: number | null;
   retenue_l: number | null; source: string | null; compteur_terrain_h?: number | null; compteur_gardiennage_h: number | null; compteur_fms_h: number | null;
   compteur_retenu_h: number | null; source_compteur: string | null;
-  /** Fiabilité Fuel Sensor (%) : jours fiables ÷ 30 jours finissant à la date du relevé, données FMS seules. Affichage seulement. */
-  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; releve_enoc?: ReleveEnoc | null };
+  /** Fiabilité Fuel Sensor (%) : jours fiables ÷ 30 jours finissant à la date du relevé, données FMS seules. Le Fuel Sensor n'est
+   *  retenu que si elle est ≥ seuil (80 %, règle du 02/12/2026). */
+  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; releve_enoc?: ReleveEnoc | null;
+  /** Raison pour laquelle une valeur Fuel Sensor existante n'a pas été retenue (null sinon). */
+  fms_ecarte_motif?: string | null };
 
 export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
   fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];
