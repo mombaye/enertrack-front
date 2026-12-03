@@ -10,10 +10,11 @@ import { FT } from "../theme";
 const LEFT = ["nb_sites_ge", "stock_initial_l", "appoint_initial_l", "commande_mois_suivant_l", "commande_non_livree_l", "livree_l", "autre_l"];
 const MIDDLE = ["conso_moyenne_jour_l", "stock_final_l", "appoint_final_l", "conso_releves_l", "perdue_l", "check_l", "nb_sites"];
 // Tableau envoyé à la Finance (bloc de droite de l'en-tête du Closing), recalculé à partir du tableau Suivi Conso ; couleurs du fichier
-const FINANCE: { id: string; color?: string; bg?: string; bold?: boolean }[] = [
+// signe : fond vert si la valeur est positive (économie vs mois précédent), rouge si négative (surconsommation)
+const FINANCE: { id: string; color?: string; bg?: string; bold?: boolean; signe?: boolean }[] = [
   { id: "nb_jours" }, { id: "ecart_theorique_l", color: "#C00000" }, { id: "vol_probable_l", color: "#C00000" },
   { id: "estimation_conso_mois_l", bold: true }, { id: "estimation_conso_prec_l", color: "#0070C0" },
-  { id: "savings_l", bold: true, bg: "#F4B6B6" }, { id: "estimation_stock_fin_l", color: "#5B9BD5" },
+  { id: "savings_l", bold: true, signe: true }, { id: "estimation_stock_fin_l", color: "#5B9BD5" },
   { id: "estimation_stock_fin_prec_l", color: "#0070C0" }, { id: "estimation_livraison_l", color: "#F4B183" },
 ];
 
@@ -68,7 +69,8 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
                   <tr key={f.id} onClick={() => setOpen(f.id)} title="Voir d'où vient cette valeur" style={{ cursor: "pointer" }}>
                     <td style={{ border: "1px solid #0B1220", padding: "3px 6px", color: f.color ?? FT.text, fontWeight: f.bold ? 800 : 600 }}>{v.libelle}</td>
                     <td style={{ border: "1px solid #0B1220", padding: "3px 6px", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap",
-                      background: f.bg, color: v.valeur == null ? FT.textSub : v.valeur < 0 ? "#C00000" : FT.text }}>{fmt(f.id, v.valeur)}</td>
+                      background: f.signe && v.valeur != null ? (v.valeur < 0 ? "#F4B6B6" : "#C6EFCE") : f.bg,
+                      color: v.valeur == null ? FT.textSub : f.signe ? (v.valeur < 0 ? "#9C0006" : "#006100") : v.valeur < 0 ? "#C00000" : FT.text }}>{fmt(f.id, v.valeur)}</td>
                   </tr>
                 );
               })}
