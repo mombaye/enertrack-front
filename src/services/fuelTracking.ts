@@ -2323,7 +2323,9 @@ export type ConsoStockInitialSources = { date: string | null; terrain_l: number 
    *  retenu que si elle est ≥ seuil (80 %, règle du 02/12/2026). */
   fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; releve_enoc?: ReleveEnoc | null;
   /** Raison pour laquelle une valeur Fuel Sensor existante n'a pas été retenue (null sinon). */
-  fms_ecarte_motif?: string | null };
+  fms_ecarte_motif?: string | null;
+  /** Ticket ENOC sans niveau après livraison : estimation (niveau avant L + quantité approuvée) écartée au profit du relevé de terrain. */
+  enoc_ecarte_motif?: string | null };
 
 export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
   fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];
