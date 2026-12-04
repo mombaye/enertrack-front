@@ -3,7 +3,7 @@
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ConsoRow, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRow, ConsoStockInitialSources, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -17,6 +17,44 @@ const txt = (v: string | null | undefined) => (v ? v : <span style={{ color: "#9
 const srcTxt = (v: string | null | undefined, ecarte: string | null | undefined) => (ecarte
   ? <span title={ecarte}>{v ?? <span style={{ color: "#94A0B4" }}>n.d.</span>} <span style={{ color: "#B7791F" }}>ⓘ</span></span>
   : txt(v));
+
+// Survol « Source de donnée index compteur » : explication simple du choix, étape par étape (ordre Index FMS → ENOC → terrain)
+const TYPE_ENOC: Record<string, string> = { gardien: "relevé du gardien", avant: "compteur avant refueling", apres: "compteur après refueling",
+  apres_estime: "estimation refueling" };
+function processCompteur(b: ConsoStockInitialSources | null | undefined): string {
+  if (!b) return "Aucun relevé à cette date.";
+  const h = (v: number | null | undefined) => (v == null ? null : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} h`);
+  const src = b.source_compteur ?? "";
+  const pris = { fms: src.startsWith("Index Compteur FMS"), enoc: src === "Relevé de gardien (ENOC)" || src === "Refueling ENOC",
+    terrain: src.startsWith("Relevé de terrain") };
+  const dejaPris = "présent mais non utilisé : une source prioritaire a été retenue";
+  const rc = b.releve_enoc?.releve_compteur;
+  const enocDetail = rc ? ` (${TYPE_ENOC[rc.type] ?? rc.type}${rc.ref ? ` ${rc.ref}` : ""}${rc.heure ? `, ${rc.heure.replace("T", " ")}` : ""})` : "";
+  const l1 = b.compteur_fms_h == null ? "absent"
+    : pris.fms ? `${h(b.compteur_fms_h)} → RETENU`
+    : b.compteur_fms_fige ? `${h(b.compteur_fms_h)} → écarté : ${b.compteur_fms_motif ?? "index figé"}`
+    : b.fms_ecarte_motif ? `${h(b.compteur_fms_h)} → écarté : ${b.fms_ecarte_motif}`
+    : `${h(b.compteur_fms_h)} → ${dejaPris}`;
+  const l2 = b.compteur_gardiennage_h == null ? "absent"
+    : pris.enoc ? `${h(b.compteur_gardiennage_h)}${enocDetail} → RETENU`
+    : pris.fms ? `${h(b.compteur_gardiennage_h)}${enocDetail} → ${dejaPris}` : `${h(b.compteur_gardiennage_h)}${enocDetail}`;
+  const l3 = b.compteur_terrain_h == null ? "absent"
+    : pris.terrain ? `${h(b.compteur_terrain_h)} → RETENU` : `${h(b.compteur_terrain_h)} → ${dejaPris}`;
+  return [
+    `Index compteur GE retenu${b.date ? ` au ${b.date.split("-").reverse().join("/")}` : ""} : ${h(b.compteur_retenu_h) ?? "n.d."}${src ? ` — ${src}` : ""}`,
+    "",
+    "Process : la première source disponible et valable est retenue, dans cet ordre :",
+    `1. Index Compteur FMS (panel GE, Snowflake), seulement si le Fuel Sensor est déclaré fiable et si le panel a envoyé une mesure le jour du relevé : ${l1}`,
+    `2. Relevé ENOC (gardien ou refueling, le plus récent du jour) : ${l2}`,
+    `3. Relevé de terrain (fichier de clôture) : ${l3}`,
+    ...(b.compteur_retenu_h == null ? ["", "Aucune source valable : index n.d. (jamais remplacé par 0)."] : []),
+  ].join("\n");
+}
+
+const srcCompteur = (b: ConsoStockInitialSources | null | undefined) => (
+  <span title={processCompteur(b)} style={{ cursor: "help" }}>
+    {b?.source_compteur ?? <span style={{ color: "#94A0B4" }}>n.d.</span>} <span style={{ color: b?.fms_ecarte_motif || b?.compteur_fms_fige ? "#B7791F" : "#94A0B4" }}>ⓘ</span>
+  </span>);
 
 type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; render: (r: ConsoRow) => ReactNode };
 export type ColFilters = Record<string, string[]>;
@@ -99,7 +137,7 @@ const STOCK_INITIAL: Col[] = [
   { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_initial_sources?.compteur_gardiennage_h, r.stock_initial_sources?.releve_enoc, "compteur", 2) },
   { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_initial_sources) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
-  { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source_compteur, r.stock_initial_sources?.fms_ecarte_motif) },
+  { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcCompteur(r.stock_initial_sources) },
 ];
 // Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain
 const STOCK_FINAL: Col[] = [
@@ -116,7 +154,7 @@ const STOCK_FINAL: Col[] = [
   { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
   { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_final_sources) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_final_sources.compteur_retenu_h", tot: ["stock_final_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_final_sources?.compteur_retenu_h, 2)}</b> },
-  { h: "Source de donnée index compteur", w: 150, f: "stock_final_sources.source_compteur", left: true, render: (r) => srcTxt(r.stock_final_sources?.source_compteur, r.stock_final_sources?.fms_ecarte_motif) },
+  { h: "Source de donnée index compteur", w: 150, f: "stock_final_sources.source_compteur", left: true, render: (r) => srcCompteur(r.stock_final_sources) },
 ];
 // Fabricant et type de GE : fichier Base GE (Configuration) d'abord — fabricant lu dans le libellé « Type de GE » — puis Snowflake / ENOC ; source affichée ; plusieurs GE séparés par « / »
 // Puissance PRP : GENSET DB du fichier de clôture (type de GE exact) ; plusieurs GE séparés par « / » ; raison au survol si absente
