@@ -97,7 +97,7 @@ const STOCK_INITIAL: Col[] = [
   { h: "Source de donnée de stock", w: 150, f: "stock_initial_sources.source", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source, [r.stock_initial_sources?.fms_ecarte_motif, r.stock_initial_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
   { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_initial_sources?.compteur_gardiennage_h, r.stock_initial_sources?.releve_enoc, "compteur", 2) },
-  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => num(r.stock_initial_sources?.compteur_fms_h, 2) },
+  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_initial_sources) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source_compteur, r.stock_initial_sources?.fms_ecarte_motif) },
 ];
@@ -114,7 +114,7 @@ const STOCK_FINAL: Col[] = [
   { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => srcTxt(r.stock_final_sources?.source, [r.stock_final_sources?.fms_ecarte_motif, r.stock_final_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },
   { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
-  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => num(r.stock_final_sources?.compteur_fms_h, 2) },
+  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_final_sources) },
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_final_sources.compteur_retenu_h", tot: ["stock_final_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_final_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_final_sources.source_compteur", left: true, render: (r) => srcTxt(r.stock_final_sources?.source_compteur, r.stock_final_sources?.fms_ecarte_motif) },
 ];
@@ -642,6 +642,15 @@ const RAVITAILLEMENT: Col[] = [
   { h: "Total QTE vidangée / Fuite / Ecart de Stock", w: 120, f: "ravitaillement.vidange_retenu_l", tot: ["ravitaillement", "vidange_retenu_l"],
     render: closing((r) => r.ravitaillement?.vidange_retenu_l, "Qté vidangée / Fuite / Écart de stock", "vidanges / fuites") },
 ];
+
+// Index compteur panel GE : figé quand la carte panel est en perte de communication (dernière mesure avant le jour du relevé) —
+// valeur affichée en orange, barrée de la sélection, raison au survol (décision du 04/12/2026)
+function idxPanel(b?: { compteur_fms_h: number | null; compteur_fms_fige?: boolean | null; compteur_fms_motif?: string | null } | null) {
+  if (b?.compteur_fms_h == null) return num(b?.compteur_fms_h, 2);
+  const v = b.compteur_fms_h.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (b.compteur_fms_fige) return <span title={`${b.compteur_fms_motif ?? "index figé"} — non retenu`} style={{ color: "#B7791F", textDecoration: "line-through" }}>{v} ⚠</span>;
+  return <span title={b.compteur_fms_motif ?? "Index compteur panel GE du jour du relevé (mesure reçue ce jour-là)"}>{v}</span>;
+}
 
 export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois,
   seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel }: {
