@@ -54,7 +54,7 @@ export default function PilotageGridPage() {
   if (!ready) content = null;
   else if (section.tab === "syn") content = <SyntheseSection filters={filters} onOpenSite={openSite} />;
   else if (section.tab === "pay") content = <PaiementsSection filters={filters} onOpenSite={openSite} />;
-  else content = <LegacyFrame metas={metas} tab={section.tab} siteKey={params.get("site")} />;
+  else content = <LegacyFrame key={metas.map((m) => `${m.key}:${m.version}`).join("|")} metas={metas} tab={section.tab} siteKey={params.get("site")} />;
 
   const native = section.tab === "syn" || section.tab === "pay";
 
