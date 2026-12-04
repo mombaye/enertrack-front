@@ -195,6 +195,41 @@ const pctTemps = (r: ConsoRow, p: MinMax, n: Niveau) => {
     + (moy != null ? ` ; puissance moyenne du niveau ${moy.toLocaleString("fr-FR")} kW` : "");
   return <div title={tip} style={{ fontSize: 10.5, color: "#5B6B82", marginTop: 2 }}>{v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % du temps</div>;
 };
+// Méthode « 5 minutes » de l'équipe data (extraction energy_runtime, F. Paulus LOKO ROKA) : colonnes de comparaison, calculées sur
+// les pas de 5 min de GFMS_DATA_TRACKER_NC ; n'entrent dans aucun calcul (puissance retenue et conso théorique inchangées)
+const GE5_METHODE = "Méthode « 5 minutes » de l'équipe data (energy_runtime) : pas de 5 min où le GE débite (puissance active > 0), "
+  + "seuils bas / haut = 10e et 90e centiles du jour ; pour comparaison, n'entre dans aucun calcul";
+const ge5 = (which: "min" | "mediane" | "max"): Col => {
+  const champ = which === "mediane" ? "p5_ge_kw" : `p5_ge_${which}_kw`;
+  const pct = which === "min" ? "p5_ge_pct_bas" : which === "max" ? "p5_ge_pct_haut" : "p5_ge_pct_milieu";
+  const lib = which === "min" ? "min" : which === "max" ? "max" : "médiane";
+  const niveau = which === "min" ? "puissance basse (sous le 10e centile)" : which === "max" ? "puissance haute (au-dessus du 90e centile)" : "puissance moyenne (entre les 10e et 90e centiles)";
+  return {
+    h: `Puissance ${lib} générateur — méthode 5 min (kW)`, w: 115, f: `estimation_theorique.${champ}`,
+    tot: which === "mediane" ? ["estimation_theorique", champ] : undefined,
+    render: (r) => {
+      const e = r.estimation_theorique as Record<string, unknown> | undefined;
+      const v = e?.[champ] as number | null | undefined;
+      const p = e?.[pct] as number | null | undefined;
+      const tip = v == null ? ((e?.p5_ge_motif as string | null | undefined) ?? "Aucune mesure de 5 min sur la période")
+        : `${GE5_METHODE}. ${which === "mediane" ? "Médiane des médianes du jour pondérée par le temps de marche" : which === "min" ? "Plus petite puissance > 0 mesurée" : "Plus grande puissance mesurée"} `
+          + `sur ${(e?.p5_ge_jours as number | undefined) ?? "?"} jour(s), ${(e?.p5_ge_heures_actives as number | undefined)?.toLocaleString("fr-FR") ?? "?"} h où le GE débite ; `
+          + `${p != null ? `${p.toLocaleString("fr-FR")} % du temps en ${niveau}` : ""}`;
+      return <div style={{ lineHeight: 1.25 }}>{kw(v, tip)}{v != null && p != null
+        && <div style={{ fontSize: 10.5, color: "#5A6B73" }}>{p.toLocaleString("fr-FR")} % du temps</div>}</div>;
+    },
+  };
+};
+const GE5_COLS: Col[] = [ge5("min"), ge5("mediane"), ge5("max"),
+  { h: "Heures GE en marche — statut 5 min (h)", w: 110, f: "estimation_theorique.tm_ge_status1_h", tot: ["estimation_theorique", "tm_ge_status1_h"],
+    render: (r) => {
+      const e = r.estimation_theorique as Record<string, unknown> | undefined;
+      const v = e?.tm_ge_status1_h as number | null | undefined;
+      return kw(v, v == null ? ((e?.tm_ge_status_motif as string | null | undefined) ?? "Aucun statut GE reçu")
+        : `Pas de 5 min au statut GE_STATUS = 1 (GE en marche) × 5 min, sur ${(e?.tm_ge_status_jours as number | undefined) ?? "?"} jour(s) de la période du site (méthode de l'équipe data) ; pour comparaison, n'entre dans aucun calcul`);
+    } },
+];
+
 const mm = (p: MinMax, which: "min" | "max", label: string): Col => ({
   h: `Puissance ${which} mesurée ${label} (kW)`, w: 105, f: `estimation_theorique.${p}_${which}_kw`,
   render: (r) => {
@@ -292,6 +327,7 @@ const ESTIMATION_THEORIQUE: Col[] = [
   { h: "Puissance médiane mesurée générateur (kW)", w: 115, f: "estimation_theorique.p_ge_kw", tot: ["estimation_theorique", "p_ge_kw"], render: (r) => <>{kw(r.estimation_theorique?.p_ge_kw,
     r.estimation_theorique?.p_ge_motif ?? `Médiane de la production GE ÷ heures de marche (GENSET_REPORT, Snowflake) — ${r.estimation_theorique?.p_ge_jours ?? 0} jour(s) de marche ; jour au-delà de 105 % × kVA × 0,8 écarté`)}{pctTemps(r, "p_ge", "mediane")}</> },
   mm("p_ge", "max", "générateur"),
+  ...GE5_COLS,
   mm("p_grid", "min", "Grid"),
   { h: "Puissance Grid médiane mesurée (kW)", w: 115, f: "estimation_theorique.p_grid_kw", tot: ["estimation_theorique", "p_grid_kw"], render: (r) => <>{kw(r.estimation_theorique?.p_grid_kw,
     `Médiane des puissances AC journalières (compteur AC, Snowflake) — ${r.estimation_theorique?.p_grid_jours ?? 0} jour(s) mesuré(s)`)}{pctTemps(r, "p_grid", "mediane")}</> },

@@ -2116,7 +2116,7 @@ export type ConsoRow = {
     prp_kva?: number[] | null; prp_kw?: number[] | null; prp_motif?: string | null; prp_source?: string | null;
     /** Temps de marche GE (h) sur la plage du fichier (lendemain de la date initiale → date finale) ; null = non disponible. */
     tm_dg_on_h?: number | null; tm_dg_on_jours?: number | null; tm_rectifier_h?: number | null; tm_rectifier_jours?: number | null;
-    tm_rectifier_motif?: string | null; tm_rectifier_dispo_pct?: number | null; tm_rectifier_off_grid?: boolean | null; tm_jours_periode?: number | null; tm_terrain_h?: number | null; tm_terrain_motif?: string | null; tm_terrain_source?: string | null;
+    tm_rectifier_motif?: string | null; tm_rectifier_dispo_pct?: number | null; tm_rectifier_off_grid?: boolean | null; tm_jours_periode?: number | null; tm_terrain_h?: number | null; tm_terrain_motif?: string | null; tm_terrain_source?: string | null; p5_ge_kw?: number | null; p5_ge_min_kw?: number | null; p5_ge_max_kw?: number | null; p5_ge_pct_bas?: number | null; p5_ge_pct_milieu?: number | null; p5_ge_pct_haut?: number | null; p5_ge_heures_actives?: number | null; p5_ge_jours?: number | null; p5_ge_motif?: string | null; tm_ge_status1_h?: number | null; tm_ge_status_jours?: number | null; tm_ge_status_motif?: string | null;
     tm_index_fms_h?: number | null; tm_index_fms_motif?: string | null;
     /** Temps de marche retenu et sa source (ordre Ops : FMS → relevé de terrain → day_dg_on → day_rectifier_on). */
     tm_retenu_h?: number | null; tm_source?: string | null;
