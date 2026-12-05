@@ -82,7 +82,7 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
 // Relevé ENOC retenu (quantité et compteur) : le plus récent du jour entre le relevé de gardien et les refuelings ; d'où il vient au survol
 const POINT_LABEL: Record<ReleveEnocPoint["type"], string> = {
   gardien: "relevé de gardien", avant: "niveau avant refueling", apres: "niveau après refueling",
-  apres_estime: "niveau après refueling estimé (niveau avant + quantité approuvée, demande non clôturée)",
+  apres_estime: "niveau après refueling estimé (niveau avant + quantité, sans niveau après déclaré)",
 };
 const heureFr = (h: string | null | undefined) => (h ? `${fr(h.slice(0, 10))}${h.length > 10 ? ` à ${h.slice(11, 16)}` : ""}` : "heure inconnue");
 const releveEnoc = (v: number | null | undefined, rel: ReleveEnoc | null | undefined, quoi: "quantite" | "compteur", d = 0) => {
@@ -90,6 +90,7 @@ const releveEnoc = (v: number | null | undefined, rel: ReleveEnoc | null | undef
   const lines = [
     p ? `Source : ENOC — ${POINT_LABEL[p.type]}${p.ref ? ` ${p.ref}` : ""}, ${heureFr(p.heure)}.` : "Aucun relevé ENOC utilisable ce jour-là.",
     "Règle : relevé ENOC le plus récent du jour entre la société de gardiennage et les refuelings (niveau avant, niveau après).",
+    ...(quoi === "quantite" ? ["Stock retenu depuis un ticket de refueling (règle du 05/12/2026) : ticket non clôturé → relevé de terrain, sinon niveau avant + quantité approuvée ; ticket clôturé → niveau après ravitaillement déclaré, sinon relevé de terrain."] : []),
     ...(rel?.nb_releves && rel.nb_releves > 1 ? [`${rel.nb_releves} relevés ENOC ce jour-là.`] : []),
     ...(rel?.ecartes?.length ? ["Écartés : " + rel.ecartes.join(" ; ") + "."] : []),
   ];
