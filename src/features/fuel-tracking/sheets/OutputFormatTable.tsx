@@ -691,12 +691,14 @@ const SELECTION_LABEL: Record<string, string> = {
   PUISSANCE_MEDIANE_GE: "puissance médiane GE", PUISSANCE_MEDIANE_REDRESSEUR: "puissance médiane redresseur",
   LOAD_DC_PLUS_RECHARGE_BATTERIE: "Load DC telco + Recharge batterie", LOAD_DC_SEUL: "Load DC telco seul (recharge batterie n.d.)",
   PUISSANCE_GRID_MEDIANE: "puissance Grid médiane (dernier recours)",
+  LOAD_PLUS_RECHARGE_BATTERIE_FORMULE_CLOSING: "Load + recharge batterie (formule du Closing)",
 };
 // Colonne « Source de donnée Puissance retenue » : libellé de la colonne d'où vient la valeur retenue, origine au survol
 const SELECTION_SOURCE: Record<string, string> = {
   PUISSANCE_MEDIANE_GE: "Puissance médiane mesurée générateur", PUISSANCE_MEDIANE_REDRESSEUR: "Puissance médiane mesurée redresseur",
   LOAD_DC_PLUS_RECHARGE_BATTERIE: "Load DC telco + Recharge batterie", LOAD_DC_SEUL: "Load DC telco seul",
   PUISSANCE_GRID_MEDIANE: "Puissance Grid médiane mesurée",
+  LOAD_PLUS_RECHARGE_BATTERIE_FORMULE_CLOSING: "Load + recharge batterie (formule Closing)",
 };
 const SELECTION_ORIGINE: Record<string, string> = {
   PUISSANCE_MEDIANE_GE: "Production GE ÷ heures de marche (GENSET_REPORT, Snowflake)",
@@ -704,6 +706,7 @@ const SELECTION_ORIGINE: Record<string, string> = {
   LOAD_DC_PLUS_RECHARGE_BATTERIE: "Load DC telco (AVERAGE_LOAD, Snowflake) + Recharge batterie (courant × tension, télémétrie gFMS)",
   LOAD_DC_SEUL: "Load DC telco (AVERAGE_LOAD, Snowflake) ; recharge batterie n.d. : puissance probablement sous-estimée",
   PUISSANCE_GRID_MEDIANE: "Médiane des puissances AC journalières (compteur AC, Snowflake) : retenue car GE, redresseur et load DC sont n.d.",
+  LOAD_PLUS_RECHARGE_BATTERIE_FORMULE_CLOSING: "Sans puissance GE / redresseur ni recharge batterie Snowflake, GE en marche : Load DC × 1,05 × 1,025 ÷ 0,95 + Load AC × 1,025 + recharge disponible = min(PRP kVA × 0,8 − charge ; capacité batterie Ah × 0,19 × 56,4 V) (formule du Closing, décision du 05/12/2026)",
 };
 // 4 totaux lus dans ENOC sur la plage de dates de la ligne du fichier du site (Date de Relevé Initiale → Date de Relevé Finale)
 const periodeEnoc = (r: ConsoRow) => (r.ravitaillement?.debut && r.ravitaillement?.fin
