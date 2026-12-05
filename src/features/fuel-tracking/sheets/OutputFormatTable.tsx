@@ -33,7 +33,6 @@ function processCompteur(b: ConsoStockInitialSources | null | undefined): string
   const l1 = b.compteur_fms_h == null ? "absent"
     : pris.fms ? `${h(b.compteur_fms_h)} → RETENU`
     : b.compteur_fms_fige ? `${h(b.compteur_fms_h)} → écarté : ${b.compteur_fms_motif ?? "index figé"}`
-    : b.fms_ecarte_motif ? `${h(b.compteur_fms_h)} → écarté : ${b.fms_ecarte_motif}`
     : `${h(b.compteur_fms_h)} → ${dejaPris}`;
   const l2 = b.compteur_gardiennage_h == null ? "absent"
     : pris.enoc ? `${h(b.compteur_gardiennage_h)}${enocDetail} → RETENU`
@@ -44,7 +43,7 @@ function processCompteur(b: ConsoStockInitialSources | null | undefined): string
     `Index compteur GE retenu${b.date ? ` au ${b.date.split("-").reverse().join("/")}` : ""} : ${h(b.compteur_retenu_h) ?? "n.d."}${src ? ` — ${src}` : ""}`,
     "",
     "Process : la première source disponible et valable est retenue, dans cet ordre :",
-    `1. Index Compteur FMS (panel GE, Snowflake), seulement si le Fuel Sensor est déclaré fiable et si le panel a envoyé une mesure le jour du relevé : ${l1}`,
+    `1. Index Compteur FMS (panel GE, Snowflake), retenu si le panel a envoyé une mesure le jour du relevé (aucune condition sur le Fuel Sensor) : ${l1}`,
     `2. Relevé ENOC (gardien ou refueling, le plus récent du jour) : ${l2}`,
     `3. Relevé de terrain (fichier de clôture) : ${l3}`,
     ...(b.compteur_retenu_h == null ? ["", "Aucune source valable : index n.d. (jamais remplacé par 0)."] : []),
@@ -53,7 +52,7 @@ function processCompteur(b: ConsoStockInitialSources | null | undefined): string
 
 const srcCompteur = (b: ConsoStockInitialSources | null | undefined) => (
   <span title={processCompteur(b)} style={{ cursor: "help" }}>
-    {b?.source_compteur ?? <span style={{ color: "#94A0B4" }}>n.d.</span>} <span style={{ color: b?.fms_ecarte_motif || b?.compteur_fms_fige ? "#B7791F" : "#94A0B4" }}>ⓘ</span>
+    {b?.source_compteur ?? <span style={{ color: "#94A0B4" }}>n.d.</span>} <span style={{ color: b?.compteur_fms_fige ? "#B7791F" : "#94A0B4" }}>ⓘ</span>
   </span>);
 
 type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; render: (r: ConsoRow) => ReactNode };
