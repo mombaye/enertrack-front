@@ -2168,6 +2168,12 @@ export type ConsoRow = {
     p_retenue_kw?: number | null; p_retenue_source?: string | null; p_retenue_motif?: string | null; p_retenue_reserve?: boolean;
     taux_charge?: number | null; taux_charge_motif?: string | null; cph_l_h?: number | null; cph_a?: number | null;
     cph_b?: number | null; cph_c?: number | null; cph_extrapolation?: boolean; conso_theorique_l?: number | null;
+    /** CPH (L/h) aux puissances min / médiane / max de la source de la puissance retenue (décision du 05/12/2026). */
+    cph_min_l_h?: number | null; cph_median_l_h?: number | null; cph_max_l_h?: number | null;
+    cph_min_p_kw?: number | null; cph_median_p_kw?: number | null; cph_max_p_kw?: number | null;
+    cph_min_taux_charge?: number | null; cph_median_taux_charge?: number | null; cph_max_taux_charge?: number | null;
+    cph_min_motif?: string | null; cph_median_motif?: string | null; cph_max_motif?: string | null;
+    cph_min_extrapolation?: boolean; cph_median_extrapolation?: boolean; cph_max_extrapolation?: boolean;
     conso_theorique_motif?: string | null; conso_fuel_sensor_l?: number | null; conso_fuel_sensor_jours?: number | null;
     conso_fuel_sensor_jours_periode?: number | null; conso_fuel_sensor_motif?: string | null; conso_fuel_sensor_reserve?: boolean;
     conso_fuel_sensor_niveau_debut_l?: number | null; conso_fuel_sensor_niveau_fin_l?: number | null;

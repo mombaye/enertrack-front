@@ -168,6 +168,23 @@ const heures = (v: number | null | undefined, tip: string) => (v === null || v =
 const joursTip = (r: ConsoRow, n: number | null | undefined, src: string) =>
   `${src} — ${n ?? 0} jour(s) renseigné(s) sur ${r.estimation_theorique?.tm_jours_periode ?? "?"} (lendemain de la date initiale → date finale)`;
 // Puissance (kW) : n.d. si non mesurée (jamais 0 par défaut), source / raison au survol
+// CPH aux puissances minimale / médiane / maximale de la SOURCE de la puissance retenue (décision du 05/12/2026) :
+// redresseur retenu → puissances redresseur, GE → GE, Load DC (+ recharge batterie) → Load DC, Grid → Grid
+const CPH_NOM = { min: "minimale", median: "médiane", max: "maximale" } as const;
+const cphNiveau = (e: ConsoRow["estimation_theorique"] | undefined, k: "min" | "median" | "max") => {
+  const v = e?.[`cph_${k}_l_h`], p = e?.[`cph_${k}_p_kw`], x = e?.[`cph_${k}_taux_charge`], motif = e?.[`cph_${k}_motif`];
+  const fmt = (n: number, d = 2) => n.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  const tip = [
+    `CPH à la puissance ${CPH_NOM[k]} de la source retenue (${e?.p_retenue_source ?? "n.d."})`,
+    p != null ? `Puissance ${CPH_NOM[k]} : ${fmt(p)} kW${x != null ? ` → taux de charge ${fmt(x * 100, 1)} %` : ""}` : null,
+    e?.cph_a != null ? `CPH = a·x² + b·x + c avec a = ${e.cph_a}, b = ${e.cph_b}, c = ${e.cph_c} (GENSET DB, type ${e.type_ge ?? "?"})` : null,
+    k === "median" ? "Le CPH médian est le CPH théorique." : "Min / max : mêmes valeurs journalières que la médiane de cette source.",
+    motif ?? null,
+  ].filter(Boolean).join("\n");
+  if (v == null) return <span style={{ color: "#94A0B4" }} title={tip}>n.d.</span>;
+  return <span title={tip} style={e?.[`cph_${k}_extrapolation`] ? { color: "#B7791F" } : undefined}>
+    {v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{e?.[`cph_${k}_extrapolation`] ? " *" : ""}</span>;
+};
 const kw = (v: number | null | undefined, tip: string) => (v === null || v === undefined
   ? <span style={{ color: "#94A0B4" }} title={tip}>n.d.</span>
   : <span title={tip}>{v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>);
@@ -380,6 +397,10 @@ const ESTIMATION_THEORIQUE: Col[] = [
       ? <span title={tip} style={{ color: "#B7791F" }}>{e.cph_l_h.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} *</span>
       : kw(e?.cph_l_h, tip);
   } },
+  ...(["min", "median", "max"] as const).map((k): Col => ({
+    h: `CPH ${{ min: "minimum", median: "médian", max: "maximum" }[k]} (L/h)`, w: 95, f: `estimation_theorique.cph_${k}_l_h`,
+    render: (r) => cphNiveau(r.estimation_theorique, k),
+  })),
   { h: "Consommation théorique (L)", w: 110, f: "estimation_theorique.conso_theorique_l", tot: ["estimation_theorique", "conso_theorique_l"], render: (r) => {
     const e = r.estimation_theorique;
     const tip = e?.conso_theorique_motif ?? "CPH théorique × Temps de marche GE retenu";
