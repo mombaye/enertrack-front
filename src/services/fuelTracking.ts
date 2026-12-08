@@ -2161,6 +2161,7 @@ export type ConsoRow = {
     tm_terrain_controle?: "Cohérent" | "En écart" | "Non comparable" | null; tm_terrain_controle_motif?: string | null;
     tm_terrain_controle_detail?: Array<{ source: string; h: number; ecart_h: number; tolerance_h: number; ecart_pct: number | null; coherent: boolean }> | null;
     p_batt_kw?: number | null; p_batt_jours?: number | null; p_batt_median_day_kw?: number | null;
+    batterie_ah?: number | null; batterie_ah_source?: string | null;
     p_batt_median_period_kw?: number | null; p_batt_current_a?: number | null; p_batt_voltage_v?: number | null;
     p_batt_dispo_pct?: number | null; p_batt_pos?: number | null; p_batt_reserve?: string | null; p_batt_motif?: string | null;
     p_batt_source?: "BATTERY_CHARGE_MEDIAN_DAY" | "BATTERY_CHARGE_MEDIAN_PERIOD" | "BATTERY_CHARGE_TELEMETRY_UNAVAILABLE"

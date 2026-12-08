@@ -379,6 +379,14 @@ const ESTIMATION_THEORIQUE: Col[] = [
       ? <span title={tip} style={{ color: "#B7791F" }}>{e.p_batt_kw.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} *</span>
       : kw(e?.p_batt_kw, tip);
   } },
+  // Capacité batterie installée (Ah) : fichier Base GE (colonne « Capacité totale batterie installée Ah », décision du 07/12/2026),
+  // à défaut la ligne du fichier de clôture ; affichage (utilisée par la formule du Closing) ; absente → n.d., jamais 0
+  { h: "Capacité totale batterie installée (Ah)", w: 115, f: "estimation_theorique.batterie_ah", render: (r) => {
+    const e = r.estimation_theorique;
+    return e?.batterie_ah == null
+      ? <span style={{ color: "#94A0B4" }} title="Capacité batterie absente du fichier Base GE et du fichier de clôture">n.d.</span>
+      : <span title={`Source : ${e.batterie_ah_source ?? "?"}`}>{e.batterie_ah.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</span>;
+  } },
   { h: "Puissance retenue (kW)", w: 110, f: "estimation_theorique.p_retenue_kw", tot: ["estimation_theorique", "p_retenue_kw"], render: (r) => {
     const e = r.estimation_theorique;
     const tip = [e?.p_retenue_source ? `Source : ${SELECTION_LABEL[e.p_retenue_source] ?? e.p_retenue_source}` : null,
