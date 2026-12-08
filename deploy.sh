@@ -8,6 +8,8 @@ git fetch origin "$BRANCH"
 git checkout "$BRANCH"
 git pull --ff-only origin "$BRANCH"
 echo "Version déployée : $(git log --oneline -1)"
+# Build classique conservé ; la valeur explicite supprime le message « Compose now can delegate build to bake ».
+export COMPOSE_BAKE=false
 docker compose up -d --build frontend
 echo "Attente du service…"
 for i in 1 2 3 4 5 6 7 8 9 10; do
