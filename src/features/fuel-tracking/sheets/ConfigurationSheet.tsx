@@ -91,7 +91,7 @@ function ImportProgress({ fileName, uploadPct, data, now, onClose }: {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13.5, color: FT.text }}>Suivi de l'import{fileName ? ` — ${fileName.replace(/^\d{8}_\d{6}_/, "")}` : ""}</strong>
         {(done || failed) && (
-          <button type="button" onClick={onClose} style={{ ...actionBtn, padding: "4px 10px", fontSize: 12 }}>Fermer</button>
+          <button type="button" onClick={onClose} style={{ ...actionBtn(), padding: "4px 10px", fontSize: 12 }}>Fermer</button>
         )}
       </div>
 
@@ -286,7 +286,7 @@ export function ConfigurationSheet() {
             />
             <button
               type="button"
-              style={{ ...actionBtn, opacity: !file || !mois || !canSend || send.isPending ? 0.55 : 1 }}
+              style={{ ...actionBtn(), opacity: !file || !mois || !canSend || send.isPending ? 0.55 : 1 }}
               disabled={!file || !mois || !canSend || send.isPending}
               onClick={() => file && send.mutate(file)}
             >
@@ -371,7 +371,7 @@ export function ConfigurationSheet() {
                             type="button"
                             onClick={() => { setToWithdraw(b); setMotif(""); withdraw.reset(); }}
                             aria-label={`Retirer le fichier ${b.file_name.replace(/^\d{8}_\d{6}_/, "")}`}
-                            style={{ ...actionBtn, padding: "4px 10px", fontSize: 12, color: FT.red, display: "inline-flex", alignItems: "center", gap: 6 }}
+                            style={{ ...actionBtn(), padding: "4px 10px", fontSize: 12, color: FT.red, display: "inline-flex", alignItems: "center", gap: 6 }}
                           >
                             <Trash2 size={14} aria-hidden /> Retirer
                           </button>
@@ -413,7 +413,7 @@ export function ConfigurationSheet() {
                 type="button"
                 disabled={withdraw.isPending}
                 onClick={() => withdraw.mutate({ id: toWithdraw.id, reason: motif })}
-                style={{ ...actionBtn, background: FT.red, color: "#fff", borderColor: FT.red, opacity: withdraw.isPending ? 0.6 : 1 }}
+                style={{ ...actionBtn(), background: FT.red, color: "#fff", borderColor: FT.red, opacity: withdraw.isPending ? 0.6 : 1 }}
               >
                 {withdraw.isPending ? "Retrait…" : "Retirer le fichier"}
               </button>

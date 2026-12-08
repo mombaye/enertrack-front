@@ -90,7 +90,7 @@ export function TargetsFuelGridCard() {
             style={{ position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0 0 0 0)", border: 0 }} />
         </label>
         <div>
-          <button type="button" style={{ ...actionBtn, opacity: !file || send.isPending ? 0.55 : 1 }} disabled={!file || send.isPending}
+          <button type="button" style={{ ...actionBtn(), opacity: !file || send.isPending ? 0.55 : 1 }} disabled={!file || send.isPending}
             onClick={() => file && send.mutate(file)}>
             {send.isPending ? "Import en cours…" : "Importer le fichier de targets"}
           </button>
