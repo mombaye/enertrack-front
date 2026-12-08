@@ -2152,8 +2152,7 @@ export type ConsoRow = {
     tm_index_fms_visibilite_pct?: number | null; tm_dg_on_ecart_motif?: string | null; tm_rectifier_ecart_motif?: string | null;
     tm_terrain_ecart_motif?: string | null; tm_index_fms_ecart_motif?: string | null; tm_sources_ecartees?: string[] | null;
     tm_controleur_h?: number | null; tm_controleur_jours?: number | null; tm_controleur_motif?: string | null;
-    tm_controleur_index_h?: number | null; tm_controleur_index_motif?: string | null; tm_controleur_index_initial_h?: number | null;
-    tm_controleur_index_final_h?: number | null; tm_controleur_index_ecart_h?: number | null;
+    tm_controleur_index_initial_h?: number | null; tm_controleur_index_final_h?: number | null;
     tm_controleur_visibilite_pct?: number | null; tm_controleur_ecart_motif?: string | null; tm_rectifier_source?: string | null;
     tm_compteur_a_verifier?: boolean | null; tm_compteur_motif?: string | null; tm_kwh_ge?: number | null;
     /** Contrôle du relevé de terrain contre FMS / contrôleur / day_dg_on / day_rectifier_on (hors réseau) : écart toléré
