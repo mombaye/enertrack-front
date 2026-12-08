@@ -325,6 +325,22 @@ const ESTIMATION_THEORIQUE: Col[] = [
     r.estimation_theorique?.tm_controleur_h == null ? (r.estimation_theorique?.tm_controleur_motif ?? "Aucune valeur DG_RUNTIME_CONTROLLER sur la période")
       : joursTip(r, r.estimation_theorique?.tm_controleur_jours, "Snowflake GENSET_REPORT (DG_RUNTIME_CONTROLLER, compteur du contrôleur GE)")) },
   vis("tm_controleur", "compteur contrôleur"),
+  // Colonne de COMPARAISON (proposition du Fuel Manager, 08/12/2026) : index panel GE final − initial (Snowflake). Affichage seul :
+  // n'entre pas dans le temps de marche retenu ; la colonne « compteur contrôleur » garde la somme des heures journalières.
+  { h: "Temps de marche GE (compteur contrôleur, index final − initial)", w: 125, f: "estimation_theorique.tm_controleur_index_h",
+    tot: ["estimation_theorique", "tm_controleur_index_h"], render: (r) => {
+      const e = r.estimation_theorique;
+      const nb = (x: number) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return heures(e?.tm_controleur_index_h, e?.tm_controleur_index_h == null
+        ? (e?.tm_controleur_index_motif ?? "Index compteur panel GE initial ou final absent : n.d.")
+        : `Index compteur panel GE (Snowflake GENSET_REPORT) : final ${nb(e.tm_controleur_index_final_h ?? 0)} h − initial ${nb(e.tm_controleur_index_initial_h ?? 0)} h. Colonne de comparaison : n'entre pas dans le temps de marche retenu.`);
+    } },
+  { h: "Écart index − somme compteur contrôleur (h)", w: 115, f: "estimation_theorique.tm_controleur_index_ecart_h", render: (r) => {
+      const e = r.estimation_theorique;
+      return heures(e?.tm_controleur_index_ecart_h, e?.tm_controleur_index_ecart_h == null
+        ? "n.d. : il manque la valeur « index final − initial » ou la somme des heures journalières du contrôleur"
+        : "Temps de marche (index final − initial) − temps de marche (somme des heures journalières DG_RUNTIME_CONTROLLER). Positif : la somme journalière sous-estime.");
+    } },
   { h: "Temps de marche GE retenu", w: 105, f: "estimation_theorique.tm_retenu_h", tot: ["estimation_theorique", "tm_retenu_h"], render: (r) => <><b>{heures(r.estimation_theorique?.tm_retenu_h,
     [r.estimation_theorique?.tm_source ? `Retenu : ${r.estimation_theorique.tm_source}` : "Aucune source de temps de marche pour ce site",
      r.estimation_theorique?.tm_compteur_motif ? `Compteur à vérifier — ${r.estimation_theorique.tm_compteur_motif}` : null].filter(Boolean).join(" ; "))}</b>
