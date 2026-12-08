@@ -70,6 +70,7 @@ export function BaseGeCard() {
           <div role="status" style={{ fontSize: 13, color: STATUS[last.status]?.color ?? FT.text }}>
             {STATUS[last.status]?.label ?? last.status} : {last.rows_total} ligne(s) lue(s)
             {typeof s.types === "number" ? `, ${s.types} type(s) de GE` : ""}
+            {s.perimetre_ge && typeof s.sites_perimetre === "number" ? `, ${s.sites_perimetre} site(s) avec GE dans le périmètre Suivi Carburant` : ""}
             {last.rows_warning ? `, ${last.rows_warning} avertissement(s) (site inconnu, doublon ou type vide)` : ""}.
             {last.status_message ? ` ${last.status_message}` : ""}
           </div>
