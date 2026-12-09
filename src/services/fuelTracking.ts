@@ -2316,6 +2316,7 @@ export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: numbe
   pertes_source?: string | null; nb_mouvements_enoc: number | null; source: string | null; debut: string | null; fin: string | null;
   /** « Date de Relevé Finale » lue telle quelle dans la ligne du fichier de clôture (contrôle) ; null si absente du fichier. */
   date_finale_fichier?: string | null;
+  date_finale_source?: "FICHIER" | "RELEVE" | "CALCULEE" | null;
   /** Refueling aligné sur le relevé ENOC retenu (niveau après refueling) : entrée retirée (relevé initial) ou ajoutée (relevé final). */
   corrections_refueling?: Array<{ colonne: string; ref: string | null; delta_l: number; releve: "initial" | "final"; motif: string }> | null };
 

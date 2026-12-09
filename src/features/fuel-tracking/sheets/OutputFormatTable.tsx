@@ -139,10 +139,15 @@ const STOCK_INITIAL: Col[] = [
   { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcCompteur(r.stock_initial_sources) },
 ];
+const DATE_FINALE_SRC: Record<string, string> = {
+  FICHIER: "Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)",
+  RELEVE: "Date du relevé de stock retenu (date initiale + même nombre de jours qu'au mois précédent)",
+  CALCULEE: "Date initiale + même nombre de jours qu'au mois précédent (sinon fin de mois) : aucun relevé de stock ce jour-là, stock final n.d.",
+};
 // Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain
 const STOCK_FINAL: Col[] = [
   { h: "Date de Relevé Finale", w: 95, f: "ravitaillement.date_finale_fichier", render: (r) => (r.ravitaillement?.date_finale_fichier
-    ? <span title="Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)">{fr(r.ravitaillement.date_finale_fichier)}</span>
+    ? <span title={DATE_FINALE_SRC[r.ravitaillement?.date_finale_source ?? "FICHIER"] ?? DATE_FINALE_SRC.FICHIER}>{fr(r.ravitaillement.date_finale_fichier)}</span>
     : <span style={{ color: "#94A0B4" }} title="Absente du fichier de clôture">n.d.</span>) },
   { h: "Qtité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
   { h: "Qtité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
