@@ -309,6 +309,8 @@ export type CertSiteMonitoring = {
   nb_sites_avec_facture: number;
   nb_sites_sans_facture: number;
   nb_derniere_facture_ancienne: number;
+  /** Seuil « dernière facture ancienne » en jours (paramètre daté côté back, CE-19). */
+  seuil_jours_derniere_facture?: number;
   sites: CertSiteMonitoringRow[];
 };
 

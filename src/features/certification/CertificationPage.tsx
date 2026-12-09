@@ -152,7 +152,7 @@ function EfmsDot({ reachable, loading }: { reachable: boolean | undefined; loadi
 function StatusBadge({ status, hasAlert }: { status: string; hasAlert?: boolean }) {
   const cfg = STATUS_CFG[status] ?? STATUS_CFG.PENDING_CERTIFICATION;
   // ✅ v5 — Une facture certifiée peut aussi être en alerte mesure
-  // (signal orthogonal : la facture passe le seuil 95% mais la mesure est suspecte)
+  // (signal orthogonal : la facture est dans la tolérance de certification mais la mesure est suspecte)
   const isCertifiedWithAlert =
     !!hasAlert &&
     (status === "CERTIFIED_FMS" || status === "CERTIFIED_SENELEC");
@@ -613,8 +613,8 @@ function ResultRow({ result: listed }: { result: CertificationResult }) {
                     <div className="text-[11px] text-orange-600 mt-0.5">
                       {isCertified ? (
                         <>
-                          La facture <strong>passe</strong> le seuil de certification (≥ 95%),
-                          mais la mesure FMS présente une anomalie : ratio &lt; 50% / &gt; 150%,
+                          La facture <strong>passe</strong> le seuil de certification (écart mesure ≤ 5 %),
+                          mais la mesure FMS présente une anomalie : écart &gt; 50 % dans un sens ou dans l'autre,
                           ou écart &gt; 50pts entre période et 30j.
                           <br />
                           <span className="text-orange-700 font-medium">
@@ -845,7 +845,7 @@ function BatchDashboard({ batchId, status }: { batchId: number; status: string }
         <Kpi label="⚠ Sites sans facture" value={sites ? numStr(sites.nb_sites_sans_facture) : "…"}
           tone={sites && sites.nb_sites_sans_facture > 0 ? "text-red-700" : "text-slate-800"}
           alert={sites && sites.nb_sites_sans_facture > 0 ? "red" : undefined}
-          sub={sites ? `${sites.nb_derniere_facture_ancienne} dernière facture > 60 j · voir la liste` : undefined}
+          sub={sites ? `${sites.nb_derniere_facture_ancienne} dernière facture > ${sites.seuil_jours_derniere_facture ?? 60} j · voir la liste` : undefined}
           onClick={sites ? () => setShowSites(true) : undefined} />
         <Kpi label="⚠ Mesures à vérifier" value={k ? numStr(k.mesures_a_verifier) : "…"}
           tone={k && k.mesures_a_verifier > 0 ? "text-orange-700" : "text-slate-800"}
@@ -870,7 +870,7 @@ function BatchDashboard({ batchId, status }: { batchId: number; status: string }
           </DialogTitle>
           <DialogDescription className="text-[12px] text-slate-500">
             {sites ? `${sites.nb_sites_sans_facture.toLocaleString("fr-FR")} site(s) monitoré(s) sur ${sites.nb_sites_monitores.toLocaleString("fr-FR")} sans facture Sénélec sur l'échéance. ` : ""}
-            Dernière facture = fin de la dernière période facturée reçue ; en ambre si elle date de plus de 60 jours avant l'échéance.
+            Dernière facture = fin de la dernière période facturée reçue ; en ambre si elle date de plus de {sites?.seuil_jours_derniere_facture ?? 60} jours avant l'échéance.
           </DialogDescription>
           {sites && (
             <table className="w-full text-left text-[12px]">
