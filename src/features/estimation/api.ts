@@ -31,6 +31,7 @@ export interface EstimationBatch {
   s_origine?: string;
   fms_erreur?: string;
   repartition_etapes?: Record<string, number>;
+  f_facteurs?: Record<string, [string, number]>;
 }
 
 export interface EstimationResult {
@@ -77,6 +78,41 @@ export interface EstimationResult {
   k_utilise?: string | null;
   s_utilise?: string | null;
   part_k2?: string | null;
+  // v1.1 : K du site, conso théorique hiérarchisée, concordance compteurs (C27)
+  k_source?: "SITE" | "RESEAU" | null;
+  k_periodes?: number | null;
+  load_rang?: number | null;
+  load_source?: string | null;
+  load_w?: string | null;
+  f_utilise?: string | null;
+  c27_ecart?: string | null;
+}
+
+// ES-11 / C25 : provision face aux factures certifiées
+export interface ControleIndicateurs {
+  nb_sites: number;
+  estime_kwh?: number;
+  facture_kwh?: number;
+  biais: number | null;
+  ecart_median: number | null;
+  part_10pct: number | null;
+}
+
+export interface ControleAPosteriori {
+  batch_id: number;
+  label: string;
+  global: ControleIndicateurs;
+  par_etape: Record<string, ControleIndicateurs>;
+  par_confiance: Record<string, ControleIndicateurs>;
+  c25: { provision_htva: number; certifie_htva: number; ecart: number | null; tolerance: number; conforme: boolean | null };
+  sites_sans_facture_certifiee: number;
+  factures_non_certifiees: number;
+  sites: { site_id: string; etape: string | null; confiance: string | null; estime_kwh: number | null; facture_kwh: number | null; ecart: number | null }[];
+}
+
+export const fetchControle = async (batchId: number): Promise<ControleAPosteriori> => {
+  const { data } = await api.get<ControleAPosteriori>(`/estimation/batches/${batchId}/controle/`);
+  return data;
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────

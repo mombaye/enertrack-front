@@ -19,6 +19,7 @@ import {
   fetchBatches, fetchBatchStatus, fetchResults,
   HistoryImportResult, importEstimationHistory, launchBatch,
   ExternalImportResult, CompareData, importExternalEstimation, fetchComparison,
+  fetchControle, ControleAPosteriori, ControleIndicateurs,
 } from '@/features/estimation/api'
 
 
@@ -79,6 +80,71 @@ const ETAPE_LABEL: Record<string, string> = {
   "3": "Mesure corroborée × K", "4": "Théorique", NC: "Non calculable",
 };
 const CONFIANCE_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };
+const LOAD_LABEL: Record<string, string> = {
+  ACM: "énergie ACM", PWC: "load PwC", PWM: "load PwM", ANALYSIS_LOAD: "load proposé",
+  LOAD_M1: "load M−1", TARGET: "cible Aktivco",
+};
+
+const pct = (v: number | null | undefined, signe = false) =>
+  v == null ? "—" : `${signe && v > 0 ? "+" : ""}${(v * 100).toFixed(1)} %`;
+
+// ─── ES-11 : contrôle a posteriori ────────────────────────────────────────────
+function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; isLoading: boolean }) {
+  if (isLoading) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Chargement…</div>;
+  if (!data) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Contrôle indisponible</div>;
+  const ligne = (label: string, k: ControleIndicateurs) => (
+    <tr key={label} style={{ borderBottom: "1px solid rgba(30,58,138,.05)" }}>
+      <td style={{ padding: "8px 14px", fontWeight: 700, fontSize: 12 }}>{label}</td>
+      <td style={{ padding: "8px 14px", fontSize: 12 }}>{k.nb_sites}</td>
+      <td style={{ padding: "8px 14px", fontSize: 12 }}>{pct(k.biais, true)}</td>
+      <td style={{ padding: "8px 14px", fontSize: 12 }}>{pct(k.ecart_median)}</td>
+      <td style={{ padding: "8px 14px", fontSize: 12 }}>{pct(k.part_10pct)}</td>
+    </tr>
+  );
+  const th = (h: string) => (
+    <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".07em" }}>{h}</th>
+  );
+  return (
+    <div style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ fontSize: 12, color: "#64748b" }}>
+        Provision du mois comparée aux factures <strong>certifiées</strong> attribuées au mois (milieu de période), ramenées au mois.
+        {" "}{data.sites_sans_facture_certifiee} sites sans facture certifiée · {data.factures_non_certifiees} factures du mois pas encore certifiées.
+      </div>
+      {data.global.nb_sites === 0 ? (
+        <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Aucune facture certifiée pour ce mois : contrôle non calculable pour l'instant.</div>
+      ) : (
+        <>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr style={{ background: "#f8faff" }}>{["", "Sites", "Biais", "Écart médian", "À ±10 %"].map(th)}</tr></thead>
+            <tbody>
+              {ligne("Total", data.global)}
+              {Object.entries(data.par_etape).map(([k, v]) => ligne(`Étape ${k}`, v))}
+              {Object.entries(data.par_confiance).map(([k, v]) => ligne(`Confiance ${k}`, v))}
+            </tbody>
+          </table>
+          <div style={{ fontSize: 12, color: data.c25.conforme === false ? "#dc2626" : "#059669", fontWeight: 700 }}>
+            C25 — provision HTVA {money(String(data.c25.provision_htva))} face au certifié {money(String(data.c25.certifie_htva))} :
+            écart {pct(data.c25.ecart, true)} (tolérance ±{(data.c25.tolerance * 100).toFixed(0)} %)
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr style={{ background: "#f8faff" }}>{["Site", "Étape", "Estimé", "Facturé", "Écart"].map(th)}</tr></thead>
+            <tbody>
+              {data.sites.slice(0, 50).map(x => (
+                <tr key={x.site_id} style={{ borderBottom: "1px solid rgba(30,58,138,.05)" }}>
+                  <td style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700 }}>{x.site_id}</td>
+                  <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.etape ?? "—"} {x.confiance ? `· ${x.confiance}` : ""}</td>
+                  <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.estime_kwh != null ? `${fmt.format(Math.round(x.estime_kwh))} kWh` : "—"}</td>
+                  <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.facture_kwh != null ? `${fmt.format(Math.round(x.facture_kwh))} kWh` : "—"}</td>
+                  <td style={{ padding: "7px 14px", fontSize: 12, color: x.ecart != null && Math.abs(x.ecart) > 0.1 ? "#dc2626" : "#0f172a" }}>{pct(x.ecart, true)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
 
 function EtapeCell({ r }: { r: EstimationResult }) {
   if (!r.etape) return <span style={{ color: "#94a3b8" }}>—</span>;
@@ -92,6 +158,12 @@ function EtapeCell({ r }: { r: EstimationResult }) {
           </span>
         )}
       </div>
+      {(r.k_utilise || r.load_source) && (
+        <div style={{ fontSize: 10, color: "#64748b", fontFamily: "'JetBrains Mono', monospace" }}>
+          {r.k_utilise ? `K ${Number(r.k_utilise).toFixed(4)} (${r.k_source === "SITE" ? `site, ${r.k_periodes} pér.` : "réseau"})` : ""}
+          {r.load_source && (r.etape === "4" || r.etape === "NC") ? `rang ${r.load_rang} · ${LOAD_LABEL[r.load_source] ?? r.load_source}${r.f_utilise ? ` × F ${Number(r.f_utilise).toFixed(3)}` : ""}` : ""}
+        </div>
+      )}
       {!!r.indicateurs?.length && (
         <div style={{ fontSize: 10, color: "#94a3b8", fontFamily: "'JetBrains Mono', monospace", whiteSpace: "normal" }}>
           {r.indicateurs.join(" · ")}
@@ -188,6 +260,13 @@ function exportResults(results: EstimationResult[], batch: EstimationBatch) {
     "K":                 r.k_utilise ?? "",
     "S":                 r.s_utilise ?? "",
     "Part K2":           r.part_k2 ?? "",
+    "Source K":          r.k_source ?? "",
+    "Périodes K":        r.k_periodes ?? "",
+    "Rang théorique":    r.load_rang ?? "",
+    "Source théorique":  r.load_source ?? "",
+    "Load (W)":          r.load_w ?? "",
+    "F":                 r.f_utilise ?? "",
+    "Écart C27":         r.c27_ecart ?? "",
     "Conso estimée (kWh)": Number(r.conso_estimee_kwh) || "",
     "Montant estimé (FCFA)": Number(r.montant_estime) || "",
     "NRJ (FCFA)":        Number(r.montant_nrj) || "",
@@ -510,7 +589,7 @@ export default function EstimationPage() {
   const [importError,   setImportError]   = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<"resultats" | "comparaison">("resultats");
+  const [activeTab, setActiveTab] = useState<"resultats" | "comparaison" | "controle">("resultats");
   const [chosenSource, setChosenSource] = useState<Record<string, "enertrack" | "external">>({});
 
   const [showExternalImport,    setShowExternalImport]    = useState(false);
@@ -611,6 +690,13 @@ export default function EstimationPage() {
     queryKey: ["estimation-compare", selectedBatch?.year, selectedBatch?.month],
     queryFn:  () => fetchComparison(selectedBatch!.year, selectedBatch!.month),
     enabled:  !!selectedBatch && selectedBatch.status === "DONE" && activeTab === "comparaison",
+    staleTime: 30 * 1000,
+  });
+
+  const controleQ = useQuery({
+    queryKey: ["estimation-controle", selectedBatch?.id],
+    queryFn:  () => fetchControle(selectedBatch!.id),
+    enabled:  !!selectedBatch && selectedBatch.status === "DONE" && activeTab === "controle",
     staleTime: 30 * 1000,
   });
 
@@ -1000,6 +1086,7 @@ export default function EstimationPage() {
                         {([
                           { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
                           { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
+                          { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
                         ] as const).map(tab => (
                           <button
                             key={tab.key}
@@ -1158,6 +1245,9 @@ export default function EstimationPage() {
                       </div>
                     </div>
                     </div>}
+
+                    {/* ── Onglet Contrôle a posteriori (ES-11 / C25) ─────── */}
+                    {activeTab === "controle" && <ControleTab data={controleQ.data ?? null} isLoading={controleQ.isLoading} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
                     {activeTab === "comparaison" && (

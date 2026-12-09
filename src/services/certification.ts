@@ -156,6 +156,8 @@ export type CertificationResult = {
   flag_index_incoherent: boolean;
   flag_facture_estimee: boolean;
   observations: string | null;
+  // Contrôles du dossier v1.1 (C01, C03, C04, C08, C15, C16, C22, C27)
+  controles?: { code: string; resultat: "OK" | "KO" | "NON_EVALUABLE"; message: string; [k: string]: unknown }[];
   date_statut: string | null;
   status_avant_decision: CertResultStatus | null;
   decision_validation: CertDecision | null;
