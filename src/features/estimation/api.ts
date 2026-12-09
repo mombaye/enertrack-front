@@ -19,6 +19,18 @@ export interface EstimationBatch {
   count_senelec: number;
   count_target: number;
   count_theorique: number;
+
+  // Algorithme v1.0 (dossier Améliorations v1.1)
+  version_algo?: string;
+  version_moteur?: string;
+  k_reseau?: string | null;
+  k_nb_sites?: number | null;
+  k_origine?: string;
+  s_saison?: string | null;
+  s_nb_sites?: number | null;
+  s_origine?: string;
+  fms_erreur?: string;
+  repartition_etapes?: Record<string, number>;
 }
 
 export interface EstimationResult {
@@ -54,6 +66,17 @@ export interface EstimationResult {
   montant_tco: string | null;
   error_message: string | null;
   computed_at: string;
+
+  // Algorithme v1.0 : étape de la cascade, confiance, indicateurs
+  etape?: "0" | "1" | "2a" | "2b" | "3" | "4" | "NC" | null;
+  confiance?: "A" | "B" | "C" | null;
+  indicateurs?: string[];
+  mesure_brute_kwh?: string | null;
+  mesure_jours?: number | null;
+  histo_kwh?: string | null;
+  k_utilise?: string | null;
+  s_utilise?: string | null;
+  part_k2?: string | null;
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────

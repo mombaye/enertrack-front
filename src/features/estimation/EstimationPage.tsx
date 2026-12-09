@@ -67,6 +67,40 @@ function SourceBadge({ source }: { source: string }) {
   );
 }
 
+// Sites traités (toutes sources) : sert aux barres de progression
+function nbTraites(b: EstimationBatch) {
+  return b.count_acm + b.count_grid + b.count_histo + b.count_nc
+    + (b.count_target ?? 0) + (b.count_theorique ?? 0) + (b.count_senelec ?? 0) + (b.count_hors_scope ?? 0);
+}
+
+// ─── Étape de la cascade v1.0 ─────────────────────────────────────────────────
+const ETAPE_LABEL: Record<string, string> = {
+  "0": "Hors périmètre", "1": "Mesure × K", "2a": "Historique (mesure rejetée)", "2b": "Historique",
+  "3": "Mesure corroborée × K", "4": "Théorique", NC: "Non calculable",
+};
+const CONFIANCE_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };
+
+function EtapeCell({ r }: { r: EstimationResult }) {
+  if (!r.etape) return <span style={{ color: "#94a3b8" }}>—</span>;
+  return (
+    <div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#0f172a", whiteSpace: "nowrap" }}>
+        {r.etape} · {ETAPE_LABEL[r.etape] ?? r.etape}
+        {r.confiance && (
+          <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: CONFIANCE_COLOR[r.confiance] ?? "#64748b" }}>
+            confiance {r.confiance}
+          </span>
+        )}
+      </div>
+      {!!r.indicateurs?.length && (
+        <div style={{ fontSize: 10, color: "#94a3b8", fontFamily: "'JetBrains Mono', monospace", whiteSpace: "normal" }}>
+          {r.indicateurs.join(" · ")}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Status badge ─────────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: EstimationBatch["status"] }) {
   const map = {
@@ -145,6 +179,15 @@ function exportResults(results: EstimationResult[], batch: EstimationBatch) {
     "Site Nom":          r.site_name,
     "N° Contrat":        r.numero_compte_contrat,
     "Source":            r.source_utilisee,
+    "Étape":             r.etape ?? "",
+    "Confiance":         r.confiance ?? "",
+    "Indicateurs":       (r.indicateurs ?? []).join(" | "),
+    "Mesure FMS brute (kWh)": r.mesure_brute_kwh ?? "",
+    "Jours mesurés":     r.mesure_jours ?? "",
+    "Historique H (kWh)": r.histo_kwh ?? "",
+    "K":                 r.k_utilise ?? "",
+    "S":                 r.s_utilise ?? "",
+    "Part K2":           r.part_k2 ?? "",
     "Conso estimée (kWh)": Number(r.conso_estimee_kwh) || "",
     "Montant estimé (FCFA)": Number(r.montant_estime) || "",
     "NRJ (FCFA)":        Number(r.montant_nrj) || "",
@@ -635,6 +678,8 @@ export default function EstimationPage() {
       { label: "ACM",        value: selectedBatch.count_acm,   color: "#059669", pct: selectedBatch.count_acm / t * 100 },
       { label: "Grid",       value: selectedBatch.count_grid,  color: "#0891b2", pct: selectedBatch.count_grid / t * 100 },
       { label: "Historique", value: selectedBatch.count_histo, color: "#7c3aed", pct: selectedBatch.count_histo / t * 100 },
+      { label: "Cible",      value: selectedBatch.count_target ?? 0, color: "#1e3a8a", pct: (selectedBatch.count_target ?? 0) / t * 100 },
+      { label: "Théorique",  value: selectedBatch.count_theorique ?? 0, color: "#d97706", pct: (selectedBatch.count_theorique ?? 0) / t * 100 },
       { label: "NC",         value: selectedBatch.count_nc,    color: "#dc2626", pct: selectedBatch.count_nc / t * 100 },
     ];
   }, [selectedBatch]);
@@ -853,6 +898,8 @@ export default function EstimationPage() {
                               { label: "ACM", value: b.count_acm, color: "#059669" },
                               { label: "Grid", value: b.count_grid, color: "#0891b2" },
                               { label: "Histo", value: b.count_histo, color: "#7c3aed" },
+                              { label: "Cible", value: b.count_target ?? 0, color: "#1e3a8a" },
+                              { label: "Théorique", value: b.count_theorique ?? 0, color: "#d97706" },
                               { label: "NC", value: b.count_nc, color: "#dc2626" },
                             ].filter(s => s.value > 0).map(s => (
                               <span key={s.label} style={{ fontSize: 10, fontWeight: 700, color: s.color }}>
@@ -865,9 +912,9 @@ export default function EstimationPage() {
 
                       {b.status === "RUNNING" && (
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <ProgressBar done={b.count_acm + b.count_grid + b.count_histo + b.count_nc} total={b.total || 1} color="#7c3aed" />
+                          <ProgressBar done={nbTraites(b)} total={b.total || 1} color="#7c3aed" />
                           <span style={{ fontSize: 10, color: "#7c3aed", flexShrink: 0 }}>
-                            {b.count_acm + b.count_grid + b.count_histo + b.count_nc} / {b.total || "?"}
+                            {nbTraites(b)} / {b.total || "?"}
                           </span>
                         </div>
                       )}
@@ -896,7 +943,7 @@ export default function EstimationPage() {
               <>
                 {/* KPI cards source breakdown */}
                 {batchKpis && (
-                  <div className="ep-card" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+                  <div className="ep-card" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
                     {batchKpis.map(k => (
                       <div key={k.label} style={{
                         background: "white", borderRadius: 14, padding: "14px 16px",
@@ -931,7 +978,7 @@ export default function EstimationPage() {
                         {selectedBatch.status === "PENDING" ? "Estimation en attente de démarrage…" : "Estimation en cours…"}
                       </div>
                       <div style={{ fontSize: 12, color: "#3b82f6" }}>
-                        {selectedBatch.count_acm + selectedBatch.count_grid + selectedBatch.count_histo + selectedBatch.count_nc} sites traités
+                        {nbTraites(selectedBatch)} sites traités
                         {selectedBatch.total > 0 ? ` sur ${selectedBatch.total}` : ""}
                         {activeTab === "comparaison" && " — la comparaison avec le fichier s'affichera à la fin."}
                       </div>
@@ -1024,7 +1071,7 @@ export default function EstimationPage() {
                       <table style={{ width: "100%", borderCollapse: "collapse" }}>
                         <thead>
                           <tr style={{ background: "#f8faff", borderBottom: "1px solid rgba(30,58,138,.07)" }}>
-                            {["Site", "Source", "Conso estimée", "Montant estimé", "Fiabilité Grid", "Histo", "Erreur"].map(h => (
+                            {["Site", "Source", "Conso estimée", "Montant estimé", "Étape", "Historique H", "Erreur"].map(h => (
                               <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".07em", whiteSpace: "nowrap" }}>
                                 {h}
                               </th>
@@ -1064,17 +1111,14 @@ export default function EstimationPage() {
                                 </td>
                                 {/* Fiabilité grid */}
                                 <td style={{ padding: "10px 14px" }}>
-                                  <div><FiabBadge v={r.fiabilite_grid} /></div>
-                                  {r.fiabilite_ratio && (
-                                    <div style={{ fontSize: 10, color: "#94a3b8", fontFamily: "'JetBrains Mono', monospace" }}>
-                                      ratio: {Number(r.fiabilite_ratio).toFixed(3)}
-                                    </div>
-                                  )}
+                                  <EtapeCell r={r} />
                                 </td>
                                 {/* Histo */}
                                 <td style={{ padding: "10px 14px", whiteSpace: "nowrap" }}>
-                                  {r.histo_disponible && r.histo_conso_30j
-                                    ? <span style={{ fontSize: 12, color: "#7c3aed" }}>{fmt.format(Math.round(Number(r.histo_conso_30j)))} kWh/30j <span style={{ color: "#94a3b8" }}>({r.histo_nb_mois} mois)</span></span>
+                                  {r.histo_disponible && (r.histo_kwh ?? r.histo_conso_30j)
+                                    ? (r.histo_kwh
+                                      ? <span style={{ fontSize: 12, color: "#7c3aed" }}>{fmt.format(Math.round(Number(r.histo_kwh)))} kWh <span style={{ color: "#94a3b8" }}>({r.histo_nb_mois} fact.)</span></span>
+                                      : <span style={{ fontSize: 12, color: "#7c3aed" }}>{fmt.format(Math.round(Number(r.histo_conso_30j)))} kWh/30j <span style={{ color: "#94a3b8" }}>({r.histo_nb_mois} mois)</span></span>)
                                     : <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>
                                   }
                                 </td>
