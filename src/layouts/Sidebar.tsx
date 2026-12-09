@@ -68,6 +68,10 @@ const LINKS: LinkItem[] = [
 
   // ── SUIVI GRID V1.1 (dossier Améliorations v1.1, tout au même endroit) ──────
   { to: "/suivi-grid-v11/synthese",                icon: <ListChecks />,     label: "Synthèse v1.1",           section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/exigences",               icon: <FileCheck />,      label: "Exigences & décisions",   section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/changements",             icon: <Repeat />,         label: "Changements apportés",    section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/parametres",              icon: <Settings2 />,      label: "Paramètres SENELEC",      section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/coefficients",            icon: <TrendingUp />,     label: "Coefficients K · S · F",  section: "SUIVI GRID V1.1" },
   { to: "/suivi-grid-v11/provision",               icon: <Calculator />,     label: "Provision",               section: "SUIVI GRID V1.1" },
   { to: "/suivi-grid-v11/controle-a-posteriori",   icon: <Gauge />,          label: "Contrôle a posteriori",   section: "SUIVI GRID V1.1" },
   { to: "/suivi-grid-v11/controles-certification", icon: <ClipboardCheck />, label: "Contrôles certification", section: "SUIVI GRID V1.1" },

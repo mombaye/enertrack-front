@@ -1,7 +1,7 @@
 // src/layouts/Header.tsx
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
-import { LogOut, Bell, CheckCheck, ChevronDown, ClipboardList } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { LogOut, Bell, CheckCheck, ChevronDown, ClipboardList, ListChecks } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -13,6 +13,16 @@ const PAGE_META: Record<string, { title: string; sub: string }> = {
   "/certification":          { title: "Certification",      sub: "Validation Sénélec × FMS" },
   "/users":                  { title: "Utilisateurs",       sub: "Gestion des accès" },
   "/billing/sonatel/config": { title: "Config Sonatel",     sub: "Paramètres & tarifs" },
+  "/suivi-grid-v11":                         { title: "Suivi GRID v1.1", sub: "Dossier Améliorations v1.1" },
+  "/suivi-grid-v11/synthese":                { title: "Suivi GRID v1.1", sub: "Synthèse" },
+  "/suivi-grid-v11/exigences":               { title: "Suivi GRID v1.1", sub: "Exigences & décisions" },
+  "/suivi-grid-v11/changements":             { title: "Suivi GRID v1.1", sub: "Changements apportés" },
+  "/suivi-grid-v11/parametres":              { title: "Suivi GRID v1.1", sub: "Paramètres SENELEC" },
+  "/suivi-grid-v11/coefficients":            { title: "Suivi GRID v1.1", sub: "Coefficients K · S · F" },
+  "/suivi-grid-v11/provision":               { title: "Suivi GRID v1.1", sub: "Provision" },
+  "/suivi-grid-v11/controle-a-posteriori":   { title: "Suivi GRID v1.1", sub: "Contrôle a posteriori" },
+  "/suivi-grid-v11/controles-certification": { title: "Suivi GRID v1.1", sub: "Contrôles certification" },
+  "/suivi-grid-v11/certification":           { title: "Suivi GRID v1.1", sub: "Certification" },
 };
 
 function usePageMeta() {
@@ -27,6 +37,7 @@ function usePageMeta() {
 export default function Header() {
   const { user, logout } = useAuth();
   const meta = usePageMeta();
+  const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const roleLabel = user?.role === "admin" ? "Administrateur" : user?.role === "bo" ? "Back Office" : user?.role === "manager" ? "Manager" : "Analyste";
@@ -213,6 +224,23 @@ export default function Header() {
 
         {/* ── Right: actions */}
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+
+          {/* Accès direct à la rubrique Suivi GRID v1.1 */}
+          {(user?.role === "admin" || user?.role === "analyst") && (
+            <Link
+              to="/suivi-grid-v11/synthese"
+              className="hidden sm:flex"
+              title="Suivi GRID v1.1 : exigences, changements, paramètres SENELEC, provision et contrôles"
+              style={{
+                alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 99, textDecoration: "none",
+                fontSize: 12, fontWeight: 800,
+                background: pathname.startsWith("/suivi-grid-v11") ? "#1e3a8a" : "#eef2ff",
+                color: pathname.startsWith("/suivi-grid-v11") ? "#fff" : "#1e3a8a",
+              }}
+            >
+              <ListChecks size={14} aria-hidden /> Suivi GRID v1.1
+            </Link>
+          )}
 
           {/* Notification bell */}
           <div style={{ position: "relative" }}>

@@ -2,16 +2,22 @@
 // Rubrique « Suivi GRID v1.1 » : tout le travail du dossier Améliorations v1.1 au même endroit.
 // Les écrans Provision et Certification sont repris tels quels (aucune copie de logique).
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ListChecks } from "lucide-react";
 import EstimationPage, { ControleTab } from "@/features/estimation/EstimationPage";
 import CertificationPage from "@/features/certification/CertificationPage";
 import { fetchBatches, fetchControle, type EstimationBatch } from "@/features/estimation/api";
 import { getCertBatchControles, listCertBatches, type CertificationBatch } from "@/services/certification";
+import { api } from "@/services/api";
+import { A_CONFIRMER, CHANGEMENTS, DECISIONS, ETAT_STYLE, EXIGENCES, type Etat } from "./contenu";
 
 export const SGV_SECTIONS = [
   { slug: "synthese", label: "Synthèse" },
+  { slug: "exigences", label: "Exigences & décisions" },
+  { slug: "changements", label: "Changements apportés" },
+  { slug: "parametres", label: "Paramètres SENELEC" },
+  { slug: "coefficients", label: "Coefficients K · S · F" },
   { slug: "provision", label: "Provision" },
   { slug: "controle-a-posteriori", label: "Contrôle a posteriori" },
   { slug: "controles-certification", label: "Contrôles certification" },
@@ -23,34 +29,6 @@ const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août"
 const moisLabel = (y?: number | null, m?: number | null) => (y && m ? `${MOIS[m - 1]} ${y}` : "—");
 const pct = (v: number | null | undefined, signe = false) =>
   v == null ? "—" : `${signe && v > 0 ? "+" : ""}${(v * 100).toFixed(1)} %`;
-
-// ─── Exigences du dossier v1.1 traitées dans EnerTrack ─────────────────────────
-type Etat = "FAIT" | "PARTIEL" | "BLOQUE";
-const EXIGENCES: { id: string; titre: string; partie: string; etat: Etat; detail: string; lien?: string }[] = [
-  { id: "TR-02 · TR-03", titre: "Moteur tarifaire SENELEC unique, paramètres datés", partie: "Facturation", etat: "FAIT", detail: "Un seul calcul pour l'estimation et la certification ; tarifs et seuils modifiables dans l'admin (Grid parameters)." },
-  { id: "CE-07 · CE-08 · CE-09", titre: "Majoration, seuil de variation, écart de mesure borné", partie: "Certification", etat: "FAIT", detail: "Certification si |ratio − 1| ≤ 5 %, « Analyses à faire » jusqu'à 50 %, au-delà « Mesure à vérifier ».", lien: "certification" },
-  { id: "ES-01 → ES-10", titre: "Cascade d'estimation, confiance A/B/C, indicateurs, K et S", partie: "Provision", etat: "FAIT", detail: "Étapes 0/1/2a/3/2b/4/NC, garde-fous compteur à zéro, pic, couverture partielle.", lien: "provision" },
-  { id: "ES-13", titre: "K propre au site", partie: "Provision", etat: "FAIT", detail: "Médiane facture / FMS des 3 dernières factures, bornée entre le K réseau et 1,25." },
-  { id: "ES-14", titre: "Conso théorique hiérarchisée × F", partie: "Provision", etat: "PARTIEL", detail: "ACM, PwC/PwM, load proposé, load M−1, cible. Rang 2 (load AC) sauté : donnée absente (DA-17)." },
-  { id: "ES-15", titre: "Signal THEO_GAP", partie: "Provision", etat: "FAIT", detail: "Écart mesure / théorique > 40 % : signal seulement, la mesure est gardée." },
-  { id: "ES-11 · C25", titre: "Contrôle a posteriori de la provision", partie: "Provision", etat: "FAIT", detail: "Comparaison aux factures certifiées : biais, écart médian, part à ±10 %, C25 à ±1 %.", lien: "controle-a-posteriori" },
-  { id: "CE-30 · C27", titre: "Concordance FMS / SENELEC", partie: "Provision + Certification", etat: "FAIT", detail: "Sous-mesure > +15 %, sur-mesure < −10 %, _PERSISTENT sur 2 périodes.", lien: "controles-certification" },
-  { id: "CE-20", titre: "C01 unicité, C03 complétude, C04 durée", partie: "Certification", etat: "PARTIEL", detail: "C02 attend la décision TVA (D2), C05 les pièces typées (TR-05).", lien: "controles-certification" },
-  { id: "CE-21 · C08", titre: "Continuité du calendrier de facturation", partie: "Certification", etat: "FAIT", detail: "Trou chiffré en jours et en FCFA HT.", lien: "controles-certification" },
-  { id: "CE-24 · C15 · C16", titre: "Borne physique et facteur de charge", partie: "Certification", etat: "FAIT", detail: "C15 bloquant : une facture certifiée passe en revue. C16 = signal.", lien: "controles-certification" },
-  { id: "CE-27 · C22", titre: "Conformité contractuelle", partie: "Certification", etat: "PARTIEL", detail: "PS contrôlée. Code tarif et comptage : donnée absente (DA-05).", lien: "controles-certification" },
-  { id: "CE-26 · C02", titre: "Base de TVA et TTC", partie: "Certification", etat: "BLOQUE", detail: "Décision D2 (TVA) à prendre." },
-  { id: "CE-04 · CE-05 · C05", titre: "Factures groupées, notes de crédit, pièces typées", partie: "Certification", etat: "BLOQUE", detail: "Chantier TR-05 + données DA-06 / DA-08." },
-  { id: "CE-22 · C13", titre: "Encadrement par l'index PM", partie: "Certification", etat: "BLOQUE", detail: "Relevé PM absent (DA-11)." },
-  { id: "CE-14 · CE-15", titre: "Statut dérivé des contrôles, décision contrepassable", partie: "Certification", etat: "BLOQUE", detail: "Décision D4 à prendre." },
-  { id: "ES-16", titre: "Périodes FMS alignées sur la facture", partie: "Provision", etat: "BLOQUE", detail: "Dates de période FMS absentes (DA-18)." },
-  { id: "ES-05 (suite)", titre: "Étape 5 et prorata de mise en service", partie: "Provision", etat: "BLOQUE", detail: "Montants fournisseurs tiers et dates de mise en service absents (DA-09)." },
-];
-const ETAT_STYLE: Record<Etat, { label: string; color: string; bg: string }> = {
-  FAIT: { label: "Fait", color: "#059669", bg: "#f0fdf4" },
-  PARTIEL: { label: "Partiel", color: "#d97706", bg: "#fffbeb" },
-  BLOQUE: { label: "Bloqué", color: "#dc2626", bg: "#fef2f2" },
-};
 
 // ─── Petits éléments d'interface ───────────────────────────────────────────────
 const card: React.CSSProperties = { background: "#fff", border: "1px solid rgba(30,58,138,.10)", borderRadius: 12, padding: 16 };
@@ -159,27 +137,234 @@ function Synthese() {
       </div>
 
       <div style={card}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
-          <div style={{ fontWeight: 800 }}>Exigences du dossier Améliorations v1.1</div>
-          <span style={{ fontSize: 12, color: "#64748b" }}>{nb("FAIT")} faites · {nb("PARTIEL")} partielles · {nb("BLOQUE")} bloquées</span>
+        <div style={{ fontWeight: 800, marginBottom: 10 }}>Exigences du dossier Améliorations v1.1 ({EXIGENCES.length})</div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {(Object.keys(ETAT_STYLE) as Etat[]).map((e) => (
+            <Link key={e} to={`${BASE}/exigences?etat=${e}`} style={{ textDecoration: "none", padding: "8px 14px", borderRadius: 10, background: ETAT_STYLE[e].bg, color: ETAT_STYLE[e].color, fontWeight: 800, fontSize: 13 }}>
+              {nb(e)} {ETAT_STYLE[e].label.toLowerCase()}
+            </Link>
+          ))}
+        </div>
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 10 }}>
+          Décisions : {DECISIONS.filter((d) => d.etat === "VALIDEE").length} validées, {DECISIONS.filter((d) => d.etat === "EN_ATTENTE").length} en attente ({DECISIONS.filter((d) => d.etat === "EN_ATTENTE").map((d) => d.id).join(", ")}).
+          {" "}<Link to={`${BASE}/changements`} style={{ color: "#1d4ed8", fontWeight: 700 }}>{CHANGEMENTS.length} changements apportés →</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Exigences & décisions ─────────────────────────────────────────────────────
+function Exigences() {
+  const [params, setParams] = useSearchParams();
+  const etat = (params.get("etat") || "") as Etat | "";
+  const [famille, setFamille] = useState("");
+  const familles = Array.from(new Set(EXIGENCES.map((x) => x.famille)));
+  const rows = EXIGENCES.filter((x) => (!etat || x.etat === etat) && (!famille || x.famille === famille));
+  const sel: React.CSSProperties = { padding: "6px 10px", borderRadius: 8, border: "1px solid rgba(30,58,138,.2)", fontSize: 12.5 };
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={card}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+          <div style={{ fontWeight: 800 }}>Exigences du dossier v1.1 ({rows.length}/{EXIGENCES.length})</div>
+          <select aria-label="Filtrer par état" value={etat} style={sel}
+            onChange={(e) => { const p = new URLSearchParams(params); if (e.target.value) p.set("etat", e.target.value); else p.delete("etat"); setParams(p); }}>
+            <option value="">Tous les états</option>
+            {(Object.keys(ETAT_STYLE) as Etat[]).map((e) => <option key={e} value={e}>{ETAT_STYLE[e].label}</option>)}
+          </select>
+          <select aria-label="Filtrer par famille" value={famille} onChange={(e) => setFamille(e.target.value)} style={sel}>
+            <option value="">Toutes les familles</option>
+            {familles.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
         </div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr style={{ background: "#f8faff" }}>{["Réf.", "Exigence", "Partie", "État", "Détail", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ background: "#f8faff" }}>{["Réf.", "Exigence", "Famille", "État", "Détail", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>
-              {EXIGENCES.map((x) => (
+              {rows.map((x) => (
                 <tr key={x.id}>
                   <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{x.id}</td>
                   <td style={td}>{x.titre}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{x.partie}</td>
-                  <td style={td}><span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, color: ETAT_STYLE[x.etat].color, background: ETAT_STYLE[x.etat].bg }}>{ETAT_STYLE[x.etat].label}</span></td>
-                  <td style={{ ...td, color: "#475569" }}>{x.detail}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: "#475569" }}>{x.famille}</td>
+                  <td style={td}><span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, whiteSpace: "nowrap", color: ETAT_STYLE[x.etat].color, background: ETAT_STYLE[x.etat].bg }}>{ETAT_STYLE[x.etat].label}</span></td>
+                  <td style={{ ...td, color: "#475569" }}>{x.detail || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{x.lien && <Link to={`${BASE}/${x.lien}`} style={{ color: "#1d4ed8", fontWeight: 700 }}>Voir →</Link>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      </div>
+      <div style={card}>
+        <div style={{ fontWeight: 800, marginBottom: 10 }}>Décisions du dossier</div>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr style={{ background: "#f8faff" }}>{["Décision", "Objet", "État", "Retenu / impact"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {DECISIONS.map((d) => (
+              <tr key={d.id}>
+                <td style={{ ...td, fontWeight: 700 }}>{d.id}</td>
+                <td style={td}>{d.objet}</td>
+                <td style={td}><span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 99, color: d.etat === "VALIDEE" ? "#059669" : "#d97706", background: d.etat === "VALIDEE" ? "#f0fdf4" : "#fffbeb" }}>{d.etat === "VALIDEE" ? "Validée" : "En attente"}</span></td>
+                <td style={{ ...td, color: "#475569" }}>{d.retenu}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={card}>
+        <div style={{ fontWeight: 800, marginBottom: 8 }}>Choix à confirmer</div>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "#475569", display: "grid", gap: 4 }}>
+          {A_CONFIRMER.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+// ─── Changements apportés ─────────────────────────────────────────────────────
+function Changements() {
+  const parties = ["Facturation", "Certification", "Provision", "Interface"] as const;
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {parties.map((p) => (
+        <div key={p} style={card}>
+          <div style={{ fontWeight: 800, marginBottom: 10 }}>{p} ({CHANGEMENTS.filter((c) => c.partie === p).length})</div>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr style={{ background: "#f8faff" }}>{["Lot", "Changement", "Détail", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {CHANGEMENTS.filter((c) => c.partie === p).map((c) => (
+                <tr key={c.titre}>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: "#64748b" }}>{c.lot}</td>
+                  <td style={{ ...td, fontWeight: 700 }}>{c.titre}</td>
+                  <td style={{ ...td, color: "#475569" }}>{c.detail}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{c.lien && <Link to={`${BASE}/${c.lien}`} style={{ color: "#1d4ed8", fontWeight: 700 }}>Voir →</Link>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Paramètres SENELEC (GridParameter, lecture seule) ─────────────────────────
+type GridParam = {
+  id: number; cle: string; categorie: string; libelle: string; valeur: unknown;
+  date_debut: string; date_fin: string | null; en_vigueur: boolean; source: string; commentaire: string;
+};
+const fmtValeur = (v: unknown) => {
+  if (v == null) return "—";
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v);
+  const t = JSON.stringify(v);
+  return t.length > 160 ? `${t.slice(0, 160)}…` : t;
+};
+function Parametres() {
+  const [tout, setTout] = useState(false);
+  const [q, setQ] = useState("");
+  const pq = useQuery({
+    queryKey: ["sgv-grid-params"],
+    queryFn: async () => (await api.get<GridParam[]>("/sonatel-billing/grid-parameters/")).data,
+  });
+  if (pq.isLoading) return <Info>Chargement…</Info>;
+  if (pq.isError || !pq.data) return <div role="alert" style={{ ...card, color: "#dc2626" }}>Impossible de charger les paramètres.</div>;
+  const needle = q.trim().toLowerCase();
+  const rows = pq.data.filter((p) => (tout || p.en_vigueur) && (!needle || `${p.cle} ${p.libelle}`.toLowerCase().includes(needle)));
+  const cats = Array.from(new Set(rows.map((p) => p.categorie)));
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ ...card, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <input aria-label="Rechercher un paramètre" placeholder="Rechercher (clé ou libellé)…" value={q} onChange={(e) => setQ(e.target.value)}
+          style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid rgba(30,58,138,.2)", fontSize: 12.5, minWidth: 240 }} />
+        <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="checkbox" checked={tout} onChange={(e) => setTout(e.target.checked)} /> Afficher aussi les anciennes versions
+        </label>
+        <span style={{ fontSize: 12, color: "#64748b" }}>
+          Consultation seule. Pour changer une valeur : admin Django → Billing → Grid parameters, en ajoutant une nouvelle ligne datée.
+        </span>
+      </div>
+      {rows.length === 0 ? <Info>Aucun paramètre.</Info> : cats.map((c) => (
+        <div key={c} style={card}>
+          <div style={{ fontWeight: 800, marginBottom: 10 }}>{c} ({rows.filter((p) => p.categorie === c).length})</div>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr style={{ background: "#f8faff" }}>{["Clé", "Libellé", "Valeur", "Depuis", "Jusqu'au", "Source"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.filter((p) => p.categorie === c).map((p) => (
+                  <tr key={p.id} style={{ opacity: p.en_vigueur ? 1 : 0.55 }}>
+                    <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{p.cle}{!p.en_vigueur && <span style={{ fontWeight: 400, color: "#64748b" }}> (ancienne)</span>}</td>
+                    <td style={td}>{p.libelle || "—"}</td>
+                    <td style={{ ...td, fontFamily: "ui-monospace, monospace", fontSize: 11.5, maxWidth: 380, wordBreak: "break-word" }} title={JSON.stringify(p.valeur)}>{fmtValeur(p.valeur)}</td>
+                    <td style={{ ...td, whiteSpace: "nowrap" }}>{p.date_debut}</td>
+                    <td style={{ ...td, whiteSpace: "nowrap" }}>{p.date_fin ?? "en vigueur"}</td>
+                    <td style={{ ...td, color: "#475569" }}>{p.source || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Coefficients K · S · F d'une provision ────────────────────────────────────
+function Coefficients() {
+  const { est, loading } = useBatches();
+  const [id, setId] = useState<number | null>(null);
+  useEffect(() => { if (id == null && est[0]) setId(est[0].id); }, [est, id]);
+  if (loading) return <Info>Chargement…</Info>;
+  if (!est.length) return <Info>Aucune provision terminée.</Info>;
+  const b = est.find((x) => x.id === id) ?? est[0];
+  const f = Object.entries(b.f_facteurs ?? {}).map(([k, [val, n]]) => {
+    const [source, typo] = k.split("|");
+    return { source, typo: typo || "toutes typologies", val, n };
+  });
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ ...card, display: "flex", gap: 10, alignItems: "center" }}>
+        <span style={{ fontSize: 12.5, fontWeight: 700 }}>Provision :</span>
+        <BatchSelect items={est} value={b.id} onChange={setId} label={estLabel} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
+        <div style={card}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>K réseau (ES-06)</div>
+          <Kpi label="Valeur" value={b.k_reseau ?? "—"} />
+          <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Origine : {b.k_origine || "—"}{b.k_nb_sites != null ? ` · ${b.k_nb_sites} sites calibrés` : ""}</div>
+          <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 6 }}>Écart facture / FMS du réseau. Chaque site peut avoir son propre K (ES-13), affiché dans la colonne Étape de la Provision, jamais sous le K réseau.</div>
+        </div>
+        <div style={card}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>S saisonnier (ES-07)</div>
+          <Kpi label="Valeur" value={b.s_saison ?? "—"} />
+          <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Origine : {b.s_origine || "—"}{b.s_nb_sites != null ? ` · ${b.s_nb_sites} sites calibrés` : ""}</div>
+          <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 6 }}>Appliqué à l'historique (étapes 2a et 2b).</div>
+        </div>
+        <div style={card}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>Versions</div>
+          <div style={{ fontSize: 12.5 }}>Algorithme : <strong>{b.version_algo || "— (avant v1.0)"}</strong></div>
+          <div style={{ fontSize: 12.5 }}>Moteur tarifaire : <strong>{b.version_moteur || "—"}</strong></div>
+          {b.fms_erreur && <div style={{ fontSize: 12, color: "#dc2626", marginTop: 6 }}>Lecture FMS : {b.fms_erreur}</div>}
+        </div>
+      </div>
+      <div style={card}>
+        <div style={{ fontWeight: 800, marginBottom: 8 }}>Facteur F de l'étape 4 (ES-14)</div>
+        {f.length === 0 ? <Info>Aucun facteur F calibré pour ce lot : F = 1,00 par défaut (indicateur F_DEFAULT).</Info> : (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr style={{ background: "#f8faff" }}>{["Source du load", "Typologie", "F", "Sites"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {f.map((x) => (
+                <tr key={`${x.source}|${x.typo}`}>
+                  <td style={{ ...td, fontWeight: 700 }}>{x.source}</td>
+                  <td style={td}>{x.typo}</td>
+                  <td style={td}>{x.val}</td>
+                  <td style={td}>{x.n}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 8 }}>Ordre de l'étape 4 : ACM → load PwC / PwM → load proposé → load du mois précédent → cible Aktivco. Load AC sauté : donnée absente (DA-17).</div>
       </div>
     </div>
   );
@@ -284,6 +469,10 @@ export default function SuiviGridV11Page() {
 
   let content: React.ReactNode;
   if (section.slug === "synthese") content = <Synthese />;
+  else if (section.slug === "exigences") content = <Exigences />;
+  else if (section.slug === "changements") content = <Changements />;
+  else if (section.slug === "parametres") content = <Parametres />;
+  else if (section.slug === "coefficients") content = <Coefficients />;
   else if (section.slug === "provision") content = <EstimationPage />;
   else if (section.slug === "controle-a-posteriori") content = <ControleAPosteriori />;
   else if (section.slug === "controles-certification") content = <ControlesCertification />;
