@@ -11,13 +11,13 @@ import {
   ClipboardList,
   TrendingDown,
   LogOut,
-  LayoutDashboard, BookOpen, CreditCard, MapPin, FileText, FileX, Leaf, Cpu, Coins, Repeat, FileCheck, FileSearch,
+  LayoutDashboard, BookOpen, CreditCard, MapPin, FileText, FileX, Leaf, Cpu, Coins, Repeat, FileCheck, FileSearch, ListChecks, Gauge, ClipboardCheck,
 } from "lucide-react";
 import camusatLogo from "@/assets/images/camusat-logo.png";
 import { useAuth } from "@/auth/AuthContext";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
-type Section = "ANALYSE" | "FACTURATION" | "CONSO & ESTIMATION" | "SUIVI CARBURANT" | "PILOTAGE GRID" | "MODULES" | "ADMINISTRATION" | "RÉSEAU";
+type Section = "ANALYSE" | "FACTURATION" | "CONSO & ESTIMATION" | "SUIVI CARBURANT" | "PILOTAGE GRID" | "SUIVI GRID V1.1" | "MODULES" | "ADMINISTRATION" | "RÉSEAU";
 type LinkItem = {
   to: string; label: string; icon: React.ReactNode;
   adminOnly?: boolean; section?: Section; end?: boolean;
@@ -65,6 +65,13 @@ const LINKS: LinkItem[] = [
   { to: "/pilotage-grid/redevance",              icon: <Coins />,           label: "Redevance",               section: "PILOTAGE GRID" },
   { to: "/pilotage-grid/changements-de-tarif",   icon: <Repeat />,          label: "Changements de tarif",    section: "PILOTAGE GRID" },
   { to: "/pilotage-grid/contrats-et-controles",  icon: <FileCheck />,       label: "Contrats et contrôles",   section: "PILOTAGE GRID" },
+
+  // ── SUIVI GRID V1.1 (dossier Améliorations v1.1, tout au même endroit) ──────
+  { to: "/suivi-grid-v11/synthese",                icon: <ListChecks />,     label: "Synthèse v1.1",           section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/provision",               icon: <Calculator />,     label: "Provision",               section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/controle-a-posteriori",   icon: <Gauge />,          label: "Contrôle a posteriori",   section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/controles-certification", icon: <ClipboardCheck />, label: "Contrôles certification", section: "SUIVI GRID V1.1" },
+  { to: "/suivi-grid-v11/certification",           icon: <ShieldCheck />,    label: "Certification",           section: "SUIVI GRID V1.1" },
 
   // ── MODULES ──────────────────────────────────────────────────────────────────
   {
@@ -271,6 +278,7 @@ function Inner({
       "CONSO & ESTIMATION": [],
       "SUIVI CARBURANT": [],
       "PILOTAGE GRID": [],
+      "SUIVI GRID V1.1": [],
       MODULES: [],
       ADMINISTRATION: [],
       "RÉSEAU": [],
@@ -289,6 +297,7 @@ function Inner({
     "CONSO & ESTIMATION",
     "SUIVI CARBURANT",
     "PILOTAGE GRID",
+    "SUIVI GRID V1.1",
     "MODULES",
     "ADMINISTRATION",
     "RÉSEAU",

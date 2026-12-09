@@ -41,6 +41,7 @@ import FuelTrackingPage from "./features/fuel-tracking/FuelTrackingPage";
 import PilotageGridPage from "./features/pilotage-grid/PilotageGridPage";
 import { AppErrorBoundary } from "./components/ErrorBoundary";
 import BOWorkspacePage from "./features/bo-analysis/BOWorkspacePage";
+import SuiviGridV11Page from "./features/suivi-grid-v11/SuiviGridV11Page";
 
 const queryClient = new QueryClient();
 
@@ -135,6 +136,11 @@ export default function App() {
                 <Route path="/pilotage-grid" element={<RouteGuard allowedRoles={["admin", "analyst", "manager"]} />}>
                   <Route index element={<Navigate to="/pilotage-grid/synthese" replace />} />
                   <Route path=":section" element={<PilotageGridPage />} />
+                </Route>
+
+                <Route path="/suivi-grid-v11" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
+                  <Route index element={<Navigate to="/suivi-grid-v11/synthese" replace />} />
+                  <Route path=":section" element={<SuiviGridV11Page />} />
                 </Route>
 
                 <Route path="/modules/suivi-carburant" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>

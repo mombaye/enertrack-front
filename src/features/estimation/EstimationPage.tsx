@@ -89,7 +89,7 @@ const pct = (v: number | null | undefined, signe = false) =>
   v == null ? "—" : `${signe && v > 0 ? "+" : ""}${(v * 100).toFixed(1)} %`;
 
 // ─── ES-11 : contrôle a posteriori ────────────────────────────────────────────
-function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; isLoading: boolean }) {
+export function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; isLoading: boolean }) {
   if (isLoading) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Chargement…</div>;
   if (!data) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Contrôle indisponible</div>;
   const ligne = (label: string, k: ControleIndicateurs) => (

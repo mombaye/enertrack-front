@@ -408,3 +408,20 @@ export async function getCertBatchSummary(id: number) {
   const { data } = await api.get<CertBatchSummary>(`${BASE}/batches/${id}/summary/`);
   return data;
 }
+
+// ─── Contrôles v1.1 (C01…C27) : synthèse d'une campagne ──────────────────────
+export type CertControleLigne = { code: string; libelle: string; ok: number; ko: number; non_evaluable: number };
+export type CertControleAnomalie = {
+  result_id: number; site_id: string | null; numero_facture: string; numero_compte_contrat: string;
+  status: CertResultStatus; code: string; message: string;
+};
+export type CertControlesSynthese = {
+  batch_id: number; echeance_year: number | null; echeance_month: number | null;
+  nb_resultats: number; nb_controles: number; nb_non_controles: number; nb_avec_anomalie: number;
+  par_code: CertControleLigne[]; anomalies: CertControleAnomalie[]; anomalies_tronquees: boolean;
+};
+
+export async function getCertBatchControles(id: number) {
+  const { data } = await api.get<CertControlesSynthese>(`${BASE}/batches/${id}/controles/`);
+  return data;
+}
