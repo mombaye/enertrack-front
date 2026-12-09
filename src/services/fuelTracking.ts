@@ -2321,7 +2321,7 @@ export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: numbe
   corrections_refueling?: Array<{ colonne: string; ref: string | null; delta_l: number; releve: "initial" | "final"; motif: string }> | null };
 
 /** Relevé ENOC retenu (le plus récent du jour entre gardien et refueling) : détail affiché au survol. */
-export type ReleveEnocPoint = { type: "gardien" | "avant" | "apres" | "apres_estime"; heure: string | null; ref?: string | null; quantite_l?: number | null };
+export type ReleveEnocPoint = { type: "gardien" | "gardien_fichier" | "avant" | "apres" | "apres_estime"; heure: string | null; ref?: string | null; quantite_l?: number | null };
 export type ReleveEnoc = { source: string | null; releve: ReleveEnocPoint | null; source_compteur: string | null; releve_compteur: ReleveEnocPoint | null;
   nb_releves: number; ecartes: string[] | null };
 

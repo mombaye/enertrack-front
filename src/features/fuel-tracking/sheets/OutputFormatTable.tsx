@@ -19,13 +19,13 @@ const srcTxt = (v: string | null | undefined, ecarte: string | null | undefined)
   : txt(v));
 
 // Survol « Source de donnée index compteur » : explication simple du choix, étape par étape (ordre Index FMS → ENOC → terrain)
-const TYPE_ENOC: Record<string, string> = { gardien: "relevé du gardien", avant: "compteur avant refueling", apres: "compteur après refueling",
+const TYPE_ENOC: Record<string, string> = { gardien: "relevé du gardien", gardien_fichier: "relevé de la société de gardiennage (fichier importé)", avant: "compteur avant refueling", apres: "compteur après refueling",
   apres_estime: "estimation refueling" };
 function processCompteur(b: ConsoStockInitialSources | null | undefined): string {
   if (!b) return "Aucun relevé à cette date.";
   const h = (v: number | null | undefined) => (v == null ? null : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} h`);
   const src = b.source_compteur ?? "";
-  const pris = { fms: src.startsWith("Index Compteur FMS"), enoc: src === "Relevé de gardien (ENOC)" || src === "Refueling ENOC",
+  const pris = { fms: src.startsWith("Index Compteur FMS"), enoc: src === "Relevé de gardien (ENOC)" || src === "Refueling ENOC" || src === "Sociétés de gardiennage",
     terrain: src.startsWith("Relevé de terrain") };
   const dejaPris = "présent mais non utilisé : une source prioritaire a été retenue";
   const rc = b.releve_enoc?.releve_compteur;
@@ -44,7 +44,7 @@ function processCompteur(b: ConsoStockInitialSources | null | undefined): string
     "",
     "Process : la première source disponible et valable est retenue, dans cet ordre :",
     `1. Index Compteur FMS (panel GE, Snowflake), retenu si le panel a envoyé une mesure le jour du relevé (aucune condition sur le Fuel Sensor) : ${l1}`,
-    `2. Relevé ENOC (gardien ou refueling, le plus récent du jour) : ${l2}`,
+    `2. Relevé ENOC (gardien ou refueling) ou société de gardiennage (fichier importé, novembre et après), le plus récent du jour : ${l2}`,
     `3. Relevé de terrain (fichier de clôture) : ${l3}`,
     ...(b.compteur_retenu_h == null ? ["", "Aucune source valable : index n.d. (jamais remplacé par 0)."] : []),
   ].join("\n");
@@ -81,15 +81,15 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
 
 // Relevé ENOC retenu (quantité et compteur) : le plus récent du jour entre le relevé de gardien et les refuelings ; d'où il vient au survol
 const POINT_LABEL: Record<ReleveEnocPoint["type"], string> = {
-  gardien: "relevé de gardien", avant: "niveau avant refueling", apres: "niveau après refueling",
+  gardien: "relevé de gardien", gardien_fichier: "relevé de la société de gardiennage (fichier importé)", avant: "niveau avant refueling", apres: "niveau après refueling",
   apres_estime: "niveau après refueling estimé (niveau avant + quantité, sans niveau après déclaré)",
 };
 const heureFr = (h: string | null | undefined) => (h ? `${fr(h.slice(0, 10))}${h.length > 10 ? ` à ${h.slice(11, 16)}` : ""}` : "heure inconnue");
 const releveEnoc = (v: number | null | undefined, rel: ReleveEnoc | null | undefined, quoi: "quantite" | "compteur", d = 0) => {
   const p = quoi === "quantite" ? rel?.releve : rel?.releve_compteur;
   const lines = [
-    p ? `Source : ENOC — ${POINT_LABEL[p.type]}${p.ref ? ` ${p.ref}` : ""}, ${heureFr(p.heure)}.` : "Aucun relevé ENOC utilisable ce jour-là.",
-    "Règle : relevé ENOC le plus récent du jour entre la société de gardiennage et les refuelings (niveau avant, niveau après).",
+    p ? `Source : ${p.type === "gardien_fichier" ? "Sociétés de gardiennage" : "ENOC"} — ${POINT_LABEL[p.type]}${p.ref ? ` ${p.ref}` : ""}, ${heureFr(p.heure)}.` : "Aucun relevé ENOC utilisable ce jour-là.",
+    "Règle : relevé le plus récent du jour entre le gardien ENOC, les refuelings (niveau avant, niveau après) et, novembre et après, le fichier importé de la société de gardiennage.",
     ...(quoi === "quantite" ? ["Stock retenu depuis un ticket de refueling (règle du 05/12/2026) : ticket non clôturé → relevé de terrain, sinon niveau avant + quantité approuvée ; ticket clôturé → niveau après ravitaillement déclaré, sinon relevé de terrain."] : []),
     ...(rel?.nb_releves && rel.nb_releves > 1 ? [`${rel.nb_releves} relevés ENOC ce jour-là.`] : []),
     ...(rel?.ecartes?.length ? ["Écartés : " + rel.ecartes.join(" ; ") + "."] : []),
