@@ -141,17 +141,17 @@ const STOCK_INITIAL: Col[] = [
 ];
 const DATE_FINALE_SRC: Record<string, string> = {
   FICHIER: "Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)",
-  RELEVE: "Date du relevé de stock retenu (date initiale + même nombre de jours qu'au mois précédent)",
-  CALCULEE: "Date initiale + même nombre de jours qu'au mois précédent (sinon fin de mois) : aucun relevé ENOC ni Fuel Sensor fiable ce jour-là ni à ± 3 jours, stock final n.d.",
-  DECALEE: "Date du relevé ENOC le plus proche (± 3 jours) : aucun Fuel Sensor fiable ni relevé ENOC à la date prévue",
+  RELEVE: "Date du relevé de stock retenu, le dernier jour du mois (R-08)",
+  CALCULEE: "Dernier jour du mois : aucun relevé ENOC ni Fuel Sensor fiable du J−15 au J+1 (R-08), stock final n.d.",
+  DECALEE: "Date du relevé admis le plus proche du dernier jour du mois, entre J−15 et J+1 (R-08)",
 };
 const dateFinaleTitle = (rv: ConsoRavitaillement | null | undefined) => {
   const base = DATE_FINALE_SRC[rv?.date_finale_source ?? "FICHIER"] ?? DATE_FINALE_SRC.FICHIER;
   const dd = rv?.date_finale_decalee;
-  return dd ? `${base} (date prévue : ${fr(dd.date_bilan)}, écart ${dd.jours > 0 ? "+" : ""}${dd.jours} j)` : base;
+  return dd ? `${base} (dernier jour : ${fr(dd.date_cible)}, écart ${dd.jours > 0 ? "+" : ""}${dd.jours} j)` : base;
 };
 // Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain.
-// Novembre et après (sans fichier) : FMS si fiabilité calculée ≥ 90 %, sinon relevé ENOC du jour ou le plus proche à ± 3 j, sinon n.d. motivé
+// Novembre et après (sans fichier) : relevé admis (FMS fiabilité calculée ≥ 90 % ou ENOC) le plus proche du dernier jour, J−15 à J+1 (R-08), sinon n.d. motivé
 const STOCK_FINAL: Col[] = [
   { h: "Date de Relevé Finale", w: 95, f: "ravitaillement.date_finale_fichier", render: (r) => (r.ravitaillement?.date_finale_fichier
     ? <span title={dateFinaleTitle(r.ravitaillement)}>{fr(r.ravitaillement.date_finale_fichier)}</span>
