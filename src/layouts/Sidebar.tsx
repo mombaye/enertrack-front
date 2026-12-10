@@ -47,6 +47,7 @@ const LINKS: LinkItem[] = [
   { to: "/modules/suivi-carburant/dashboard",           icon: <LayoutDashboard />, label: "Dashboard",             section: "SUIVI CARBURANT" },
   { to: "/modules/suivi-carburant/consommations",       icon: <Fuel />,            label: "Suivis Consommations",  section: "SUIVI CARBURANT" },
   { to: "/modules/suivi-carburant/controle-cph",        icon: <Cpu />,             label: "Contrôle CPH",          section: "SUIVI CARBURANT" },
+  { to: "/modules/suivi-carburant/validation-conso",    icon: <ShieldCheck />,     label: "Validation conso",      section: "SUIVI CARBURANT" },
   { to: "/modules/suivi-carburant/stock",               icon: <ClipboardList />,   label: "Suivis Stock",          section: "SUIVI CARBURANT" },
   { to: "/modules/suivi-carburant/commandes",           icon: <Receipt />,         label: "Commandes",             section: "SUIVI CARBURANT" },
   { to: "/modules/suivi-carburant/estimation-commande", icon: <Calculator />,      label: "Estimation commande",   section: "SUIVI CARBURANT" },

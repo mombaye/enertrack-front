@@ -33,16 +33,18 @@ import { StockSheet } from "./sheets/StockSheet";
 import { CommandeSheet } from "./sheets/CommandeSheet";
 import { EstimationSheet } from "./sheets/EstimationSheet";
 import { ControleCphSheet } from "./sheets/ControleCphSheet";
+import { ValidationConsoSheet } from "./sheets/ValidationConsoSheet";
 import { ConfigurationSheet } from "./sheets/ConfigurationSheet";
 import { DocumentationSheet } from "./sheets/DocumentationSheet";
 import { ConsoPeriodPicker, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
 
-export type MainTab = "DASHBOARD" | "CONSOMMATION" | "CPH" | "STOCK" | "COMMANDE" | "ESTIMATION" | "CONFIGURATION" | "DOCUMENTATION";
+export type MainTab = "DASHBOARD" | "CONSOMMATION" | "CPH" | "VALIDATION" | "STOCK" | "COMMANDE" | "ESTIMATION" | "CONFIGURATION" | "DOCUMENTATION";
 
 export const FUEL_TAB_SLUGS: Array<{ tab: MainTab; slug: string }> = [
   { tab: "DASHBOARD", slug: "dashboard" },
   { tab: "CONSOMMATION", slug: "consommations" },
   { tab: "CPH", slug: "controle-cph" },
+  { tab: "VALIDATION", slug: "validation-conso" },
   { tab: "STOCK", slug: "stock" },
   { tab: "COMMANDE", slug: "commandes" },
   { tab: "ESTIMATION", slug: "estimation-commande" },
@@ -337,6 +339,12 @@ export default function FuelTrackingPage() {
               loading={consommationQ.isLoading}
               stickyTop={headerHeight}
             />
+          </div>
+        )}
+
+        {activeTab === "VALIDATION" && (
+          <div className="ft-fade">
+            <ValidationConsoSheet />
           </div>
         )}
 
