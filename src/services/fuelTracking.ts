@@ -2316,7 +2316,9 @@ export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: numbe
   pertes_source?: string | null; nb_mouvements_enoc: number | null; source: string | null; debut: string | null; fin: string | null;
   /** « Date de Relevé Finale » lue telle quelle dans la ligne du fichier de clôture (contrôle) ; null si absente du fichier. */
   date_finale_fichier?: string | null;
-  date_finale_source?: "FICHIER" | "RELEVE" | "CALCULEE" | null;
+  date_finale_source?: "FICHIER" | "RELEVE" | "CALCULEE" | "DECALEE" | null;
+  /** DECALEE (novembre et après, règle automatique du 10/12/2026) : date du bilan et écart en jours du relevé ENOC retenu. */
+  date_finale_decalee?: { date_bilan: string; jours: number } | null;
   /** Refueling aligné sur le relevé ENOC retenu (niveau après refueling) : entrée retirée (relevé initial) ou ajoutée (relevé final). */
   corrections_refueling?: Array<{ colonne: string; ref: string | null; delta_l: number; releve: "initial" | "final"; motif: string }> | null };
 
@@ -2334,7 +2336,9 @@ export type ConsoStockInitialSources = { date: string | null; terrain_l: number 
   /** Raison pour laquelle une valeur Fuel Sensor existante n'a pas été retenue (null sinon). */
   fms_ecarte_motif?: string | null;
   /** Ticket ENOC sans niveau après livraison : estimation (niveau avant L + quantité approuvée) écartée au profit du relevé de terrain. */
-  enoc_ecarte_motif?: string | null };
+  enoc_ecarte_motif?: string | null;
+  /** Stock final n.d. (règle automatique, novembre et après) : aucun relevé ENOC ni Fuel Sensor fiable dans la fenêtre. */
+  retenue_motif?: string | null; date_decalee?: { date_bilan: string; jours: number } | null };
 
 export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
   fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];

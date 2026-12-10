@@ -3,7 +3,7 @@
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ConsoRow, ConsoStockInitialSources, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -142,19 +142,26 @@ const STOCK_INITIAL: Col[] = [
 const DATE_FINALE_SRC: Record<string, string> = {
   FICHIER: "Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)",
   RELEVE: "Date du relevé de stock retenu (date initiale + même nombre de jours qu'au mois précédent)",
-  CALCULEE: "Date initiale + même nombre de jours qu'au mois précédent (sinon fin de mois) : aucun relevé de stock ce jour-là, stock final n.d.",
+  CALCULEE: "Date initiale + même nombre de jours qu'au mois précédent (sinon fin de mois) : aucun relevé ENOC ni Fuel Sensor fiable ce jour-là ni à ± 3 jours, stock final n.d.",
+  DECALEE: "Date du relevé ENOC le plus proche (± 3 jours) : aucun Fuel Sensor fiable ni relevé ENOC à la date prévue",
 };
-// Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain
+const dateFinaleTitle = (rv: ConsoRavitaillement | null | undefined) => {
+  const base = DATE_FINALE_SRC[rv?.date_finale_source ?? "FICHIER"] ?? DATE_FINALE_SRC.FICHIER;
+  const dd = rv?.date_finale_decalee;
+  return dd ? `${base} (date prévue : ${fr(dd.date_bilan)}, écart ${dd.jours > 0 ? "+" : ""}${dd.jours} j)` : base;
+};
+// Bloc stock final : à la Date de Relevé Finale du fichier ; retenu = FMS si statut déclaré « Oui », sinon relevé ENOC, sinon relevé de terrain.
+// Novembre et après (sans fichier) : FMS si fiabilité calculée ≥ 90 %, sinon relevé ENOC du jour ou le plus proche à ± 3 j, sinon n.d. motivé
 const STOCK_FINAL: Col[] = [
   { h: "Date de Relevé Finale", w: 95, f: "ravitaillement.date_finale_fichier", render: (r) => (r.ravitaillement?.date_finale_fichier
-    ? <span title={DATE_FINALE_SRC[r.ravitaillement?.date_finale_source ?? "FICHIER"] ?? DATE_FINALE_SRC.FICHIER}>{fr(r.ravitaillement.date_finale_fichier)}</span>
+    ? <span title={dateFinaleTitle(r.ravitaillement)}>{fr(r.ravitaillement.date_finale_fichier)}</span>
     : <span style={{ color: "#94A0B4" }} title="Absente du fichier de clôture">n.d.</span>) },
   { h: "Qtité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
   { h: "Qtité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
   { h: "Qtité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_final_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_final_sources?.fms_fiabilite_pct, r.stock_final_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
-  { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => srcTxt(r.stock_final_sources?.source, [r.stock_final_sources?.fms_ecarte_motif, r.stock_final_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
+  { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => srcTxt(r.stock_final_sources?.source, [r.stock_final_sources?.retenue_motif, r.stock_final_sources?.fms_ecarte_motif, r.stock_final_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },
   { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
   { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_final_sources) },
