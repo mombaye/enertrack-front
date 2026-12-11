@@ -1271,7 +1271,7 @@ export default function BillingTrackingPage() {
 
                   {[
                     { label: "Total HT estimé", value: fnpStats.estimated_total_ht, color: C.blue[700], bg: C.blue[50] },
-                    { label: "Total TTC estimé", value: fnpStats.estimated_total_ttc ?? "0", color: C.cyan.main, bg: C.cyan.light },
+                    { label: "Total TTC estimé", value: fnpStats.estimated_total_ttc ?? "—", color: C.cyan.main, bg: C.cyan.light },
                   ].map((item) => (
                     <div key={item.label} style={{ padding: "12px 14px", borderRadius: 14, background: item.bg, border: `1px solid ${C.slate[200]}` }}>
                       <div style={{ fontSize: 10, fontWeight: 900, color: C.slate[500], textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 4 }}>{item.label}</div>
@@ -1287,7 +1287,7 @@ export default function BillingTrackingPage() {
                       {[
                         { label: "Sites concernés", value: String(fnpStats.sites_count), color: C.slate[900] },
                         { label: "Horizon estimation", value: `${fnpData?.horizon ?? 3} mois`, color: C.slate[600] },
-                        { label: "Sans historique", value: String(fnpStats.no_history_count), color: fnpStats.no_history_count > 0 ? C.nok.main : C.ok.main },
+                        { label: "Sans historique", value: fnpStats.no_history_count == null ? "—" : String(fnpStats.no_history_count), color: (fnpStats.no_history_count ?? 0) > 0 ? C.nok.main : C.ok.main },
                       ].map((item) => (
                         <div key={item.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                           <span style={{ fontSize: 11, color: C.slate[400], fontWeight: 700 }}>{item.label}</span>

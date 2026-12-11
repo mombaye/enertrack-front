@@ -17,11 +17,9 @@ export type TariffRate = {
 export type ContractSiteLink = {
   id: number;
   numero_compte_contrat: string;
-  site: {
-    id: number;      // pk
-    site_id: string; // code site
-    name?: string;
-  };
+  site_pk: number;  // pk du site
+  site_id: string;  // code site
+  site_name?: string; // non renvoyé par l'API actuelle
   first_seen_at: string;
   last_seen_at: string;
   source_filename?: string | null;

@@ -270,8 +270,11 @@ export type FNPSummary = {
   fnp_count: number;
   sites_count: number;
   estimated_total_ht: string;
+  estimated_total_ttc?: string;
   months_covered: number;
   months_with_fnp: number;
+  /** FNP sans historique (nouveau site) ; absent sur une API antérieure. */
+  no_history_count?: number;
 };
 
 export type FNPResponse = {

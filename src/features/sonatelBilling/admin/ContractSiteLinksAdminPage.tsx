@@ -35,7 +35,6 @@ export default function ContractSiteLinksAdminPage() {
   const rows = q.data?.results ?? [];
   const total = q.data?.count ?? 0;
 
-  console.log("Rendered with rows:", rows);
 
   const onResolve = async () => {
     if (!contract.trim()) return toast.error("Entre un numéro de contrat.");
@@ -174,7 +173,7 @@ export default function ContractSiteLinksAdminPage() {
             <tbody>
               {rows.map((r) => (
                 
-                <tr key={r.site_id} className="border-b border-slate-300 hover:bg-slate-50">
+                <tr key={r.id} className="border-b border-slate-300 hover:bg-slate-50">
                    
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900 tabular-nums">{r.numero_compte_contrat}</div>
@@ -184,7 +183,7 @@ export default function ContractSiteLinksAdminPage() {
                       <span className="px-2 py-1 rounded-xl bg-blue-50 border border-blue-100 text-blue-900 font-semibold">
                         {r.site_id}
                       </span>
-                      <span className="text-xs text-slate-500">pk={r.site_id}</span>
+                      <span className="text-xs text-slate-500">pk={r.site_pk}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-slate-700">{r.site_name || "—"}</td>

@@ -203,7 +203,8 @@ export async function listCertBatches(params?: {
   year?: number;
   month?: number;
 }) {
-  const { data } = await api.get<CertificationBatch[]>(`${BASE}/batches/`, { params });
+  // Liste paginée par l'API ({ count, results }) ; tableau accepté pour compatibilité.
+  const { data } = await api.get<CertificationBatch[] | { count: number; results: CertificationBatch[] }>(`${BASE}/batches/`, { params });
   return data;
 }
 
