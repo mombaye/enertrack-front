@@ -46,11 +46,18 @@ function Kpi({ label, value, color = "#0f172a" }: { label: string; value: React.
   );
 }
 
+/** Liste d'une réponse API, qu'elle soit un tableau ou paginée ({ count, results }) ; sinon liste vide. */
+function asList<T>(d: unknown): T[] {
+  if (Array.isArray(d)) return d as T[];
+  const r = (d as { results?: unknown } | null | undefined)?.results;
+  return Array.isArray(r) ? (r as T[]) : [];
+}
+
 function useBatches() {
   const estQ = useQuery({ queryKey: ["sgv-est-batches"], queryFn: fetchBatches });
   const certQ = useQuery({ queryKey: ["sgv-cert-batches"], queryFn: () => listCertBatches() });
-  const est = useMemo(() => (estQ.data?.results ?? []).filter((b) => b.status === "DONE"), [estQ.data]);
-  const cert = useMemo(() => (certQ.data ?? []).filter((b) => b.status === "DONE"), [certQ.data]);
+  const est = useMemo(() => asList<EstimationBatch>(estQ.data).filter((b) => b.status === "DONE"), [estQ.data]);
+  const cert = useMemo(() => asList<CertificationBatch>(certQ.data).filter((b) => b.status === "DONE"), [certQ.data]);
   return { est, cert, loading: estQ.isLoading || certQ.isLoading, error: estQ.isError || certQ.isError };
 }
 
@@ -75,7 +82,7 @@ function Synthese() {
   const lastCert = cert[0];
   const controleQ = useQuery({ queryKey: ["sgv-controle", lastEst?.id], queryFn: () => fetchControle(lastEst!.id), enabled: !!lastEst });
   const ctrlQ = useQuery({ queryKey: ["sgv-cert-ctrl", lastCert?.id], queryFn: () => getCertBatchControles(lastCert!.id), enabled: !!lastCert });
-  const c15 = ctrlQ.data?.par_code.find((l) => l.code === "C15");
+  const c15 = asList<{ code: string; ko: number }>(ctrlQ.data?.par_code).find((l) => l.code === "C15");
   const nb = (e: Etat) => EXIGENCES.filter((x) => x.etat === e).length;
 
   return (
@@ -96,7 +103,7 @@ function Synthese() {
                 K {lastEst.k_origine || "—"}{lastEst.k_nb_sites != null ? ` (${lastEst.k_nb_sites} sites)` : ""} · S {lastEst.s_origine || "—"}
                 {lastEst.fms_erreur ? <span style={{ color: "#dc2626" }}> · Lecture FMS en erreur</span> : null}
               </div>
-              {lastEst.repartition_etapes && (
+              {lastEst.repartition_etapes && typeof lastEst.repartition_etapes === "object" && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                   {Object.entries(lastEst.repartition_etapes).map(([k, v]) => (
                     <span key={k} style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 99, background: "#f1f5f9" }}>Étape {k} : <strong>{v}</strong></span>
@@ -108,14 +115,14 @@ function Synthese() {
         </div>
         <div style={card}>
           <div style={{ fontWeight: 800, marginBottom: 10 }}>Contrôle a posteriori (ES-11)</div>
-          {!lastEst ? <Info>—</Info> : controleQ.isLoading ? <Info>Chargement…</Info> : !controleQ.data ? <Info>Contrôle indisponible.</Info>
+          {!lastEst ? <Info>—</Info> : controleQ.isLoading ? <Info>Chargement…</Info> : !controleQ.data?.global ? <Info>Contrôle indisponible.</Info>
             : controleQ.data.global.nb_sites === 0 ? <Info>Aucune facture certifiée pour {moisLabel(lastEst.year, lastEst.month)} : non calculable pour l'instant.</Info> : (
               <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
                 <Kpi label="Sites comparés" value={controleQ.data.global.nb_sites} />
                 <Kpi label="Biais" value={pct(controleQ.data.global.biais, true)} />
                 <Kpi label="À ±10 %" value={pct(controleQ.data.global.part_10pct)} />
-                <Kpi label="C25" value={controleQ.data.c25.conforme == null ? "—" : controleQ.data.c25.conforme ? "Conforme" : "Hors ±1 %"}
-                  color={controleQ.data.c25.conforme === false ? "#dc2626" : "#059669"} />
+                <Kpi label="C25" value={controleQ.data.c25?.conforme == null ? "—" : controleQ.data.c25.conforme ? "Conforme" : "Hors ±1 %"}
+                  color={controleQ.data.c25?.conforme === false ? "#dc2626" : "#059669"} />
               </div>
             )}
         </div>
@@ -126,7 +133,7 @@ function Synthese() {
               <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
                 <Kpi label="Factures contrôlées" value={ctrlQ.data.nb_controles} />
                 <Kpi label="Avec anomalie" value={ctrlQ.data.nb_avec_anomalie} color={ctrlQ.data.nb_avec_anomalie ? "#d97706" : undefined} />
-                <Kpi label="C15 bloquant" value={c15?.ko ?? 0} color={c15?.ko ? "#dc2626" : undefined} />
+                <Kpi label="C15 bloquant" value={c15 ? c15.ko : "—"} color={c15?.ko ? "#dc2626" : undefined} />
               </div>
               {ctrlQ.data.nb_non_controles > 0 && (
                 <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 8 }}>{ctrlQ.data.nb_non_controles} factures certifiées avant la v1.1 : sans contrôles (relancer la campagne pour les évaluer).</div>
@@ -264,7 +271,7 @@ function Parametres() {
   const [q, setQ] = useState("");
   const pq = useQuery({
     queryKey: ["sgv-grid-params"],
-    queryFn: async () => (await api.get<GridParam[]>("/sonatel-billing/grid-parameters/")).data,
+    queryFn: async () => asList<GridParam>((await api.get("/sonatel-billing/grid-parameters/")).data),
   });
   if (pq.isLoading) return <Info>Chargement…</Info>;
   if (pq.isError || !pq.data) return <div role="alert" style={{ ...card, color: "#dc2626" }}>Impossible de charger les paramètres.</div>;
@@ -317,7 +324,8 @@ function Coefficients() {
   if (loading) return <Info>Chargement…</Info>;
   if (!est.length) return <Info>Aucune provision terminée.</Info>;
   const b = est.find((x) => x.id === id) ?? est[0];
-  const f = Object.entries(b.f_facteurs ?? {}).map(([k, [val, n]]) => {
+  const f = Object.entries(b.f_facteurs && typeof b.f_facteurs === "object" ? b.f_facteurs : {}).map(([k, v]) => {
+    const [val, n] = Array.isArray(v) ? v : [null, null];
     const [source, typo] = k.split("|");
     return { source, typo: typo || "toutes typologies", val, n };
   });
@@ -357,8 +365,8 @@ function Coefficients() {
                 <tr key={`${x.source}|${x.typo}`}>
                   <td style={{ ...td, fontWeight: 700 }}>{x.source}</td>
                   <td style={td}>{x.typo}</td>
-                  <td style={td}>{x.val}</td>
-                  <td style={td}>{x.n}</td>
+                  <td style={td}>{x.val ?? "—"}</td>
+                  <td style={td}>{x.n ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -399,7 +407,7 @@ function ControlesCertification() {
   if (loading) return <Info>Chargement…</Info>;
   if (!cert.length) return <Info>Aucune campagne de certification terminée.</Info>;
   const d = q.data;
-  const anomalies = (d?.anomalies ?? []).filter((a) => !code || a.code === code);
+  const anomalies = asList<NonNullable<typeof d>["anomalies"][number]>(d?.anomalies).filter((a) => !code || a.code === code);
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div style={{ ...card, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -416,7 +424,7 @@ function ControlesCertification() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr style={{ background: "#f8faff" }}>{["Contrôle", "Libellé", "OK", "KO", "Non évaluable", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
               <tbody>
-                {d.par_code.map((l) => (
+                {asList<NonNullable<typeof d>["par_code"][number]>(d.par_code).map((l) => (
                   <tr key={l.code} style={{ background: code === l.code ? "#eff6ff" : undefined }}>
                     <td style={{ ...td, fontWeight: 700 }}>{l.code}</td>
                     <td style={td}>{l.libelle}</td>
