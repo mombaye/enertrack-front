@@ -22,7 +22,7 @@ function Stacked({ labels, series, fmt, horizontal, pct, fmtLabel }: {
           {horizontal
             ? (<><XAxis type="number" tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={axisFmt} axisLine={false} tickLine={false} /><YAxis type="category" dataKey="label" tick={{ fill: MUTED, fontSize: 11 }} width={48} axisLine={false} tickLine={false} /></>)
             : (<><XAxis dataKey="label" tick={{ fill: MUTED, fontSize: 11 }} minTickGap={10} axisLine={{ stroke: RULE }} tickLine={false} /><YAxis tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={axisFmt} axisLine={false} tickLine={false} width={56} /></>)}
-          <Tooltip formatter={(v: number, n: string) => [pct ? `${f1(v)} %` : fmt(v), n]} />
+          <Tooltip formatter={(v, n) => [pct ? `${f1(Number(v))} %` : fmt(Number(v)), n]} />
           <Legend iconSize={10} wrapperStyle={{ fontSize: 12 }} />
           {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.name} stackId="a" fill={s.color} />)}
         </BarChart>

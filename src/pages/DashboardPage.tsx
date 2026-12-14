@@ -14,6 +14,7 @@ import {
   PieChart as PieChartIcon,
 } from "lucide-react";
 import { getDashboardSummary } from "@/services/dashboard";
+import SyncFreshnessBanner from "@/components/SyncFreshnessBanner";
 import type { DashboardCertBatch } from "@/services/dashboard";
 
 // ─── Tokens ──────────────────────────────────────────────────────────────────
@@ -337,6 +338,7 @@ export default function DashboardPage() {
       `}</style>
 
       <div className="db" style={{ display:"flex", flexDirection:"column", gap:16 }}>
+        <SyncFreshnessBanner />
 
         {/* ══ STICKY HEADER + KPI ═════════════════════════════════════════════ */}
         <div style={{

@@ -51,7 +51,7 @@ export function SyntheseSection({ filters, onOpenSite }: { filters: PgFilterStat
               <XAxis dataKey="label" tick={{ fill: MUTED, fontSize: 11 }} interval="preserveStartEnd" minTickGap={14} axisLine={{ stroke: RULE }} tickLine={false} />
               <YAxis yAxisId="y" tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={money} axisLine={false} tickLine={false} width={56} />
               <YAxis yAxisId="y2" orientation="right" tick={{ fill: MUTED, fontSize: 11 }} tickFormatter={money} axisLine={false} tickLine={false} width={56} />
-              <Tooltip formatter={(v: number, name: string) => [`${fmtN(v)} ${name === "Montant HTVA" ? "FCFA" : "kWh"}`, name]} />
+              <Tooltip formatter={(v, name) => [`${fmtN(Number(v))} ${name === "Montant HTVA" ? "FCFA" : "kWh"}`, name]} />
               <Legend iconSize={10} wrapperStyle={{ fontSize: 12 }} />
               <Bar yAxisId="y" dataKey="k1" name="Conso K1" stackId="c" fill={K1} />
               <Bar yAxisId="y" dataKey="k2" name="Conso K2" stackId="c" fill={K2} />

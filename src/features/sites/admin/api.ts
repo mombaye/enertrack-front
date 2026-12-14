@@ -70,7 +70,7 @@ export const fetchSites = async (params?: Record<string, any>): Promise<Site[]> 
   let reqParams: Record<string, any> | undefined = { page_size: 1000, ...params };
 
   while (path) {
-    const res = await api.get<Site[] | { results: Site[]; next?: string | null }>(path, {
+    const res: { data: Site[] | { results: Site[]; next?: string | null } } = await api.get(path, {
       params: reqParams,
     });
     const data = res.data;

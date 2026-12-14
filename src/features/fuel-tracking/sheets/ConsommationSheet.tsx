@@ -128,7 +128,7 @@ function DetectionDonut({
                   />
                 ))}
               </Pie>
-              <Tooltip formatter={(value: number, _name: string, entry: any) => [`${fmt.format(value)} site(s)`, entry?.payload?.label]} />
+              <Tooltip formatter={(value, _name, entry) => [`${fmt.format(Number(value))} site(s)`, entry?.payload?.label]} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -182,7 +182,7 @@ function DetectionBarChart({
           <BarChart data={bars} layout="vertical" margin={{ top: 2, right: 16, bottom: 2, left: 0 }}>
             <XAxis type="number" hide />
             <YAxis type="category" dataKey="label" width={150} tick={{ fontSize: 10.5, fill: FT.textMid }} axisLine={false} tickLine={false} />
-            <Tooltip formatter={(value: number) => [`${fmt.format(value)} site(s)`, ""]} cursor={{ fill: FT.slateL }} />
+            <Tooltip formatter={(value) => [`${fmt.format(Number(value))} site(s)`, ""]} cursor={{ fill: FT.slateL }} />
             <Bar
               dataKey="value"
               radius={[0, 5, 5, 0]}
