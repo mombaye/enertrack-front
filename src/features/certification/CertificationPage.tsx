@@ -138,13 +138,13 @@ function StepBar({ current }: { current: Step }) {
 function EfmsDot({ reachable, loading }: { reachable: boolean | undefined; loading: boolean }) {
   if (loading) return (
     <div className="flex items-center gap-1.5 text-[11px] text-blue-200/70">
-      <Loader2 className="w-3 h-3 animate-spin" /> eFMS…
+      <Loader2 className="w-3 h-3 animate-spin" /> Snowflake…
     </div>
   );
   return (
     <div className={`flex items-center gap-1.5 text-[11px] font-medium ${reachable ? "text-emerald-300" : "text-red-300"}`}>
       {reachable ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-      {reachable ? "eFMS connecté" : "eFMS hors ligne"}
+      {reachable ? "Snowflake connecté" : "Snowflake hors ligne"}
     </div>
   );
 }
@@ -1620,7 +1620,7 @@ export default function CertificationPage() {
                 {!efmsLoading && !efms?.efms_reachable && (
                   <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                    <div className="text-[11px]"><span className="font-bold text-amber-800">eFMS hors ligne</span> — certification basée sur l'historique Sénélec uniquement.</div>
+                    <div className="text-[11px]"><span className="font-bold text-amber-800">Snowflake hors ligne</span> — mesures FMS indisponibles : certification basée sur l'historique Sénélec uniquement.</div>
                   </div>
                 )}
 
