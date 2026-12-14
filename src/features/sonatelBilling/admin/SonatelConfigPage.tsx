@@ -22,10 +22,11 @@ export default function SonatelConfigPage() {
     <div className="p-6">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_18px_60px_rgba(2,6,23,0.06)]">
         <h1 className="text-2xl font-extrabold text-slate-900">Config Sonatel</h1>
-        <p className="text-slate-500 mt-1">Tarifs • Mapping Contrat↔Site • Mise à jour statuts • Compute</p>
+        <p className="text-slate-500 mt-1">Tarifs • Paramètres SENELEC • Mapping Contrat↔Site • Mise à jour statuts • Compute</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
           <TabLink to="/billing/sonatel/config/tariffs" label="Tarifs" />
+          <TabLink to="/billing/sonatel/config/grid-parameters" label="Paramètres SENELEC" />
           <TabLink to="/billing/sonatel/config/contract-sites" label="Mapping Contrat ↔ Site" />
 
           <TabLink to="/billing/sonatel/config/compute" label="Compute" />

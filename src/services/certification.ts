@@ -409,7 +409,10 @@ export async function getCertBatchSummary(id: number) {
 }
 
 // ─── Contrôles v1.1 (C01…C27) : synthèse d'une campagne ──────────────────────
-export type CertControleLigne = { code: string; libelle: string; ok: number; ko: number; non_evaluable: number };
+export type CertControleLigne = {
+  code: string; libelle: string; ok: number; ko: number; non_evaluable: number;
+  taux_couverture?: number | null; taux_conformite?: number | null;
+};
 export type CertControleAnomalie = {
   result_id: number; site_id: string | null; numero_facture: string; numero_compte_contrat: string;
   status: CertResultStatus; code: string; message: string;
@@ -417,6 +420,8 @@ export type CertControleAnomalie = {
 export type CertControlesSynthese = {
   batch_id: number; echeance_year: number | null; echeance_month: number | null;
   nb_resultats: number; nb_controles: number; nb_non_controles: number; nb_avec_anomalie: number;
+  /** CE-29 : part des contrôles évaluables / part des évaluables conformes ; null = rien d'évaluable. */
+  taux_couverture?: number | null; taux_conformite?: number | null;
   par_code: CertControleLigne[]; anomalies: CertControleAnomalie[]; anomalies_tronquees: boolean;
 };
 

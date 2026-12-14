@@ -40,7 +40,9 @@ import FuelTrackingPage from "./features/fuel-tracking/FuelTrackingPage";
 import PilotageGridPage from "./features/pilotage-grid/PilotageGridPage";
 import { AppErrorBoundary } from "./components/ErrorBoundary";
 import BOWorkspacePage from "./features/bo-analysis/BOWorkspacePage";
-import SuiviGridV11Page from "./features/suivi-grid-v11/SuiviGridV11Page";
+import DossierV11Page from "./features/grid-v11/DossierV11Page";
+import GridParametersPanel from "./features/grid-v11/GridParametersPanel";
+import { AncienneRubriqueV11 } from "./routes/AncienneRubriqueV11";
 
 const queryClient = new QueryClient();
 
@@ -92,6 +94,7 @@ export default function App() {
                   <Route element={<SonatelConfigPage />}>
                     <Route index element={<Navigate to="tariffs" replace />} />
                     <Route path="tariffs" element={<TariffRatesAdminPage />} />
+                    <Route path="grid-parameters" element={<GridParametersPanel />} />
                     <Route path="contract-sites" element={<ContractSiteLinksAdminPage />} />
                     <Route path="import-invoices" element={<InvoicesImportPage />} />
                     <Route path="status-update" element={<StatusUpdateImportPage />} />
@@ -137,10 +140,13 @@ export default function App() {
                   <Route path=":section" element={<PilotageGridPage />} />
                 </Route>
 
-                <Route path="/suivi-grid-v11" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
-                  <Route index element={<Navigate to="/suivi-grid-v11/synthese" replace />} />
-                  <Route path=":section" element={<SuiviGridV11Page />} />
+                <Route path="/dossier-grid-v11" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
+                  <Route index element={<Navigate to="/dossier-grid-v11/synthese" replace />} />
+                  <Route path=":section" element={<DossierV11Page />} />
                 </Route>
+                {/* Anciens liens de la rubrique « Suivi GRID v1.1 » : renvoi vers l'écran qui porte la fonction. */}
+                <Route path="/suivi-grid-v11" element={<AncienneRubriqueV11 />} />
+                <Route path="/suivi-grid-v11/:section" element={<AncienneRubriqueV11 />} />
 
                 <Route path="/modules/suivi-carburant" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
                   <Route index element={<Navigate to="/modules/suivi-carburant/dashboard" replace />} />

@@ -2,6 +2,7 @@
 // v4 — "Precision Finance" design · Grid primaire · ACM fallback · MESURE_A_VERIFIER
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import ControlesCertificationPanel from "@/features/grid-v11/ControlesCertificationPanel";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldCheck, Wifi, WifiOff, Upload, FileSpreadsheet,
@@ -1304,6 +1305,7 @@ export default function CertificationPage() {
                   </div>
                   <CertProgress status={selectedBatch.status} counters={selectedBatch} progress={selectedBatch.progress} />
                   <BatchDashboard batchId={selectedBatch.id} status={selectedBatch.status} />
+                  {selectedBatch.status === "DONE" && <ControlesCertificationPanel batchId={selectedBatch.id} />}
                 </div>
               )}
 

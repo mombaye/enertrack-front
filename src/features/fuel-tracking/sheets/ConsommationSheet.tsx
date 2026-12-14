@@ -1,6 +1,6 @@
 // src/features/fuel-tracking/sheets/ConsommationSheet.tsx
 // Onglet SUIVIS CONSOMMATIONS — un seul tableau opérationnel : conso estimée CPH et
-// conso mesurée par site sur les dates exactes (ConsoEstimeeSection). Au-dessus, les
+// conso mesurée par site sur les dates exactes. Au-dessus, les
 // indicateurs mensuels de référence (fichier Stan, mesure capteur VW_FUEL_REPORT) et,
 // à la demande, l'audit de détection GE Snowflake / ENOC. L'ancien tableau mensuel
 // « Consommation par site » (filtres, pagination et compteurs propres) est supprimé.

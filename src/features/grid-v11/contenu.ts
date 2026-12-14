@@ -1,11 +1,21 @@
-// src/features/suivi-grid-v11/contenu.ts
-// Contenu de référence de la rubrique « Suivi GRID v1.1 » : exigences du dossier
-// Améliorations v1.1, décisions et journal des changements livrés (état au 09/12/2026).
+// src/features/grid-v11/contenu.ts
+// Contenu de référence du « Dossier GRID v1.1 » : exigences du dossier Améliorations v1.1,
+// décisions et journal des changements livrés (état au 14/12/2026).
 // À mettre à jour à chaque lot livré ou décision prise.
 
 export type Etat = "FAIT" | "PARTIEL" | "BLOQUE" | "NON_TRAITE" | "HORS_DEV";
 export type Famille = "Socle commun (TR)" | "Harmonisation (HA)" | "Certification (CE)" | "Estimation / Provision (ES)" | "Preuve (QA)";
-export type Exigence = { id: string; titre: string; famille: Famille; etat: Etat; detail: string; lien?: string };
+/** Écran où se trouve la fonctionnalité (chaque fonction reste à sa place dans l'application). */
+export type Lien = "parametres" | "provision" | "coefficients" | "controle-a-posteriori" | "certification" | "controles-certification";
+export const LIENS: Record<Lien, { to: string; label: string }> = {
+  parametres: { to: "/billing/sonatel/config/grid-parameters", label: "Config Sonatel → Paramètres SENELEC" },
+  provision: { to: "/modules/estimation", label: "Estimation" },
+  coefficients: { to: "/modules/estimation?onglet=coefficients", label: "Estimation → Coefficients K · S · F" },
+  "controle-a-posteriori": { to: "/modules/estimation?onglet=controle", label: "Estimation → Contrôle a posteriori" },
+  certification: { to: "/certification", label: "Certification" },
+  "controles-certification": { to: "/certification#controles", label: "Certification → Contrôles C01…C27" },
+};
+export type Exigence = { id: string; titre: string; famille: Famille; etat: Etat; detail: string; lien?: Lien };
 
 export const ETAT_STYLE: Record<Etat, { label: string; color: string; bg: string }> = {
   FAIT: { label: "Fait", color: "#059669", bg: "#f0fdf4" },
@@ -25,12 +35,12 @@ export const EXIGENCES: Exigence[] = [
   { id: "TR-04", famille: TR, titre: "Table des mesures indépendantes", etat: "NON_TRAITE", detail: "Gros chantier : le FMS est lu directement dans Snowflake." },
   { id: "TR-05", famille: TR, titre: "Pièces typées, poste par poste", etat: "BLOQUE", detail: "Gros chantier + données DA-06 / DA-08 ; H2 absent." },
   { id: "TR-06", famille: TR, titre: "Journal de calcul", etat: "NON_TRAITE", detail: "Prévu après TR-02." },
-  { id: "TR-07", famille: TR, titre: "Écran d'administration des paramètres", etat: "PARTIEL", detail: "Saisie dans l'admin Django (ajout seul) ; consultation dans cette rubrique.", lien: "parametres" },
+  { id: "TR-07", famille: TR, titre: "Écran d'administration des paramètres", etat: "PARTIEL", detail: "Saisie dans l'admin Django (ajout seul) ; consultation dans Config Sonatel.", lien: "parametres" },
   { id: "TR-08", famille: TR, titre: "Exports poste par poste", etat: "NON_TRAITE", detail: "Seuls les exports d'écran existent." },
   { id: "TR-09", famille: TR, titre: "Référentiel enrichi (indoor, PwC, PwM, AC)", etat: "BLOQUE", detail: "Disponibilité réseau et périodes FMS absentes (DA-14 à DA-19)." },
 
   { id: "HA-01", famille: HA, titre: "Redevance BT proratisée", etat: "FAIT", detail: "Paramètre REDEVANCE_MENSUELLE ; valeurs à confirmer (DA-01).", lien: "parametres" },
-  { id: "HA-02", famille: HA, titre: "Assiette cos φ et TCO incluant la pénalité", etat: "NON_TRAITE", detail: "À reprendre dans le moteur unique." },
+  { id: "HA-02", famille: HA, titre: "Assiette cos φ et TCO incluant la pénalité", etat: "FAIT", detail: "Moteur unique : cos φ et TCO calculés sur K1 + K2 + prime fixe + pénalité (vérifié par test)." },
   { id: "HA-03", famille: HA, titre: "Pertes transformateur : lecture et table", etat: "BLOQUE", detail: "Table de référence attendue (DA-03). Palier 630 kVA corrigé à 1,30." },
   { id: "HA-04", famille: HA, titre: "Grille tarifaire unique datée", etat: "BLOQUE", detail: "Historique des grilles attendu (DA-02)." },
   { id: "HA-05", famille: HA, titre: "Tranches BT tronquées", etat: "FAIT", detail: "Tranches proratisées et tronquées, double comptage supprimé." },
@@ -38,7 +48,7 @@ export const EXIGENCES: Exigence[] = [
 
   { id: "CE-01", famille: CE, titre: "Prime fixe × PS", etat: "FAIT", detail: "Prouvé par test." },
   { id: "CE-02", famille: CE, titre: "Moteur clients généraux BT", etat: "BLOQUE", detail: "Décisions D2 (TVA) et D3 (périmètre BT)." },
-  { id: "CE-03", famille: CE, titre: "Chevauchement de périodes par intersection", etat: "PARTIEL", detail: "En place ; exclusion de l'égalité de bornes non ajoutée." },
+  { id: "CE-03", famille: CE, titre: "Chevauchement de périodes par intersection", etat: "FAIT", detail: "Intersection d'intervalles ; l'égalité de bornes n'est pas un doublon, une période identique l'est." },
   { id: "CE-04", famille: CE, titre: "Factures groupées", etat: "BLOQUE", detail: "Pièces typées (TR-05) et donnée DA-06." },
   { id: "CE-05", famille: CE, titre: "Notes de crédit", etat: "BLOQUE", detail: "Pièces typées (TR-05)." },
   { id: "CE-06", famille: CE, titre: "Tables de référence", etat: "FAIT", detail: "Dans GridParameter, avec la source de chaque valeur.", lien: "parametres" },
@@ -47,12 +57,12 @@ export const EXIGENCES: Exigence[] = [
   { id: "CE-09", famille: CE, titre: "Écart de mesure borné des deux côtés", etat: "FAIT", detail: "|ratio − 1| ≤ 5 % certifié ; ≤ 50 % analyses à faire ; au-delà mesure à vérifier.", lien: "certification" },
   { id: "CE-10", famille: CE, titre: "Repli ACM en puissance active", etat: "BLOQUE", detail: "U, I et cos φ par phase à confirmer dans Snowflake." },
   { id: "CE-11", famille: CE, titre: "Tarif à la date de la période", etat: "PARTIEL", detail: "Sélection faite ; prorata à cheval sur deux grilles attend DA-02." },
-  { id: "CE-12", famille: CE, titre: "Pertes retirées avant recoupement FMS", etat: "NON_TRAITE", detail: "" },
+  { id: "CE-12", famille: CE, titre: "Pertes retirées avant recoupement FMS", etat: "FAIT", detail: "Majoration retirée de la conso facturée quand la facture prouve qu'elle y est incluse ; clim de baie : DA-12.", lien: "certification" },
   { id: "CE-13", famille: CE, titre: "TCO selon la tension", etat: "BLOQUE", detail: "Tension par police attendue (DA-05)." },
   { id: "CE-14", famille: CE, titre: "Statut dérivé des résultats de contrôle", etat: "BLOQUE", detail: "Gros chantier, lié à la décision D4." },
   { id: "CE-15", famille: CE, titre: "Décision contrepassable", etat: "BLOQUE", detail: "Décision D4." },
   { id: "CE-16", famille: CE, titre: "Plausibilité de la Pmax (C17)", etat: "BLOQUE", detail: "Relevés U/I attendus (DA-04)." },
-  { id: "CE-17", famille: CE, titre: "Chaînage de tous les index", etat: "NON_TRAITE", detail: "K1/K2 seulement, non bloquant." },
+  { id: "CE-17", famille: CE, titre: "Chaînage de tous les index", etat: "PARTIEL", detail: "K1, K2, réactif et H1 chaînés, index décroissant signalé. H2 non importé (TR-05) ; signal non bloquant tant que D4 n'est pas tranchée.", lien: "certification" },
   { id: "CE-18", famille: CE, titre: "Recalcul du cos φ", etat: "NON_TRAITE", detail: "Après import de H2." },
   { id: "CE-19", famille: CE, titre: "Seuils de monitoring 45/90 jours", etat: "PARTIEL", detail: "Un seul seuil paramétré pour l'instant.", lien: "parametres" },
   { id: "CE-20", famille: CE, titre: "Couche 0 : C01 à C05", etat: "PARTIEL", detail: "C01, C03, C04 faits. C02 attend D2 (TVA), C05 attend TR-05.", lien: "controles-certification" },
@@ -64,7 +74,7 @@ export const EXIGENCES: Exigence[] = [
   { id: "CE-26", famille: CE, titre: "Base de TVA et TTC", etat: "BLOQUE", detail: "Décision D2." },
   { id: "CE-27", famille: CE, titre: "Conformité contractuelle (C22)", etat: "PARTIEL", detail: "PS contrôlée ; code tarif et comptage attendent DA-05.", lien: "controles-certification" },
   { id: "CE-28", famille: CE, titre: "Bouclage du lot (C24 à C26)", etat: "PARTIEL", detail: "C24 (monitoring) et C25 (contrôle a posteriori) en place.", lien: "controle-a-posteriori" },
-  { id: "CE-29", famille: CE, titre: "Taux de couverture", etat: "NON_TRAITE", detail: "Prévu après CE-14." },
+  { id: "CE-29", famille: CE, titre: "Taux de couverture", etat: "FAIT", detail: "Couverture (contrôles évaluables) publiée à côté de la conformité, par campagne et par contrôle.", lien: "controles-certification" },
   { id: "CE-30", famille: CE, titre: "Concordance FMS / SENELEC (C27)", etat: "FAIT", detail: "+15 % / −10 %, persistance sur 2 périodes. Alignement des périodes : DA-18.", lien: "controles-certification" },
 
   { id: "ES-01", famille: ES, titre: "Mesure ramenée au mois", etat: "FAIT", detail: "Compteur grid FMS ramené au nombre de jours du mois.", lien: "provision" },
@@ -111,7 +121,7 @@ export const A_CONFIRMER: string[] = [
   "Sous ce seuil, F = 1,00 et le site est marqué F_DEFAULT.",
 ];
 
-export type Changement = { partie: "Facturation" | "Provision" | "Certification" | "Interface"; lot: string; titre: string; detail: string; lien?: string };
+export type Changement = { partie: "Facturation" | "Provision" | "Certification" | "Interface"; lot: string; titre: string; detail: string; lien?: Lien };
 
 export const CHANGEMENTS: Changement[] = [
   { partie: "Facturation", lot: "Lot 1", titre: "Moteur tarifaire SENELEC unique", detail: "Un seul calcul du montant HTVA, partagé par la provision et la certification (billing/senelec_engine.py)." },
@@ -136,6 +146,10 @@ export const CHANGEMENTS: Changement[] = [
   { partie: "Provision", lot: "Lot 3", titre: "Signal THEO_GAP (ES-15)", detail: "Mesure à plus de 40 % de la théorique : signalée, jamais rejetée.", lien: "provision" },
   { partie: "Provision", lot: "Lot 3", titre: "Contrôle a posteriori (ES-11 / C25)", detail: "Provision comparée aux factures certifiées.", lien: "controle-a-posteriori" },
   { partie: "Interface", lot: "Lot 2", titre: "Écran Provision enrichi", detail: "Colonnes Étape et Confiance, filtres, KPIs Cible / Théorique, export enrichi.", lien: "provision" },
-  { partie: "Interface", lot: "Lot 3", titre: "Onglet Contrôle a posteriori", detail: "Dans l'écran Provision et dans cette rubrique.", lien: "controle-a-posteriori" },
-  { partie: "Interface", lot: "Lot 4", titre: "Rubrique Suivi GRID v1.1", detail: "Synthèse, exigences, changements, paramètres, coefficients et contrôles au même endroit." },
+  { partie: "Interface", lot: "Lot 3", titre: "Onglet Contrôle a posteriori", detail: "Dans l'écran Estimation.", lien: "controle-a-posteriori" },
+  { partie: "Interface", lot: "Lot 5", titre: "Fonctionnalités v1.1 à leur place", detail: "La rubrique Suivi GRID v1.1, qui répétait Estimation et Certification, est retirée : coefficients dans Estimation, contrôles C01…C27 dans Certification, paramètres SENELEC dans Config Sonatel ; ce dossier garde la synthèse, les exigences et les changements." },
+  { partie: "Certification", lot: "Lot 5", titre: "Chevauchement : égalité de bornes exclue (CE-03)", detail: "Une facture qui commence le jour où la précédente finit n'est plus un doublon ; une période identique l'est toujours.", lien: "certification" },
+  { partie: "Certification", lot: "Lot 5", titre: "Pertes transformateur retirées avant le recoupement FMS (CE-12)", detail: "La mesure FMS / ACM se compare à la conso facturée sans la majoration, seulement si la facture prouve qu'elle l'inclut.", lien: "certification" },
+  { partie: "Certification", lot: "Lot 5", titre: "Chaînage K1, K2, réactif, H1 et index décroissant (CE-17)", detail: "Observation non bloquante sur la facture.", lien: "certification" },
+  { partie: "Certification", lot: "Lot 5", titre: "Taux de couverture des contrôles (CE-29)", detail: "Couverture et conformité côte à côte.", lien: "controles-certification" },
 ];

@@ -11,7 +11,9 @@ import {
   Upload, ArrowLeftRight, FileSpreadsheet, Trash2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
+import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import {
@@ -89,7 +91,7 @@ const pct = (v: number | null | undefined, signe = false) =>
   v == null ? "—" : `${signe && v > 0 ? "+" : ""}${(v * 100).toFixed(1)} %`;
 
 // ─── ES-11 : contrôle a posteriori ────────────────────────────────────────────
-export function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; isLoading: boolean }) {
+function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; isLoading: boolean }) {
   if (isLoading) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Chargement…</div>;
   if (!data) return <div style={{ padding: 32, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Contrôle indisponible</div>;
   const ligne = (label: string, k: ControleIndicateurs) => (
@@ -588,6 +590,9 @@ function ComparisonTab({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+const ESTIMATION_TABS = ["resultats", "comparaison", "controle", "coefficients"] as const;
+type EstimationTab = typeof ESTIMATION_TABS[number];
+
 export default function EstimationPage() {
   const qc = useQueryClient();
 
@@ -606,7 +611,12 @@ export default function EstimationPage() {
   const [importError,   setImportError]   = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<"resultats" | "comparaison" | "controle">("resultats");
+  // L'onglet peut être ouvert par un lien (?onglet=coefficients|controle|comparaison), p. ex. depuis le Dossier GRID v1.1.
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<EstimationTab>(() => {
+    const o = searchParams.get("onglet");
+    return ESTIMATION_TABS.includes(o as EstimationTab) ? (o as EstimationTab) : "resultats";
+  });
   const [chosenSource, setChosenSource] = useState<Record<string, "enertrack" | "external">>({});
 
   const [showExternalImport,    setShowExternalImport]    = useState(false);
@@ -1168,6 +1178,7 @@ export default function EstimationPage() {
                           { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
                           { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
                           { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
+                          { key: "coefficients", label: "Coefficients K · S · F", icon: <Calculator size={13}/> },
                         ] as const).map(tab => (
                           <button
                             key={tab.key}
@@ -1329,6 +1340,7 @@ export default function EstimationPage() {
 
                     {/* ── Onglet Contrôle a posteriori (ES-11 / C25) ─────── */}
                     {activeTab === "controle" && <ControleTab data={controleQ.data ?? null} isLoading={controleQ.isLoading} />}
+                    {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
                     {activeTab === "comparaison" && (
