@@ -8,7 +8,7 @@ import {
   CheckCircle2, XCircle, Clock, AlertTriangle, Download,
   Zap, Server, BarChart3, HelpCircle, Loader2,
   TrendingUp, Activity,
-  Upload, ArrowLeftRight, FileSpreadsheet,
+  Upload, ArrowLeftRight, FileSpreadsheet, Trash2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { api } from "@/services/api";
@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   EstimationBatch, EstimationResult,
   fetchBatches, fetchBatchStatus, fetchResults,
-  HistoryImportResult, importEstimationHistory, launchBatch, arreterBatch,
+  HistoryImportResult, importEstimationHistory, launchBatch, arreterBatch, supprimerBatch,
   ExternalImportResult, CompareData, importExternalEstimation, fetchComparison,
   fetchControle, ControleAPosteriori, ControleIndicateurs,
 } from '@/features/estimation/api'
@@ -757,6 +757,16 @@ export default function EstimationPage() {
     onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur à l'arrêt"),
   });
 
+  const supprimerMut = useMutation({
+    mutationFn: supprimerBatch,
+    onSuccess: (res, id) => {
+      toast.success(res.detail);
+      setSelectedBatch(b => (b && b.id === id ? null : b));
+      qc.invalidateQueries({ queryKey: ["estimation-batches"] });
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur à la suppression"),
+  });
+
   const results  = resultsQ.data?.results ?? [];
   const totalRes = resultsQ.data?.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalRes / 25));
@@ -982,7 +992,30 @@ export default function EstimationPage() {
                         <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 800, color: "#0f172a" }}>
                           {getMonthName(b.month)} {b.year}
                         </span>
-                        <StatusBadge status={b.status} bloque={b.bloque} />
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <StatusBadge status={b.status} bloque={b.bloque} />
+                          {b.status === "FAILED" && (
+                            <button
+                              type="button"
+                              title={`Supprimer le lot ${getMonthName(b.month)} ${b.year}`}
+                              aria-label={`Supprimer le lot ${getMonthName(b.month)} ${b.year}`}
+                              disabled={supprimerMut.isPending}
+                              onClick={e => {
+                                e.stopPropagation();
+                                if (window.confirm(`Supprimer définitivement le lot ${getMonthName(b.month)} ${b.year} et ses résultats ? Le mois pourra être relancé.`))
+                                  supprimerMut.mutate(b.id);
+                              }}
+                              style={{
+                                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                                width: 24, height: 24, borderRadius: 6, border: "1px solid #fecaca",
+                                background: "white", color: "#dc2626",
+                                cursor: supprimerMut.isPending ? "not-allowed" : "pointer",
+                              }}
+                            >
+                              <Trash2 size={12}/>
+                            </button>
+                          )}
+                        </span>
                       </div>
 
                       {b.status === "DONE" && b.total > 0 && (

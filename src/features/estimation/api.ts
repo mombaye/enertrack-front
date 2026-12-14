@@ -141,6 +141,12 @@ export const arreterBatch = async (id: number): Promise<{ batch_id: number; labe
   return data;
 };
 
+/** Supprime un lot « Échoué » et ses résultats (refusé pour un lot en cours ou terminé). */
+export const supprimerBatch = async (id: number): Promise<{ detail: string; label: string }> => {
+  const { data } = await api.delete(`/estimation/batches/${id}/`);
+  return data;
+};
+
 export const launchBatch = async ({ year, month }: { year: number; month: number }) => {
   const { data } = await api.post("/estimation/batches/launch/", { year, month });
   return data;
