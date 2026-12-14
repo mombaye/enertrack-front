@@ -11,7 +11,7 @@ import { DataTable, Col } from "@/components/DataTable";
 import { cn } from "@/features/sonatelBilling/ui";
 import { SeverityPill } from "./admin/ui";
 import {
-  getBatchIssues, listBatches, startImportInvoices, pollImportStatus,
+  getBatchIssuesPage, listBatches, startImportInvoices, pollImportStatus,
   ImportBatch, ImportIssue, ImportResult, TaskStatus,
 } from "./admin/importApi";
 
@@ -259,20 +259,24 @@ export default function InvoicesImportPage() {
     refetchInterval: activeBatchId ? 5000 : false,
   });
 
+  // Pagination serveur (un import de milliers de lignes peut produire des milliers d'issues)
+  const ISSUES_PAGE_SIZE = 200;
+  const [issuesPage, setIssuesPage] = useState(1);
+  useEffect(() => { setIssuesPage(1); }, [selectedBatchId, severity]);
   const issuesQ = useQuery({
     enabled: !!selectedBatchId,
-    queryKey: ["sb-batch-issues", selectedBatchId, severity],
-    queryFn: () => getBatchIssues(selectedBatchId!, severity ? { severity } : undefined),
+    queryKey: ["sb-batch-issues", selectedBatchId, severity, issuesPage],
+    queryFn: () => getBatchIssuesPage(selectedBatchId!, {
+      ...(severity ? { severity } : {}), page: issuesPage, page_size: ISSUES_PAGE_SIZE,
+    }),
   });
+  const issuesTotal = issuesQ.data?.count ?? 0;
+  const issuesPages = Math.max(1, Math.ceil(issuesTotal / ISSUES_PAGE_SIZE));
 
-  const issuesCounts = useMemo(() => {
-    const issues = issuesQ.data ?? [];
-    return {
-      ERROR: issues.filter(i => i.severity === "ERROR").length,
-      WARN:  issues.filter(i => i.severity === "WARN").length,
-      INFO:  issues.filter(i => i.severity === "INFO").length,
-    };
-  }, [issuesQ.data]);
+  const issuesCounts = useMemo(
+    () => issuesQ.data?.counts ?? { ERROR: 0, WARN: 0, INFO: 0 },
+    [issuesQ.data],
+  );
 
   const handleImport = async () => {
     if (!file || !echeance) return;
@@ -310,7 +314,7 @@ export default function InvoicesImportPage() {
 
   const isReady = !!file && !!echeance && !isUploading && !activeBatchId;
   const lastBatches = batchesQ.data?.results ?? [];
-  const issues = issuesQ.data ?? [];
+  const issues = issuesQ.data?.results ?? [];
 
   const issueCols: Col<ImportIssue>[] = useMemo(() => [
     { key: "sev",   title: "Niveau",  render: (r) => <SeverityPill v={r.severity}/> },
@@ -617,6 +621,17 @@ export default function InvoicesImportPage() {
               loading={issuesQ.isLoading}
               emptyText={selectedBatchId ? "Aucune issue pour ce batch 🎉" : "Sélectionnez un batch pour voir ses issues"}
             />
+            {issuesPages > 1 && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, marginTop: 10, fontSize: 12, color: "#475569" }}>
+                <button type="button" disabled={issuesPage <= 1} onClick={() => setIssuesPage(p => p - 1)}
+                  style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid rgba(15,23,42,.12)", background: "white",
+                           cursor: issuesPage <= 1 ? "not-allowed" : "pointer" }}>Précédent</button>
+                <span>Page {issuesPage} / {issuesPages} · {issuesTotal} issues</span>
+                <button type="button" disabled={issuesPage >= issuesPages} onClick={() => setIssuesPage(p => p + 1)}
+                  style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid rgba(15,23,42,.12)", background: "white",
+                           cursor: issuesPage >= issuesPages ? "not-allowed" : "pointer" }}>Suivant</button>
+              </div>
+            )}
           </div>
         </div>
       </div>

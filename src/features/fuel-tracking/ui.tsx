@@ -327,6 +327,16 @@ export function Modal({ title, onClose, children, maxWidth = 480 }: { title?: st
   );
 }
 
+/** Erreur de chargement (API indisponible, 500…) : affichée AVANT l'état vide, pour ne jamais faire passer une panne pour « aucune donnée ». */
+export function ErrorState({ title = "Données indisponibles", subtitle = "Le serveur n'a pas répondu. Réessayez avec le bouton Rafraîchir." }: { title?: string; subtitle?: string }) {
+  return (
+    <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, padding: "40px 20px", color: FT.red, textAlign: "center" }}>
+      <div style={{ fontSize: 14, fontWeight: 800 }}>{title}</div>
+      <div style={{ fontSize: 12.5, color: FT.textSub }}>{subtitle}</div>
+    </div>
+  );
+}
+
 export function EmptyState({ icon, title, subtitle }: { icon: ReactNode; title: string; subtitle?: string }) {
   return (
     <div

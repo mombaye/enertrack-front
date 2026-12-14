@@ -32,7 +32,7 @@ import {
 import { Calculator, Droplets, Fuel, Gauge, LayoutGrid, TrendingUp, Warehouse } from "lucide-react";
 
 import type { FuelCommandeEstimationResponse, FuelCommandeResponse, FuelConsommationDashboard, FuelStockResponse } from "@/services/fuelTracking";
-import { Card, EmptyState, SheetTitle, Skeleton } from "../ui";
+import { Card, EmptyState, ErrorState, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { fmt, monthLabel } from "../helpers";
 import { DETECTION_LABELS } from "./ConsommationSheet";
@@ -424,57 +424,64 @@ function OverviewCircles({
 }) {
   const last = data.months[data.months.length - 1];
   const lastStats = data.monthly[data.monthly.length - 1];
-  const totalConso = data.monthly.reduce((a, m) => a + m.total_conso_snowflake_l, 0);
-  const couverture = lastStats && lastStats.nb_sites_ge > 0 ? Math.round((lastStats.nb_sites_avec_conso / lastStats.nb_sites_ge) * 100) : 0;
+  // Absent ≠ 0 : total des mois mesurés ; aucun mois mesuré → « — ».
+  const consoMesurees = data.monthly.map(m => m.total_conso_snowflake_l).filter((v): v is number => v != null);
+  const totalConso = consoMesurees.length ? consoMesurees.reduce((a, v) => a + v, 0) : null;
+  // Absent ≠ 0 (14/12/2026) : sans données (requête en échec / pas encore chargée), « — » au lieu de 0 ; l'anneau reste vide.
+  const n = (v: number | null | undefined) => (v != null ? fmt.format(v) : "—");
+  const pctOf = (num: number | null | undefined, den: number | null | undefined) =>
+    num != null && den != null && den > 0 ? Math.round((num / den) * 100) : null;
+  const couverture = pctOf(lastStats?.nb_sites_avec_conso, lastStats?.nb_sites_ge);
 
   const stockKpis = stockData?.kpis;
-  const pctStockConnu = stockKpis && stockKpis.sites_avec_ge > 0 ? Math.round((stockKpis.sites_avec_stock_snowflake / stockKpis.sites_avec_ge) * 100) : 0;
+  const pctStockConnu = pctOf(stockKpis?.sites_avec_stock_snowflake, stockKpis?.sites_avec_ge);
 
   const commandeKpis = commandeData?.sites.kpis;
-  const pctSitesCommande = commandeKpis && commandeKpis.total_sites > 0 ? Math.round((commandeKpis.nb_sites_commande_positive / commandeKpis.total_sites) * 100) : 0;
+  const pctSitesCommande = pctOf(commandeKpis?.nb_sites_commande_positive, commandeKpis?.total_sites);
 
   const estimKpis = estimationData?.kpis;
-  const pctConfianceElevee = estimKpis && estimKpis.nb_sites > 0 ? Math.round((estimKpis.nb_sites_confiance_elevee / estimKpis.nb_sites) * 100) : 0;
+  const pctConfianceElevee = pctOf(estimKpis?.nb_sites_confiance_elevee, estimKpis?.nb_sites);
+  const pctTxt = (p: number | null, label: string) => (p != null ? `${p}% ${label}` : "—");
 
   return (
     <Card padded={false} style={{ padding: "20px 18px" }}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "space-around" }}>
         <RingStat
           title={`Conso mesurée (capteur) — ${monthLabel(last)}`}
-          pct={couverture}
-          centerValue={`${fmt.format(totalConso)} L`}
-          centerSub={`${couverture}% couv. conso mesurée`}
-          caption={`${fmt.format(lastStats?.nb_sites_avec_conso ?? 0)} / ${fmt.format(lastStats?.nb_sites_ge ?? 0)} sites GE avec conso mesurée (VW_FUEL_REPORT) — couverture CPH : onglet Suivis Consommations`}
+          pct={couverture ?? 0}
+          centerValue={totalConso != null ? `${fmt.format(totalConso)} L` : "—"}
+          centerSub={pctTxt(couverture, "couv. conso mesurée")}
+          caption={`${n(lastStats?.nb_sites_avec_conso)} / ${n(lastStats?.nb_sites_ge)} sites GE avec conso mesurée (VW_FUEL_REPORT) — couverture CPH : onglet Suivis Consommations`}
           color={FT.green}
           icon={<Droplets size={15} />}
           onClick={onNavigateTab ? () => onNavigateTab("CONSOMMATION") : undefined}
         />
         <RingStat
           title="Stock — état actuel"
-          pct={pctStockConnu}
-          centerValue={`${fmt.format(stockKpis?.sites_avec_stock_snowflake ?? 0)} / ${fmt.format(stockKpis?.sites_avec_ge ?? 0)}`}
-          centerSub={`${pctStockConnu}% stock connu`}
-          caption={`${fmt.format(stockKpis?.sites_stock_critique ?? 0)} cuve(s) critique(s) (<15%)`}
+          pct={pctStockConnu ?? 0}
+          centerValue={`${n(stockKpis?.sites_avec_stock_snowflake)} / ${n(stockKpis?.sites_avec_ge)}`}
+          centerSub={pctTxt(pctStockConnu, "stock connu")}
+          caption={`${n(stockKpis?.sites_stock_critique)} cuve(s) critique(s) (<15%)`}
           color={FT.cyan}
           icon={<Warehouse size={15} />}
           onClick={onNavigateTab ? () => onNavigateTab("STOCK") : undefined}
         />
         <RingStat
           title={commandeData?.month_year ? `Commandes — ${monthLabel(commandeData.month_year)}` : "Commandes"}
-          pct={pctSitesCommande}
-          centerValue={`${fmt.format(commandeKpis?.total_commande_avec_marge_l ?? 0)} L`}
-          centerSub={`${pctSitesCommande}% des sites`}
-          caption={`${fmt.format(commandeKpis?.nb_sites_commande_positive ?? 0)} / ${fmt.format(commandeKpis?.total_sites ?? 0)} sites avec commande`}
+          pct={pctSitesCommande ?? 0}
+          centerValue={commandeKpis?.total_commande_avec_marge_l != null ? `${n(commandeKpis.total_commande_avec_marge_l)} L` : "—"}
+          centerSub={pctTxt(pctSitesCommande, "des sites")}
+          caption={`${n(commandeKpis?.nb_sites_commande_positive)} / ${n(commandeKpis?.total_sites)} sites avec commande`}
           color={FT.gold}
           icon={<Fuel size={15} />}
           onClick={onNavigateTab ? () => onNavigateTab("COMMANDE") : undefined}
         />
         <RingStat
           title={estimationData?.target_month ? `Estimation commande — ${monthLabel(estimationData.target_month)}` : "Estimation commande"}
-          pct={pctConfianceElevee}
-          centerValue={`${fmt.format(estimKpis?.total_commande_estimee_l ?? 0)} L`}
-          centerSub={`${pctConfianceElevee}% confiance élevée`}
-          caption={`${fmt.format(estimKpis?.nb_sites_confiance_elevee ?? 0)} / ${fmt.format(estimKpis?.nb_sites ?? 0)} sites en confiance élevée`}
+          pct={pctConfianceElevee ?? 0}
+          centerValue={estimKpis?.total_commande_estimee_l != null ? `${n(estimKpis.total_commande_estimee_l)} L` : "—"}
+          centerSub={pctTxt(pctConfianceElevee, "confiance élevée")}
+          caption={`${n(estimKpis?.nb_sites_confiance_elevee)} / ${n(estimKpis?.nb_sites)} sites en confiance élevée`}
           color={FT.navy}
           icon={<Calculator size={15} />}
           onClick={onNavigateTab ? () => onNavigateTab("ESTIMATION") : undefined}
@@ -487,6 +494,7 @@ function OverviewCircles({
 export function DashboardSheet({
   data,
   loading,
+  isError = false,
   stockData,
   stockLoading = false,
   commandeData,
@@ -497,6 +505,8 @@ export function DashboardSheet({
 }: {
   data: FuelConsommationDashboard | undefined;
   loading: boolean;
+  /** Requête du tableau de bord en erreur : état d'erreur affiché avant l'état vide. */
+  isError?: boolean;
   stockData?: FuelStockResponse;
   stockLoading?: boolean;
   commandeData?: FuelCommandeResponse;
@@ -509,6 +519,15 @@ export function DashboardSheet({
     return (
       <Card>
         <Skeleton h={320} />
+      </Card>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <Card>
+        <SheetTitle icon={<LayoutGrid size={17} />} title="Dashboard" subtitle="Vue d'ensemble du module suivi-carburant." />
+        <ErrorState />
       </Card>
     );
   }

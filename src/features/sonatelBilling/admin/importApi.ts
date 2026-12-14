@@ -64,6 +64,22 @@ export async function getBatchTaskStatus(batchId: number): Promise<ImportBatch> 
   return data;
 }
 
+/** Issues d'un lot, paginées côté serveur (+ compteurs par gravité sur tout le lot). */
+export type IssuesPage = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: ImportIssue[];
+  counts: { ERROR: number; WARN: number; INFO: number };
+};
+
+export async function getBatchIssuesPage(
+  batchId: number, params: { severity?: string; page: number; page_size: number },
+): Promise<IssuesPage> {
+  const { data } = await api.get<IssuesPage>(`/sonatel-billing/batches/${batchId}/issues/`, { params });
+  return data;
+}
+
 export async function getBatchIssues(batchId: number, params?: { severity?: string }) {
   const { data } = await api.get<ImportIssue[]>(
     `/sonatel-billing/batches/${batchId}/issues/`,

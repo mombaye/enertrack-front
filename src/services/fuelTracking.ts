@@ -83,8 +83,9 @@ export type FuelConsommationKpis = {
   sites_avec_conso: number;
   sites_avec_donnees_brutes: number;
   sites_avec_estimation: number;
-  total_conso_snowflake_l: number;
-  total_enoc_qte_ajoutee_l: number;
+  /** null = aucune mesure sur le périmètre (absent ≠ 0). */
+  total_conso_snowflake_l: number | null;
+  total_enoc_qte_ajoutee_l: number | null;
   total_enoc_nb_demandes: number;
   configuration_counts: {
     indoor: number;
@@ -179,8 +180,9 @@ export type FuelConsommationMonthlyPoint = {
   nb_sites_ge: number;
   nb_sites_avec_conso: number;
   nb_sites_monitored: number;
-  total_conso_snowflake_l: number;
-  total_enoc_qte_ajoutee_l: number;
+  /** null = aucune mesure sur le périmètre (absent ≠ 0). */
+  total_conso_snowflake_l: number | null;
+  total_enoc_qte_ajoutee_l: number | null;
   total_enoc_nb_demandes: number;
   nb_sites_enoc_ajoutee: number;
   conso_specifique_moy_l_kwh: number | null;

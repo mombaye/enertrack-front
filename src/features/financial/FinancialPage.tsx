@@ -311,7 +311,7 @@ function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slat
   }
 
 function HelpTip({ text }: { text: string }) {
-  return <HelpCircle size={12} style={{ color: "rgba(255,255,255,.58)", cursor: "help" }} title={text} />;
+  return <span title={text} style={{ display: "inline-flex" }}><HelpCircle size={12} style={{ color: "rgba(255,255,255,.58)", cursor: "help" }} aria-label={text} /></span>;
 }
 
 function StatusBadge({ status }: { status?: string | null }) {
@@ -485,7 +485,7 @@ function UploadModal({ title, description, accept = ".xlsx,.xls,.csv", onClose, 
 
             <div style={{ display: "flex", gap: 10 }}>
               <button type="button" onClick={onClose} disabled={loading} style={{ flex: 1, padding: "10px 0", borderRadius: 13, border: `1px solid ${C.slate[200]}`, background: "#fff", color: C.slate[700], fontWeight: 900, cursor: "pointer" }}>Annuler</button>
-              <button type="button" onClick={submit} disabled={!file || loading} style={{ flex: 2, padding: "10px 0", borderRadius: 13, border: "none", background: file && !loading ? C.blue[800] : C.blue[200], color: "#fff", fontWeight: 950, cursor: file && !loading ? "pointer" : "not-allowed", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+              <button type="button" onClick={submit} disabled={!file || loading} style={{ flex: 2, padding: "10px 0", borderRadius: 13, border: "none", background: file && !loading ? C.blue[800] : C.blue[300], color: "#fff", fontWeight: 950, cursor: file && !loading ? "pointer" : "not-allowed", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
                 {loading ? <Loader2 size={15} style={{ animation: "spin 1s linear infinite" }} /> : <Upload size={15} />}
                 {loading ? "Import en cours…" : "Importer"}
               </button>

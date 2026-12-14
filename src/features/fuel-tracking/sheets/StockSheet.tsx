@@ -11,7 +11,7 @@
 import { useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronRight, Droplets, Fuel, Gauge, Search, Users, Warehouse } from "lucide-react";
 import type { FuelStockResponse } from "@/services/fuelTracking";
-import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
+import { Card, EmptyState, ErrorState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { fmt, STOCK_AGING_DAYS, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING, STOCK_STALE_DAYS } from "../helpers";
 import { StockRegistrySection } from "./StockRegistrySection";
@@ -157,6 +157,7 @@ function StockKpis({ data }: { data: FuelStockResponse | undefined }) {
 export function StockSheet({
   data,
   loading,
+  isError = false,
   search,
   onSearchChange,
   geFilter,
@@ -166,6 +167,7 @@ export function StockSheet({
 }: {
   data: FuelStockResponse | undefined;
   loading: boolean;
+  isError?: boolean;
   search: string;
   onSearchChange: (v: string) => void;
   geFilter: GeFilter;
@@ -231,7 +233,9 @@ export function StockSheet({
                 </div>
               </div>
 
-              {rows.length === 0 ? (
+              {isError && !data ? (
+                <ErrorState />
+              ) : rows.length === 0 ? (
                 <EmptyState icon={<Warehouse size={20} />} title="Aucune donnée" subtitle="La synchronisation automatique n'a pas encore tourné." />
               ) : (
                 <>

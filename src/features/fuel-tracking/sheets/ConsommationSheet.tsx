@@ -58,7 +58,7 @@ function ConsommationKpis({ data, stickyTop }: { data: FuelConsommationResponse 
         />
         <KpiCard
           label="Conso mesurée totale"
-          value={`${fmt.format(kpis.total_conso_snowflake_l)} L`}
+          value={kpis.total_conso_snowflake_l != null ? `${fmt.format(kpis.total_conso_snowflake_l)} L` : "—"}
           sub={`${currentLabel} · capteurs Snowflake`}
           tone="slate"
           icon={<Droplets size={14} />}

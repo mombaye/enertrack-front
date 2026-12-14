@@ -12,7 +12,7 @@
 import { useState, type CSSProperties } from "react";
 import { AlertTriangle, Calculator, Fuel, Search, TrendingUp, Warehouse } from "lucide-react";
 import type { FuelCommandeConfiance, FuelCommandeEstimationResponse } from "@/services/fuelTracking";
-import { Card, EmptyState, KpiCard, Pill, Skeleton } from "../ui";
+import { Card, EmptyState, ErrorState, KpiCard, Pill, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { fmt, monthLabel } from "../helpers";
 
@@ -64,12 +64,14 @@ const SOURCE_LABEL: Record<string, string> = {
 export function EstimationSheet({
   data,
   loading,
+  isError = false,
   search,
   onSearchChange,
   stickyTop = 0,
 }: {
   data: FuelCommandeEstimationResponse | undefined;
   loading: boolean;
+  isError?: boolean;
   search: string;
   onSearchChange: (v: string) => void;
   stickyTop?: number;
@@ -77,6 +79,14 @@ export function EstimationSheet({
   if (loading) return <Skeleton h={520} />;
 
   const kpis = data?.kpis ?? null;
+
+  if (isError && !data) {
+    return (
+      <Card padded={false} style={{ padding: 20 }}>
+        <ErrorState />
+      </Card>
+    );
+  }
 
   if (!data?.target_month || !kpis) {
     return (

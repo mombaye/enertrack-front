@@ -320,6 +320,7 @@ export default function FuelTrackingPage() {
             <DashboardSheet
               data={dashboardQ.data}
               loading={dashboardQ.isLoading}
+              isError={dashboardQ.isError}
               stockData={stockQ.data}
               stockLoading={stockQ.isLoading}
               commandeData={commandeQ.data}
@@ -359,6 +360,7 @@ export default function FuelTrackingPage() {
             <StockSheet
               data={stockQ.data}
               loading={stockQ.isLoading}
+              isError={stockQ.isError}
               search={stockSearch}
               onSearchChange={(v) => {
                 setStockSearch(v);
@@ -381,6 +383,7 @@ export default function FuelTrackingPage() {
             <CommandeSheet
               data={commandeQ.data}
               loading={commandeQ.isLoading}
+              isError={commandeQ.isError}
               search={commandeSearch}
               onSearchChange={(v) => {
                 setCommandeSearch(v);
@@ -398,6 +401,7 @@ export default function FuelTrackingPage() {
             <EstimationSheet
               data={estimationQ.data}
               loading={estimationQ.isLoading}
+              isError={estimationQ.isError}
               search={estimationSearch}
               onSearchChange={setEstimationSearch}
               stickyTop={headerHeight}

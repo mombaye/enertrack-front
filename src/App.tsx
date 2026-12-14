@@ -4,7 +4,6 @@ import { RouteGuard } from "@/routes/RouteGuard";
 import MainLayout from "@/layouts/MainLayout";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
-import SitesPage from "@/pages/SitesPage";
 import InvoicesPage from "@/pages/InvoicesPage";
 import SonatelBillingPage from "@/pages/SonatelBillingPage";
 
@@ -62,9 +61,9 @@ export default function App() {
                   <Route index element={<DashboardPage />} />
                 </Route>
 
-                <Route path="/sites" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
-                  <Route index element={<SitesPage />} />
-                </Route>
+                {/* 14/12/2026 : l'ancienne page /sites plantait (API paginée lue comme un tableau, champs obsolètes) :
+                    renvoi vers la gestion des sites, qui gère la pagination serveur. */}
+                <Route path="/sites" element={<Navigate to="/admin/sites" replace />} />
 
                 <Route path="/invoices" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
                   <Route index element={<InvoicesPage />} />

@@ -180,8 +180,6 @@ export type BatchStatusPoll = {
 
 export type EfmsHealth = {
   efms_reachable: boolean;
-  host: string;
-  port: number;
   checked_at: string;
 };
 

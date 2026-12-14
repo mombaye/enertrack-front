@@ -545,8 +545,8 @@ export default function LoginPage() {
                     placeholder="prenom.nom"
                     autoComplete="username"
                     onFocus={() => setFocused("username")}
-                    onBlur={() => setFocused(null)}
                     {...register("username", { required: "Identifiant requis" })}
+                    onBlur={(e) => { setFocused(null); return register("username").onBlur(e); }}
                   />
                   {errors.username && (
                     <p style={{ margin:"5px 0 0", fontSize:11, color:"#f87171", display:"flex", gap:4, alignItems:"center" }}>
@@ -566,8 +566,8 @@ export default function LoginPage() {
                       autoComplete="current-password"
                       style={{ paddingRight:44 }}
                       onFocus={() => setFocused("password")}
-                      onBlur={() => setFocused(null)}
                       {...register("password", { required: "Mot de passe requis" })}
+                      onBlur={(e) => { setFocused(null); return register("password").onBlur(e); }}
                     />
                     <button
                       type="button"

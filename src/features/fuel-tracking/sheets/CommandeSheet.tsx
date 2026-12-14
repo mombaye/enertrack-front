@@ -12,7 +12,7 @@
 import type { CSSProperties } from "react";
 import { AlertTriangle, Fuel, Search, TrendingUp, Warehouse } from "lucide-react";
 import type { FuelCommandeResponse, FuelCommandeSyntheseRow } from "@/services/fuelTracking";
-import { Card, EmptyState, KpiCard, Pager, Skeleton } from "../ui";
+import { Card, EmptyState, ErrorState, KpiCard, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { fmt, monthLabel } from "../helpers";
 
@@ -122,6 +122,7 @@ function CommandeKpis({ data, stickyTop }: { data: FuelCommandeResponse | undefi
 export function CommandeSheet({
   data,
   loading,
+  isError = false,
   search,
   onSearchChange,
   page,
@@ -130,6 +131,7 @@ export function CommandeSheet({
 }: {
   data: FuelCommandeResponse | undefined;
   loading: boolean;
+  isError?: boolean;
   search: string;
   onSearchChange: (v: string) => void;
   page: number;
@@ -141,6 +143,14 @@ export function CommandeSheet({
   const rows = data?.sites.data ?? [];
   const currentLabel = monthLabel(data?.month_year ?? null);
   const prevLabel = monthLabel(data?.prev_month_year ?? null);
+
+  if (isError && !data) {
+    return (
+      <Card padded={false} style={{ padding: 20 }}>
+        <ErrorState />
+      </Card>
+    );
+  }
 
   if (!data?.month_year) {
     return (

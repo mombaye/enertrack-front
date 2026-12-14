@@ -11,6 +11,7 @@ import {
   Zap, TrendingUp, BarChart3, ShieldCheck, FileSpreadsheet,
   ArrowRight, CheckCircle2, AlertTriangle, Clock, Database,
   Activity, Calendar, RefreshCw, Wifi,
+  PieChart as PieChartIcon,
 } from "lucide-react";
 import { getDashboardSummary } from "@/services/dashboard";
 import type { DashboardCertBatch } from "@/services/dashboard";
@@ -424,7 +425,9 @@ export default function DashboardPage() {
             />
             <KpiCard
               delay={.25} label="Taux certifié" icon={<ShieldCheck size={14}/>} accent={c?.global_rate.certified_fms ? "#10b981" : "#94a3b8"}
-              value={`${((c?.global_rate.certified_fms ?? 0) + (c?.global_rate.certified_senelec ?? 0)).toFixed(1)}%`}
+              value={c && c.total_batches_in_range > 0
+                ? `${((c.global_rate.certified_fms ?? 0) + (c.global_rate.certified_senelec ?? 0)).toFixed(1)}%`
+                : "—"}   /* aucune campagne sur la période : pas de taux (≠ 0 %) */
               sub={`${c?.total_batches_in_range ?? 0} campagne(s)`}
             />
           </div>
@@ -531,7 +534,7 @@ export default function DashboardPage() {
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:12 }}>
 
               {/* Répartition statuts factures */}
-              <ChartCard title="Statuts factures" icon={<PieChart size={14}/>} delay={.26}
+              <ChartCard title="Statuts factures" icon={<PieChartIcon size={14}/>} delay={.26}
                 style={{ gridColumn: "1 / 2" }}>
                 {pieData.length === 0 ? <EmptyChart/> : (
                   <>

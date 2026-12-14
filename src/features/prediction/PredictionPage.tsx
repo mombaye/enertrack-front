@@ -413,7 +413,7 @@ function Badge({ children, tone = "slate" }: { children: ReactNode; tone?: "slat
 }
 
 function HelpTip({ text, light = false }: { text: string; light?: boolean }) {
-  return <HelpCircle size={12} style={{ color: light ? "rgba(255,255,255,.58)" : C.slate[400], cursor: "help" }} title={text} />;
+  return <span title={text} style={{ display: "inline-flex" }}><HelpCircle size={12} style={{ color: light ? "rgba(255,255,255,.58)" : C.slate[400], cursor: "help" }} aria-label={text} /></span>;
 }
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {

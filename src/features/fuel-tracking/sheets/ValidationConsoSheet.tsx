@@ -71,7 +71,8 @@ export function ValidationConsoSheet() {
   const runsQ = useQuery({ queryKey: ["validation-runs", mois], queryFn: () => getValidationRuns(mois) });
   const runs = runsQ.data?.runs ?? [];
   useEffect(() => {
-    setRunId(runs.length ? runs[0].id : null);
+    // 14/12/2026 : garder le run choisi tant qu'il est dans la liste (le rafraîchissement ne ramène plus au dernier run).
+    setRunId(prev => (prev !== null && runs.some(r => r.id === prev) ? prev : runs.length ? runs[0].id : null));
   }, [runsQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setPage(1), [runId, statut, q, tri, limit]);
 

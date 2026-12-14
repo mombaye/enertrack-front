@@ -198,7 +198,8 @@ export interface CompareScore {
   total_external: number;
   comparable: number;
   matched: number;
-  match_pct: number;
+  /** null : aucun site comparable — non calculable. */
+  match_pct: number | null;
   threshold_pct: number;
 }
 

@@ -430,20 +430,35 @@ function ComparisonTab({
             </div>
           ))}
         </div>
-        {/* Score bar */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 12, background: s.match_pct >= 90 ? "#f0fdf4" : s.match_pct >= 70 ? "#fffbeb" : "#fef2f2", border: `1px solid ${s.match_pct >= 90 ? "#bbf7d0" : s.match_pct >= 70 ? "#fde68a" : "#fecaca"}` }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ height: 8, background: "rgba(0,0,0,.06)", borderRadius: 99, overflow: "hidden" }}>
-              <div style={{ height: "100%", width: `${s.match_pct}%`, borderRadius: 99, background: s.match_pct >= 90 ? "#059669" : s.match_pct >= 70 ? "#d97706" : "#dc2626", transition: "width .4s" }}/>
+        {/* Score bar — aucun site comparable : « non calculable » (pas 0 %) */}
+        {s.match_pct == null ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+            <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 16, fontWeight: 800, color: "#64748b", flexShrink: 0 }}>
+              Non calculable
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748b" }}>
+              aucun site comparable entre l'estimation EnerTrack et le fichier
             </div>
           </div>
-          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 800, color: s.match_pct >= 90 ? "#059669" : s.match_pct >= 70 ? "#d97706" : "#dc2626", flexShrink: 0 }}>
-            {s.match_pct.toFixed(1)}%
-          </div>
-          <div style={{ fontSize: 11.5, color: "#64748b", flexShrink: 0 }}>
-            de correspondance (seuil ±{s.threshold_pct}% conso)
-          </div>
-        </div>
+        ) : (() => {
+          const pct = s.match_pct;
+          const tone = pct >= 90 ? ["#f0fdf4", "#bbf7d0", "#059669"] : pct >= 70 ? ["#fffbeb", "#fde68a", "#d97706"] : ["#fef2f2", "#fecaca", "#dc2626"];
+          return (
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 12, background: tone[0], border: `1px solid ${tone[1]}` }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ height: 8, background: "rgba(0,0,0,.06)", borderRadius: 99, overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${pct}%`, borderRadius: 99, background: tone[2], transition: "width .4s" }}/>
+                </div>
+              </div>
+              <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 800, color: tone[2], flexShrink: 0 }}>
+                {pct.toFixed(1)}%
+              </div>
+              <div style={{ fontSize: 11.5, color: "#64748b", flexShrink: 0 }}>
+                de correspondance (seuil ±{s.threshold_pct}% conso)
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Selection toolbar */}

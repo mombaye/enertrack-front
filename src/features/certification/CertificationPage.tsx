@@ -986,15 +986,19 @@ export default function CertificationPage() {
     }
   }, [certBatches, selectedBatchId]);
 
-  const { data: pollData } = useQuery({
+  const { data: pollData, isError: pollError } = useQuery({
     queryKey: ["cert-batch-status", pollingBatchId],
     queryFn: () => pollBatchStatus(pollingBatchId!),
     enabled: pollingBatchId !== null,
     refetchInterval: (q) => {
+      if (q.state.status === "error") return false;          // 404 / 500 : on arrête de relancer la requête
       const d = q.state.data;
       return (!d || d.status === "RUNNING" || d.status === "PENDING") ? 2500 : false;
     },
   });
+  useEffect(() => {                                           // campagne introuvable ou erreur serveur : fin du suivi
+    if (pollError) setPollingBatchId(null);
+  }, [pollError]);
 
   const billingBatchId = importResult?.batchId ?? null;
   const { data: billingPoll } = useQuery({
@@ -1002,6 +1006,7 @@ export default function CertificationPage() {
     queryFn: () => pollBillingImportStatus(billingBatchId!),
     enabled: billingBatchId !== null && step === "upload",
     refetchInterval: (q) => {
+      if (q.state.status === "error") return false;          // 404 / 500 : on arrête de relancer la requête
       const d = q.state.data;
       return (!d || d.task_status === "PENDING" || d.task_status === "RUNNING") ? 2000 : false;
     },
