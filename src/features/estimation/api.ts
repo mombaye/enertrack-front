@@ -7,6 +7,8 @@ export interface EstimationBatch {
   month: number;
   label: string;
   status: "PENDING" | "RUNNING" | "DONE" | "FAILED";
+  /** En attente / en cours sans aucune activité depuis 45 min (worker redémarré, tâches perdues). */
+  bloque?: boolean;
   created_at: string;
   finished_at: string | null;
   total: number;
@@ -130,6 +132,12 @@ export const fetchResults = async (batchId: number, page: number, source?: strin
   const { data } = await api.get("/estimation/results/", {
     params: { batch: batchId, page, page_size: 25, ...(source ? { source } : {}) },
   });
+  return data;
+};
+
+/** Arrête un lot en attente / en cours : il passe « Échoué » et le mois peut être relancé. */
+export const arreterBatch = async (id: number): Promise<{ batch_id: number; label: string; status: string; detail: string }> => {
+  const { data } = await api.post(`/estimation/batches/${id}/arreter/`);
   return data;
 };
 

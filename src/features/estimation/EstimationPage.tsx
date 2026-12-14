@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   EstimationBatch, EstimationResult,
   fetchBatches, fetchBatchStatus, fetchResults,
-  HistoryImportResult, importEstimationHistory, launchBatch,
+  HistoryImportResult, importEstimationHistory, launchBatch, arreterBatch,
   ExternalImportResult, CompareData, importExternalEstimation, fetchComparison,
   fetchControle, ControleAPosteriori, ControleIndicateurs,
 } from '@/features/estimation/api'
@@ -174,14 +174,16 @@ function EtapeCell({ r }: { r: EstimationResult }) {
 }
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
-function StatusBadge({ status }: { status: EstimationBatch["status"] }) {
+function StatusBadge({ status, bloque }: { status: EstimationBatch["status"]; bloque?: boolean }) {
   const map = {
     PENDING: { label: "En attente", color: "#d97706", bg: "#fffbeb", border: "#fde68a", icon: <Clock size={11}/> },
     RUNNING: { label: "En cours",   color: "#2563eb", bg: "#eff6ff", border: "#bfdbfe", icon: <Loader2 size={11} style={{ animation: "spin 1s linear infinite" }}/> },
     DONE:    { label: "Terminé",    color: "#059669", bg: "#f0fdf4", border: "#bbf7d0", icon: <CheckCircle2 size={11}/> },
     FAILED:  { label: "Échoué",     color: "#dc2626", bg: "#fef2f2", border: "#fecaca", icon: <XCircle size={11}/> },
   };
-  const cfg = map[status];
+  const cfg = bloque && (status === "RUNNING" || status === "PENDING")
+    ? { label: "Bloqué", color: "#b45309", bg: "#fff7ed", border: "#fed7aa", icon: <XCircle size={11}/> }
+    : map[status];
   return (
     <span style={{
       display: "inline-flex", alignItems: "center", gap: 4,
@@ -659,7 +661,7 @@ export default function EstimationPage() {
   const statusQ = useQuery({
     queryKey: ["estimation-batch-status", selectedBatch?.id],
     queryFn:  () => fetchBatchStatus(selectedBatch!.id),
-    enabled:  selectedInProgress,
+    enabled:  selectedInProgress && !selectedBatch?.bloque,   // lot bloqué : la liste suffit (rafraîchie toute seule)
     refetchInterval: 3000,
   });
 
@@ -743,6 +745,16 @@ export default function EstimationPage() {
       qc.invalidateQueries({ queryKey: ["estimation-batches"] });
     },
     onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur au lancement"),
+  });
+
+  const arreterMut = useMutation({
+    mutationFn: arreterBatch,
+    onSuccess: (res) => {
+      toast.success(res.detail);
+      setSelectedBatch(b => (b && b.id === res.batch_id ? { ...b, status: "FAILED", bloque: false } : b));
+      qc.invalidateQueries({ queryKey: ["estimation-batches"] });
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur à l'arrêt"),
   });
 
   const results  = resultsQ.data?.results ?? [];
@@ -970,7 +982,7 @@ export default function EstimationPage() {
                         <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 800, color: "#0f172a" }}>
                           {getMonthName(b.month)} {b.year}
                         </span>
-                        <StatusBadge status={b.status} />
+                        <StatusBadge status={b.status} bloque={b.bloque} />
                       </div>
 
                       {b.status === "DONE" && b.total > 0 && (
@@ -1054,21 +1066,42 @@ export default function EstimationPage() {
                 {/* Running state */}
                 {(selectedBatch.status === "RUNNING" || selectedBatch.status === "PENDING") && (
                   <div className="ep-card" style={{
-                    background: "#eff6ff", borderRadius: 14,
-                    border: "1px solid #bfdbfe", padding: "16px 20px",
+                    background: selectedBatch.bloque ? "#fff7ed" : "#eff6ff", borderRadius: 14,
+                    border: `1px solid ${selectedBatch.bloque ? "#fed7aa" : "#bfdbfe"}`, padding: "16px 20px",
                     display: "flex", alignItems: "center", gap: 12,
                   }}>
-                    <Loader2 size={18} color="#2563eb" style={{ animation: "spin 1s linear infinite", flexShrink: 0 }}/>
-                    <div>
-                      <div role="status" style={{ fontSize: 13, fontWeight: 700, color: "#1e40af" }}>
-                        {selectedBatch.status === "PENDING" ? "Estimation en attente de démarrage…" : "Estimation en cours…"}
+                    {selectedBatch.bloque
+                      ? <XCircle size={18} color="#b45309" style={{ flexShrink: 0 }}/>
+                      : <Loader2 size={18} color="#2563eb" style={{ animation: "spin 1s linear infinite", flexShrink: 0 }}/>}
+                    <div style={{ flex: 1 }}>
+                      <div role="status" style={{ fontSize: 13, fontWeight: 700, color: selectedBatch.bloque ? "#9a3412" : "#1e40af" }}>
+                        {selectedBatch.bloque
+                          ? "Estimation bloquée : aucune activité depuis plus de 45 minutes."
+                          : selectedBatch.status === "PENDING" ? "Estimation en attente de démarrage…" : "Estimation en cours…"}
                       </div>
-                      <div style={{ fontSize: 12, color: "#3b82f6" }}>
+                      <div style={{ fontSize: 12, color: selectedBatch.bloque ? "#c2410c" : "#3b82f6" }}>
                         {nbTraites(selectedBatch)} sites traités
                         {selectedBatch.total > 0 ? ` sur ${selectedBatch.total}` : ""}
-                        {activeTab === "comparaison" && " — la comparaison avec le fichier s'affichera à la fin."}
+                        {selectedBatch.bloque
+                          ? " — arrêtez-la, ou relancez directement le mois avec « Lancer »."
+                          : activeTab === "comparaison" && " — la comparaison avec le fichier s'affichera à la fin."}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Arrêter l'estimation ${getMonthName(selectedBatch.month)} ${selectedBatch.year} ? Le mois pourra être relancé.`))
+                          arreterMut.mutate(selectedBatch.id);
+                      }}
+                      disabled={arreterMut.isPending}
+                      style={{
+                        flexShrink: 0, padding: "7px 14px", borderRadius: 9, fontSize: 12, fontWeight: 700,
+                        border: "1px solid #fecaca", background: "white", color: "#dc2626",
+                        cursor: arreterMut.isPending ? "not-allowed" : "pointer",
+                      }}
+                    >
+                      {arreterMut.isPending ? "Arrêt…" : "Arrêter"}
+                    </button>
                   </div>
                 )}
 
