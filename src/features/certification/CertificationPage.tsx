@@ -1622,7 +1622,7 @@ export default function CertificationPage() {
                 {!efmsLoading && !efms?.efms_reachable && (
                   <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                    <div className="text-[11px]"><span className="font-bold text-amber-800">Snowflake hors ligne</span> — mesures FMS indisponibles : certification basée sur l'historique Sénélec uniquement.</div>
+                    <div className="text-[11px]"><span className="font-bold text-amber-800">Snowflake hors ligne</span> — les mesures FMS ne peuvent pas être lues : seuls les contrats inconnus seront classés, les autres factures resteront « En attente ». Vous pourrez « Reprendre le calcul » quand Snowflake sera revenu.</div>
                   </div>
                 )}
 

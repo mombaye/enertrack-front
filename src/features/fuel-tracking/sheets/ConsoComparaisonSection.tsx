@@ -302,6 +302,13 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   );
 
   if (q.isLoading) return <Skeleton h={420} />;
+  // Aucun bilan de stock calculé : l'API répond { detail, rows: [], periode: null } sans indicateurs. État vide
+  // expliqué, et non « API incompatible » (faux diagnostic constaté le 14/12/2026 sur une base sans bilan).
+  if (d && !d.kpis && !d.periode) {
+    return <div role="status" style={{ padding: 16, borderRadius: FT.radius, background: FT.card, border: FT.borderCrisp, color: FT.text, fontSize: 13.5 }}>
+      <strong>Aucune consommation à afficher.</strong> {d.detail ?? "Aucun bilan de stock calculé."} Les bilans sont calculés chaque nuit et après chaque import de fichier dans « Configuration ».
+    </div>;
+  }
   // Interface plus récente que l'API : message clair au lieu d'une page blanche (le serveur doit être redémarré sur la même version).
   if (d && (!d.kpis || !(d.kpis as { variation?: unknown }).variation || (d.rows[0] && !(d.rows[0] as { stock?: unknown }).stock))) {
     return <div role="alert" style={{ padding: 16, borderRadius: FT.radius, background: FT.orangeL, color: FT.text, fontSize: 13.5 }}>

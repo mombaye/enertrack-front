@@ -225,6 +225,16 @@ const rowSolarTarget = (r: ConsoRow) => n(r.solar_target_kwh ?? r.solar_target);
 const rowEstim = (r: ConsoRow) => n(r.conso_estimee_kwh);
 const rowTarget = (r: ConsoRow) => n(r.conso_target);
 
+/** Somme d'une colonne ; null si aucune ligne n'a de valeur (affiché « — », jamais « 0 kWh » : null ≠ 0). */
+function sommeOuNull(rows: ConsoRow[], valeur: (r: ConsoRow) => string | number | null | undefined): number | null {
+  let total: number | null = null;
+  for (const r of rows) {
+    const v = maybeNum(valeur(r));
+    if (v !== null) total = (total ?? 0) + v;
+  }
+  return total;
+}
+
 function deltaPct(actual: string | number | null | undefined, ref: string | number | null | undefined): number | null {
   const a = maybeNum(actual);
   const b = maybeNum(ref);
@@ -900,11 +910,11 @@ export default function SuiviConsoPage() {
       else noData += 1;
       if (st.gapPct !== null) { totalGap += st.gapPct; gapCount += 1; }
     }
-    const fact = statRows.reduce((a, r) => a + rowFacturee(r), 0);
-    const fms = statRows.reduce((a, r) => a + rowFmsMain(r), 0);
-    const solar = statRows.reduce((a, r) => a + rowSolar(r), 0);
-    const solarTarget = statRows.reduce((a, r) => a + rowSolarTarget(r), 0);
-    const estim = statRows.reduce((a, r) => a + rowEstim(r), 0);
+    const fact = sommeOuNull(statRows, (r) => r.conso_facturee_kwh ?? r.conso_kwh);
+    const fms = sommeOuNull(statRows, (r) => maybeNum(r.fms_grid_kwh) ?? maybeNum(r.fms_acm_kwh));
+    const solar = sommeOuNull(statRows, (r) => r.solar_kwh);
+    const solarTarget = sommeOuNull(statRows, (r) => r.solar_target_kwh ?? r.solar_target);
+    const estim = sommeOuNull(statRows, (r) => r.conso_estimee_kwh);
     const withFms = statRows.filter((r) => rowFmsMain(r) > 0).length;
     const withEstim = statRows.filter((r) => rowEstim(r) > 0).length;
     return { fact, fms, solar, solarTarget, estim, withFms, withEstim, ok, nok, noTarget, noData, avgGapTarget: gapCount ? totalGap / gapCount : null };

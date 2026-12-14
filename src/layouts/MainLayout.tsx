@@ -1,5 +1,7 @@
 // src/layouts/MainLayout.tsx
+import { Suspense } from "react";
 import { Outlet } from "react-router-dom";
+import { PageLoading } from "@/routes/lazyPage";
 import { RouteErrorBoundary } from "@/components/ErrorBoundary";
 import { UpdateWatcher } from "@/components/UpdateWatcher";
 import Sidebar from "@/layouts/Sidebar";
@@ -56,7 +58,7 @@ export default function MainLayout() {
 
       <div className="main-area">
         <main className="page-content">
-          <RouteErrorBoundary><Outlet /></RouteErrorBoundary>
+          <RouteErrorBoundary><Suspense fallback={<PageLoading />}><Outlet /></Suspense></RouteErrorBoundary>
           <UpdateWatcher />
         </main>
       </div>

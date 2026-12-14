@@ -272,14 +272,17 @@ function EditableStatusCell({ row }: { row: SonatelInvoice }) {
   }
 
   return (
-    <span
+    // Vrai bouton : atteignable au clavier (Tab, Entrée) et annoncé par les lecteurs d'écran.
+    <button
+      type="button"
       title="Cliquer pour modifier"
+      aria-label="Modifier le statut de certification"
       onClick={() => setEditing(true)}
-      style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+      style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
     >
       <StatusPill v={current as any} />
-      <span style={{ fontSize: 10, color: COLORS.slate400 }}>✎</span>
-    </span>
+      <span aria-hidden style={{ fontSize: 10, color: COLORS.slate400 }}>✎</span>
+    </button>
   );
 }
 
@@ -324,6 +327,8 @@ function EditablePaymentCell({ row }: { row: SonatelInvoice }) {
           outline: "none",
         }}
       >
+        {/* Statut non défini : sans cette option la liste affichait « Payée » et choisir « Payée » ne changeait rien. */}
+        {!current && <option value="" disabled>Choisir…</option>}
         <option value="PAID">Payée</option>
         <option value="UNPAID">Impayée</option>
         <option value="OUT_OF_SCOPE">Hors scope</option>
@@ -332,14 +337,17 @@ function EditablePaymentCell({ row }: { row: SonatelInvoice }) {
   }
 
   return (
-    <span
+    // Vrai bouton : atteignable au clavier (Tab, Entrée) et annoncé par les lecteurs d'écran.
+    <button
+      type="button"
       title="Cliquer pour modifier"
+      aria-label="Modifier le statut de paiement"
       onClick={() => setEditing(true)}
-      style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+      style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
     >
       <PayPill value={current} updatedAt={row.payment_status_updated_at} />
-      <span style={{ fontSize: 10, color: COLORS.slate400 }}>✎</span>
-    </span>
+      <span aria-hidden style={{ fontSize: 10, color: COLORS.slate400 }}>✎</span>
+    </button>
   );
 }
 
@@ -349,7 +357,9 @@ export default function SonatelBillingPage() {
   const [tab, setTab] = useState<Tab>("INVOICES");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [paymentStatus, setPaymentStatus] = useState("PAID");
+  // Tous paiements par défaut : juste après un import, aucune facture n'a encore de statut de paiement et un filtre
+  // « Payée » affichait une liste vide alors que le montant HT au-dessus les comptait.
+  const [paymentStatus, setPaymentStatus] = useState("");
   const [site, setSite] = useState("");
   const [page, setPage] = useState(1);
   const [dateStart, setDateStart] = useState(defRange.start);

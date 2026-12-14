@@ -755,14 +755,21 @@ export default function BillingTrackingPage() {
 
   const fnpChartData = useMemo(() => {
     if (!fnpData?.rows) return [];
-    const byMonth: Record<string, { period: string; fnp_count: number; est_ht: number; sites: Set<string> }> = {};
+    // est_ht / est_ttc restent null tant qu'aucune facture du mois n'est estimable (site sans historique) :
+    // jamais « 0 », qui ferait croire à un montant nul (null ≠ 0).
+    const byMonth: Record<string, { period: string; fnp_count: number; estimees: number; est_ht: number | null; est_ttc: number | null; sites: Set<string> }> = {};
     for (const r of fnpData.rows) {
       if (!byMonth[r.period]) {
-        byMonth[r.period] = { period: r.period, fnp_count: 0, est_ht: 0, sites: new Set() };
+        byMonth[r.period] = { period: r.period, fnp_count: 0, estimees: 0, est_ht: null, est_ttc: null, sites: new Set() };
       }
-      byMonth[r.period].fnp_count += 1;
-      byMonth[r.period].est_ht += r.est_montant_ht ? Number(r.est_montant_ht) : 0;
-      byMonth[r.period].sites.add(r.site_id);
+      const m = byMonth[r.period];
+      m.fnp_count += 1;
+      if (r.est_montant_ht != null) {
+        m.estimees += 1;
+        m.est_ht = (m.est_ht ?? 0) + Number(r.est_montant_ht);
+        if (r.est_montant_ttc != null) m.est_ttc = (m.est_ttc ?? 0) + Number(r.est_montant_ttc);
+      }
+      m.sites.add(r.site_id);
     }
     return Object.values(byMonth)
       .sort((a, b) => a.period.localeCompare(b.period))
@@ -1226,18 +1233,22 @@ export default function BillingTrackingPage() {
                       </thead>
                       <tbody>
                         {fnpChartData.map((r, i) => {
-                          const monthRows = fnpData?.rows.filter((row) => row.period === r.period) ?? [];
-                          const estTtc = monthRows.reduce((s, row) => s + (row.est_montant_ttc ? Number(row.est_montant_ttc) : 0), 0);
+                          const partiel = r.estimees > 0 && r.estimees < r.fnp_count
+                            ? <span style={{ color: C.slate[500], fontWeight: 600 }} title="Factures sans historique : non estimables"> ({r.estimees}/{r.fnp_count})</span>
+                            : null;
+                          const montant = (v: number | null) => v == null
+                            ? <span style={{ color: C.slate[400], fontWeight: 600, fontFamily: "inherit" }} title="Aucun historique de facture pour estimer ce mois">Non estimable</span>
+                            : <>{fmtM(v)} <Badge tone="warn">EST</Badge>{partiel}</>;
                           return (
                             <tr key={r.period} className="btp-row" style={{ borderBottom: `1px solid ${C.slate[100]}`, background: i % 2 === 0 ? "#fff" : C.slate[50] }}>
                               <td style={{ padding: "8px 12px", fontWeight: 900, color: C.nok.main, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{r.label}</td>
                               <td style={{ padding: "8px 12px" }}><Badge tone="nok">{r.fnp_count}</Badge></td>
                               <td style={{ padding: "8px 12px", color: C.slate[600] }}>{r.sites_count}</td>
                               <td style={{ padding: "8px 12px", fontWeight: 900, color: C.slate[900], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                                {fmtM(r.est_ht)} <Badge tone="warn">EST</Badge>
+                                {montant(r.est_ht)}
                               </td>
                               <td style={{ padding: "8px 12px", fontWeight: 800, color: C.blue[700], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                                {fmtM(estTtc)} <Badge tone="warn">EST</Badge>
+                                {montant(r.est_ttc)}
                               </td>
                             </tr>
                           );

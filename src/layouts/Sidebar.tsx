@@ -1,103 +1,12 @@
 // src/layouts/Sidebar.tsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import {
-  Home, User, Menu, X, Receipt,
-  ChevronLeft, ChevronRight, Settings2, ShieldCheck,
-  Calculator, Zap, BarChart2, AlertTriangle, Server,
-  Building2,TrendingUp, DollarSign,
-  BrainCircuit,
-  Fuel,
-  ClipboardList,
-  TrendingDown,
-  LogOut,
-  LayoutDashboard, BookOpen, CreditCard, MapPin, FileText, FileX, Leaf, Cpu, Coins, Repeat, FileCheck, FileSearch, ListChecks,
-} from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu, X } from "lucide-react";
 import camusatLogo from "@/assets/images/camusat-logo.png";
 import { useAuth } from "@/auth/AuthContext";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
-type Section = "ANALYSE" | "FACTURATION" | "CONSO & ESTIMATION" | "SUIVI CARBURANT" | "PILOTAGE GRID" | "MODULES" | "ADMINISTRATION" | "RÉSEAU";
-type LinkItem = {
-  to: string; label: string; icon: React.ReactNode;
-  adminOnly?: boolean; section?: Section; end?: boolean;
-  comingSoon?: boolean;
-};
-
-const LINKS: LinkItem[] = [
-  // ── ANALYSE ─────────────────────────────────────────────────────────────────
-  { to: "/dashboard",              icon: <Home />,         label: "Dashboard",                  section: "ANALYSE",        end: true },
-
-  // ── FACTURATION ──────────────────────────────────────────────────────────────
-  { to: "/billing/suivi", icon: <TrendingUp />, label: "Suivi Facturation", section: "FACTURATION", end: true },
-  
-  { to: "/certification",          icon: <ShieldCheck />,  label: "Certification",              section: "FACTURATION",    end: true },
-  // Dossier Améliorations v1.1 : synthèse, exigences, changements (les fonctions restent dans leurs écrans)
-  { to: "/dossier-grid-v11",       icon: <ListChecks />,   label: "Dossier GRID v1.1",          section: "FACTURATION" },
-  // Sidebar.tsx — dans LINKS
-  { to: "/modules/evaluation-financiere", icon: <DollarSign />, label: "Évaluation Financière", section: "FACTURATION" },
-  { to: "/modules/dashboard-marge", icon: <TrendingDown />, label: "Dashboard Marge", section: "FACTURATION" },
-  { to: "/billing/sonatel",        icon: <Receipt />,      label: "Base Factures",            section: "FACTURATION",    end: true },
-
-
-   // ── CONSO & ESTIMATION ──────────────────────────────────────────────────────────────────
-  { to: "/financial/suivi-conso", icon: <BarChart2 />, label: "Suivi Conso", section: "CONSO & ESTIMATION", end: true },
-  { to: "/modules/estimation", icon: <Calculator />,   label: "Estimation", section: "CONSO & ESTIMATION", end: true },
-
-  { to: "/modules/prediction", icon: <BrainCircuit />, label: "Prédiction IA", section: "CONSO & ESTIMATION", end: true },
-  // ── SUIVI CARBURANT — sous-rubriques (le contenu s'affiche à droite) ─────────────────────────────────
-  { to: "/modules/suivi-carburant/dashboard",           icon: <LayoutDashboard />, label: "Dashboard",             section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/consommations",       icon: <Fuel />,            label: "Suivis Consommations",  section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/controle-cph",        icon: <Cpu />,             label: "Contrôle CPH",          section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/validation-conso",    icon: <ShieldCheck />,     label: "Validation conso",      section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/stock",               icon: <ClipboardList />,   label: "Suivis Stock",          section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/commandes",           icon: <Receipt />,         label: "Commandes",             section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/estimation-commande", icon: <Calculator />,      label: "Estimation commande",   section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/configuration",       icon: <Settings2 />,       label: "Configuration",         section: "SUIVI CARBURANT" },
-  { to: "/modules/suivi-carburant/documentation",       icon: <BookOpen />,        label: "Documentations",        section: "SUIVI CARBURANT" },
-
-  // ── PILOTAGE GRID — les 11 parties du fichier, le contenu s'affiche à droite ────────────────────────
-  { to: "/pilotage-grid/synthese",               icon: <LayoutDashboard />, label: "Synthèse",                section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/paiements",              icon: <CreditCard />,      label: "Paiements",               section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/sites",                  icon: <MapPin />,          label: "Sites",                   section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/fiche-site",             icon: <FileText />,        label: "Fiche site",              section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/non-parvenues",          icon: <FileX />,           label: "Non parvenues",           section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/sites-demandes",         icon: <FileSearch />,      label: "Sites demandés",          section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/efficacite-energetique", icon: <Leaf />,            label: "Efficacité énergétique",  section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/config-nouvelle-baie",   icon: <Cpu />,             label: "Config Nouvelle Baie",    section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/redevance",              icon: <Coins />,           label: "Redevance",               section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/changements-de-tarif",   icon: <Repeat />,          label: "Changements de tarif",    section: "PILOTAGE GRID" },
-  { to: "/pilotage-grid/contrats-et-controles",  icon: <FileCheck />,       label: "Contrats et contrôles",   section: "PILOTAGE GRID" },
-
-  // ── MODULES ──────────────────────────────────────────────────────────────────
-  {
-    to: "/modules/optimisation",
-    icon: <Zap />,
-    label: "Optim. Puissance & Tarif",
-    section: "MODULES",
-    comingSoon: false,
-    end: true,
-  },
-  { 
-    to: "/modules/suivi-penalites",
-    icon: <AlertTriangle />,
-    label: "Suivi Pénalités",
-    section: "MODULES",
-    end: true,
-    comingSoon: false,
-  },
-
-
-  // ── ADMINISTRATION ───────────────────────────────────────────────────────────
-  { to: "/users",                  icon: <User />,         label: "Utilisateurs",               section: "ADMINISTRATION", adminOnly: true },
-  { to: "/billing/sonatel/config", icon: <Settings2 />,    label: "Config Sonatel",             section: "ADMINISTRATION", adminOnly: true },
-  { to: "/admin/sites", icon: <Building2 />, label: "Gestion des sites", section: "ADMINISTRATION", adminOnly: true },
-];
-
-// Menu minimal pour le rôle Back Office — pas d'accès aux modules financiers/certification/etc.
-const BO_LINKS: LinkItem[] = [
-  { to: "/bo/workspace", icon: <ClipboardList />, label: "Analyses BO", section: "MODULES", end: true },
-];
+import { ACCUEIL, ADMINISTRATION, BO_LIENS, DOMAINES, domaineCourant, type NavDomaine, type NavLien } from "./navigation";
 
 const W  = 272;
 const WC = 72;
@@ -146,6 +55,89 @@ function SectionLabel({ title, collapsed }: { title: string; collapsed: boolean 
       userSelect: "none",
     }}>
       {title}
+    </div>
+  );
+}
+
+// ─── Liste de liens (accueil, administration, Back Office) ─────────────────────
+function Liste({ liens, collapsed }: { liens: NavLien[]; collapsed: boolean }) {
+  return (
+    <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+      {liens.map((l) => (
+        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} />
+      ))}
+    </ul>
+  );
+}
+
+function Bloc({ titre, liens, collapsed }: { titre?: string; liens: NavLien[]; collapsed: boolean }) {
+  return (
+    <div>
+      {titre && <SectionLabel title={titre} collapsed={collapsed} />}
+      <Liste liens={liens} collapsed={collapsed} />
+      <div style={{ height: 1, background: "rgba(255,255,255,.05)", margin: "8px 2px 0" }} />
+    </div>
+  );
+}
+
+// ─── Domaine métier (GRID / FUEL) : en-tête repliable, puis ses rubriques ─────
+const CLE_DOMAINES = "enertrack:menu-domaines";
+
+/** Domaines ouverts : choix de l'utilisateur gardé d'une visite à l'autre ; le domaine de l'écran ouvert est toujours déplié. */
+function useDomainesOuverts() {
+  const { pathname } = useLocation();
+  const [choix, setChoix] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(CLE_DOMAINES) || "{}"); } catch { return {}; }
+  });
+  const courant = domaineCourant(pathname);
+  useEffect(() => {
+    if (courant && choix[courant] === false) setChoix((c) => ({ ...c, [courant]: true }));
+  }, [courant]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { try { localStorage.setItem(CLE_DOMAINES, JSON.stringify(choix)); } catch { /* stockage indisponible */ } }, [choix]);
+  return {
+    ouvert: (id: NavDomaine["id"]) => choix[id] ?? true,
+    basculer: (id: NavDomaine["id"]) => setChoix((c) => ({ ...c, [id]: !(c[id] ?? true) })),
+  };
+}
+
+function DomaineMenu({ domaine, collapsed, ouvert, basculer }: {
+  domaine: NavDomaine; collapsed: boolean; ouvert: boolean; basculer: () => void;
+}) {
+  const zone = `menu-domaine-${domaine.id}`;
+  // Barre réduite : pas de repli, un trait de la couleur du domaine sépare les icônes de GRID et de FUEL.
+  if (collapsed) {
+    return (
+      <div aria-label={domaine.titre} role="group">
+        <div title={`${domaine.titre} — ${domaine.sousTitre}`} style={{ height: 3, borderRadius: 3, background: domaine.couleur, opacity: .7, margin: "12px 14px 6px" }} />
+        {domaine.rubriques.map((r) => <Liste key={r.titre} liens={r.liens} collapsed />)}
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" onClick={basculer} aria-expanded={ouvert} aria-controls={zone}
+        style={{
+          all: "unset", boxSizing: "border-box", cursor: "pointer", width: "100%", display: "flex", alignItems: "center", gap: 10,
+          padding: "9px 10px", borderRadius: 12, background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.08)",
+        }}>
+        <span aria-hidden style={{ width: 30, height: 30, borderRadius: 9, display: "grid", placeItems: "center", background: `${domaine.couleur}26`, color: domaine.couleur }}
+          className="[&_svg]:h-[16px] [&_svg]:w-[16px]">{domaine.icon}</span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 13, fontWeight: 800, letterSpacing: ".12em", color: "#fff" }}>{domaine.titre}</span>
+          <span style={{ display: "block", fontSize: 10.5, color: "rgba(255,255,255,.45)" }}>{domaine.sousTitre}</span>
+        </span>
+        <ChevronDown aria-hidden style={{ width: 16, height: 16, color: "rgba(255,255,255,.55)", transform: ouvert ? "none" : "rotate(-90deg)", transition: "transform .18s" }} />
+      </button>
+      {ouvert && (
+        <div id={zone} style={{ borderLeft: `2px solid ${domaine.couleur}40`, marginLeft: 12, paddingLeft: 6 }}>
+          {domaine.rubriques.map((r) => (
+            <div key={r.titre}>
+              <SectionLabel title={r.titre} collapsed={false} />
+              <Liste liens={r.liens} collapsed={false} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -262,40 +254,15 @@ function Inner({
   const role = user?.role || "analyst";
   const isCol = mode === "desktop" ? collapsed : false;
 
-  const visible = useMemo(
-    () => role === "bo" ? BO_LINKS : LINKS.filter(l => !l.adminOnly || role === "admin"),
-    [role]
-  );
-
-  const groups = useMemo(() => {
-    const m: Record<Section, LinkItem[]> = {
-      ANALYSE: [],
-      FACTURATION: [],
-      "CONSO & ESTIMATION": [],
-      "SUIVI CARBURANT": [],
-      "PILOTAGE GRID": [],
-      MODULES: [],
-      ADMINISTRATION: [],
-      "RÉSEAU": [],
-    };
-
-    for (const l of visible) {
-      m[l.section || "ANALYSE"].push(l);
-    }
-
-    return m;
-  }, [visible]);
-
-  const sections: Section[] = [
-    "ANALYSE",
-    "FACTURATION",
-    "CONSO & ESTIMATION",
-    "SUIVI CARBURANT",
-    "PILOTAGE GRID",
-    "MODULES",
-    "ADMINISTRATION",
-    "RÉSEAU",
-  ];
+  const isBo = role === "bo";
+  const admin = useMemo(() => ADMINISTRATION.filter((l) => !l.adminOnly || role === "admin"), [role]);
+  const domaines = useDomainesOuverts();
+  // Le lien de l'écran ouvert reste visible dans le menu (ex. une page FUEL sous les 22 liens GRID).
+  const navRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('a[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [pathname]);
 
   
 
@@ -378,29 +345,21 @@ function Inner({
       )}
 
       {/* ── Nav */}
-      <nav style={{
+      <nav ref={navRef} aria-label="Menu principal" style={{
         flex: 1, overflowY: "auto", padding: "4px 8px 8px",
         scrollbarWidth: "none",
       }}>
-        {sections.map(sec => {
-          const items = groups[sec];
-          if (!items.length) return null;
-          return (
-            <div key={sec}>
-              <SectionLabel title={sec} collapsed={isCol} />
-              <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
-                {items.map(l => (
-                  <NavItem
-                    key={l.to} to={l.to} icon={l.icon} label={l.label}
-                    collapsed={isCol} adminOnly={l.adminOnly} end={l.end}
-                    comingSoon={l.comingSoon}
-                  />
-                ))}
-              </ul>
-              <div style={{ height: 1, background: "rgba(255,255,255,.05)", margin: "8px 2px 0" }}/>
-            </div>
-          );
-        })}
+        {isBo ? (
+          <Bloc titre="Back Office" liens={BO_LIENS} collapsed={isCol} />
+        ) : (
+          <>
+            <Bloc liens={ACCUEIL} collapsed={isCol} />
+            {DOMAINES.map((d) => (
+              <DomaineMenu key={d.id} domaine={d} collapsed={isCol} ouvert={domaines.ouvert(d.id)} basculer={() => domaines.basculer(d.id)} />
+            ))}
+            {admin.length > 0 && <Bloc titre="Administration" liens={admin} collapsed={isCol} />}
+          </>
+        )}
       </nav>
 
       {/* ── User footer (clique = déconnexion, seul accès logout depuis le retrait du Header) */}

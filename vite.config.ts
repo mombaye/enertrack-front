@@ -21,6 +21,19 @@ export default defineConfig({
     },
   ],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  build: {
+    rollupOptions: {
+      output: {
+        // React dans un fichier à part : gardé en cache par le navigateur d'un déploiement à l'autre.
+        // Les autres bibliothèques (graphiques, Excel…) sont découpées par Rollup selon les écrans qui s'en servent :
+        // les regrouper à la main les faisait télécharger dès la page de connexion.
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return 'react';
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     globals: true,
     environment: 'jsdom',

@@ -302,6 +302,8 @@ export default function InvoicesImportPage() {
     qc.invalidateQueries({ queryKey: ["sb-invoices"] });
     qc.invalidateQueries({ queryKey: ["sb-monthly"] });
     qc.invalidateQueries({ queryKey: ["sb-contract-months"] });
+    // Les issues sont enregistrées en fin d'import : la liste lue au lancement (vide) doit être relue.
+    qc.invalidateQueries({ queryKey: ["sb-batch-issues", batch.id] });
     if (batch.task_status === "SUCCESS") {
       const meta = batch.task_meta as ImportResult | null;
       toast.success(

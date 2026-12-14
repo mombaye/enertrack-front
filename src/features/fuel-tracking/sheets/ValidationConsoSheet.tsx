@@ -68,8 +68,27 @@ export function ValidationConsoSheet() {
   const [siteId, setSiteId] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const runsQ = useQuery({ queryKey: ["validation-runs", mois], queryFn: () => getValidationRuns(mois) });
+  // Après « Lancer un run » : la liste est relue toutes les 4 s jusqu'à l'arrivée du nouveau run (au plus 10 min),
+  // au lieu de demander à l'utilisateur d'actualiser lui-même.
+  const [attente, setAttente] = useState<{ dernierId: number; depuis: number } | null>(null);
+  const runsQ = useQuery({
+    queryKey: ["validation-runs", mois],
+    queryFn: () => getValidationRuns(mois),
+    refetchInterval: attente ? 4000 : false,
+  });
   const runs = runsQ.data?.runs ?? [];
+  useEffect(() => {
+    if (!attente) return;
+    const nouveau = runs.find(r => r.id > attente.dernierId);
+    if (nouveau) {
+      setAttente(null);
+      setRunId(nouveau.id);
+      setMsg(`Run ${mois} terminé.`);
+    } else if (Date.now() - attente.depuis > 10 * 60_000) {
+      setAttente(null);
+      setMsg(`Run ${mois} toujours en cours après 10 min : cliquez sur « Actualiser » plus tard.`);
+    }
+  }, [runsQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 14/12/2026 : garder le run choisi tant qu'il est dans la liste (le rafraîchissement ne ramène plus au dernier run).
     setRunId(prev => (prev !== null && runs.some(r => r.id === prev) ? prev : runs.length ? runs[0].id : null));
@@ -88,7 +107,10 @@ export function ValidationConsoSheet() {
 
   const launch = useMutation({
     mutationFn: () => launchValidationRun(mois),
-    onSuccess: () => setMsg(`Run ${mois} lancé en tâche de fond : actualisez dans quelques minutes.`),
+    onSuccess: () => {
+      setMsg(`Run ${mois} en cours de calcul…`);
+      setAttente({ dernierId: runs.reduce((m, r) => Math.max(m, r.id), 0), depuis: Date.now() });
+    },
     onError: (e) => setMsg(errText(e)),
   });
   const lock = useMutation({

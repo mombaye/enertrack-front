@@ -11,7 +11,7 @@
 //   - Stock       : à venir.
 //   - Commande    : à venir.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { BarChart3, Calculator, Calendar, Droplets, Fuel, Gauge, LayoutGrid, RefreshCw, Warehouse } from "lucide-react";
@@ -27,16 +27,19 @@ import {
 
 import { FT } from "./theme";
 import { GLOBAL_STYLES } from "./ui";
-import { ConsommationSheet } from "./sheets/ConsommationSheet";
-import { DashboardSheet } from "./sheets/DashboardSheet";
-import { StockSheet } from "./sheets/StockSheet";
-import { CommandeSheet } from "./sheets/CommandeSheet";
-import { EstimationSheet } from "./sheets/EstimationSheet";
-import { ControleCphSheet } from "./sheets/ControleCphSheet";
-import { ValidationConsoSheet } from "./sheets/ValidationConsoSheet";
-import { ConfigurationSheet } from "./sheets/ConfigurationSheet";
-import { DocumentationSheet } from "./sheets/DocumentationSheet";
 import { ConsoPeriodPicker, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
+import { lazyPage, PageLoading } from "@/routes/lazyPage";
+
+// Un fichier par onglet : seul le code de l'onglet ouvert est téléchargé.
+const ConsommationSheet = lazyPage(() => import("./sheets/ConsommationSheet").then((m) => ({ default: m.ConsommationSheet })));
+const DashboardSheet = lazyPage(() => import("./sheets/DashboardSheet").then((m) => ({ default: m.DashboardSheet })));
+const StockSheet = lazyPage(() => import("./sheets/StockSheet").then((m) => ({ default: m.StockSheet })));
+const CommandeSheet = lazyPage(() => import("./sheets/CommandeSheet").then((m) => ({ default: m.CommandeSheet })));
+const EstimationSheet = lazyPage(() => import("./sheets/EstimationSheet").then((m) => ({ default: m.EstimationSheet })));
+const ControleCphSheet = lazyPage(() => import("./sheets/ControleCphSheet").then((m) => ({ default: m.ControleCphSheet })));
+const ValidationConsoSheet = lazyPage(() => import("./sheets/ValidationConsoSheet").then((m) => ({ default: m.ValidationConsoSheet })));
+const ConfigurationSheet = lazyPage(() => import("./sheets/ConfigurationSheet").then((m) => ({ default: m.ConfigurationSheet })));
+const DocumentationSheet = lazyPage(() => import("./sheets/DocumentationSheet").then((m) => ({ default: m.DocumentationSheet })));
 
 export type MainTab = "DASHBOARD" | "CONSOMMATION" | "CPH" | "VALIDATION" | "STOCK" | "COMMANDE" | "ESTIMATION" | "CONFIGURATION" | "DOCUMENTATION";
 
@@ -315,6 +318,7 @@ export default function FuelTrackingPage() {
 
         </div>
 
+        <Suspense fallback={<PageLoading />}>
         {activeTab === "DASHBOARD" && (
           <div className="ft-fade">
             <DashboardSheet
@@ -420,6 +424,7 @@ export default function FuelTrackingPage() {
             <DocumentationSheet />
           </div>
         )}
+        </Suspense>
       </div>
     </>
   );

@@ -1,48 +1,52 @@
 // App.tsx
+import { Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { RouteGuard } from "@/routes/RouteGuard";
 import MainLayout from "@/layouts/MainLayout";
 import LoginPage from "@/pages/LoginPage";
-import DashboardPage from "@/pages/DashboardPage";
-import InvoicesPage from "@/pages/InvoicesPage";
-import SonatelBillingPage from "@/pages/SonatelBillingPage";
 
-import SonatelConfigPage from "@/features/sonatelBilling/admin/SonatelConfigPage";
-import TariffRatesAdminPage from "@/features/sonatelBilling/admin/TariffRatesAdminPage";
-import ContractSiteLinksAdminPage from "@/features/sonatelBilling/admin/ContractSiteLinksAdminPage";
-import BillingComputePage from "@/features/sonatelBilling/admin/BillingComputePage";
-import InvoicesImportPage from "./features/sonatelBilling/InvoicesImportPage";
-import StatusUpdateImportPage from "@/features/sonatelBilling/admin/StatusUpdateImportPage";
 
 // ✅ Module Certification
-import CertificationPage from "@/features/certification/CertificationPage";
 
 // ✅ Suivi Facturation
-import BillingTrackingPage from "@/pages/BillingTrackingPage";
 
 // ✅ NOUVEAU — Module Estimation
-import EstimationPage from "@/features/estimation/EstimationPage";
 
 import { ToastContainer } from "react-toastify";
 import { AuthProvider } from "@/auth/AuthContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import UsersPage from "./features/users/Userspage";
 import ComingSoonPage from "./components/Comingsoonpage";
 import { AlertTriangle, BarChart2, Server, Zap } from "lucide-react";
-import AdminSitesPage from "./features/sites/admin/AdminSitesPage";
-import FinancialPage from "./features/financial/FinancialPage";
-import MargeDashboardPage from "./features/marge-dashboard/MargeDashboardPage";
-import SuiviConsoPage from "./features/suivi-conso/SuiviConsoPage";
-import PredictionPage from "./features/prediction/PredictionPage";
-import OptimizationPage from "./features/optimization/OptimizationPage";
-import PenaltyTrackingPage from "./features/penalties/PenaltyTrackingPage";
-import FuelTrackingPage from "./features/fuel-tracking/FuelTrackingPage";
-import PilotageGridPage from "./features/pilotage-grid/PilotageGridPage";
 import { AppErrorBoundary } from "./components/ErrorBoundary";
-import BOWorkspacePage from "./features/bo-analysis/BOWorkspacePage";
-import DossierV11Page from "./features/grid-v11/DossierV11Page";
-import GridParametersPanel from "./features/grid-v11/GridParametersPanel";
 import { AncienneRubriqueV11 } from "./routes/AncienneRubriqueV11";
+import { lazyPage, PageLoading } from "./routes/lazyPage";
+
+// Un fichier par écran : seul le code de l'écran ouvert est téléchargé (voir routes/lazyPage.tsx).
+const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"));
+const InvoicesPage = lazyPage(() => import("@/pages/InvoicesPage"));
+const SonatelBillingPage = lazyPage(() => import("@/pages/SonatelBillingPage"));
+const SonatelConfigPage = lazyPage(() => import("@/features/sonatelBilling/admin/SonatelConfigPage"));
+const TariffRatesAdminPage = lazyPage(() => import("@/features/sonatelBilling/admin/TariffRatesAdminPage"));
+const ContractSiteLinksAdminPage = lazyPage(() => import("@/features/sonatelBilling/admin/ContractSiteLinksAdminPage"));
+const BillingComputePage = lazyPage(() => import("@/features/sonatelBilling/admin/BillingComputePage"));
+const InvoicesImportPage = lazyPage(() => import("./features/sonatelBilling/InvoicesImportPage"));
+const StatusUpdateImportPage = lazyPage(() => import("@/features/sonatelBilling/admin/StatusUpdateImportPage"));
+const CertificationPage = lazyPage(() => import("@/features/certification/CertificationPage"));
+const BillingTrackingPage = lazyPage(() => import("@/pages/BillingTrackingPage"));
+const EstimationPage = lazyPage(() => import("@/features/estimation/EstimationPage"));
+const UsersPage = lazyPage(() => import("./features/users/Userspage"));
+const AdminSitesPage = lazyPage(() => import("./features/sites/admin/AdminSitesPage"));
+const FinancialPage = lazyPage(() => import("./features/financial/FinancialPage"));
+const MargeDashboardPage = lazyPage(() => import("./features/marge-dashboard/MargeDashboardPage"));
+const SuiviConsoPage = lazyPage(() => import("./features/suivi-conso/SuiviConsoPage"));
+const PredictionPage = lazyPage(() => import("./features/prediction/PredictionPage"));
+const OptimizationPage = lazyPage(() => import("./features/optimization/OptimizationPage"));
+const PenaltyTrackingPage = lazyPage(() => import("./features/penalties/PenaltyTrackingPage"));
+const FuelTrackingPage = lazyPage(() => import("./features/fuel-tracking/FuelTrackingPage"));
+const PilotageGridPage = lazyPage(() => import("./features/pilotage-grid/PilotageGridPage"));
+const BOWorkspacePage = lazyPage(() => import("./features/bo-analysis/BOWorkspacePage"));
+const DossierV11Page = lazyPage(() => import("./features/grid-v11/DossierV11Page"));
+const GridParametersPanel = lazyPage(() => import("./features/grid-v11/GridParametersPanel"));
 
 const queryClient = new QueryClient();
 
@@ -52,6 +56,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <AppErrorBoundary>
+          <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<LoginPage />} />
@@ -179,7 +184,10 @@ export default function App() {
 
               </Route>
             </Route>
+            {/* Adresse inconnue (lien ancien ou mal saisi) : retour au tableau de bord (ou à la connexion), jamais une page blanche. */}
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
+          </Suspense>
           </AppErrorBoundary>
         </BrowserRouter>
 

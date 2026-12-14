@@ -11,6 +11,9 @@ const signed = (v: number | null | undefined, d = 0) => (v === null || v === und
 export function ConsoDashboardCard({ onOpen }: { onOpen?: () => void }) {
   const q = useQuery({ queryKey: ["consommations-dashboard"], queryFn: () => getConsommations({ page_size: 1 }), staleTime: 60_000 });
   const d = q.data;
+  // Sans bilan calculé, l'API répond { detail, rows: [], periode: null } sans indicateurs : ce n'est pas une
+  // API d'ancienne version (faux message « redémarrez le backend » constaté le 14/12/2026).
+  const sansBilan = !!d && !d.kpis && !d.periode;
   const compatible = !!(d?.kpis as { variation?: unknown } | undefined)?.variation;
   const k = compatible ? d?.kpis : undefined;
   const A = d?.aide ?? {};
@@ -45,7 +48,8 @@ export function ConsoDashboardCard({ onOpen }: { onOpen?: () => void }) {
         </div>
         {onOpen && <button type="button" onClick={onOpen} style={{ fontSize: 12, fontWeight: 800, padding: "7px 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, cursor: "pointer" }}>Ouvrir Suivis Consommations</button>}
       </div>
-      {d && !compatible && <div role="alert" style={{ color: FT.orange, fontSize: 12.5, fontWeight: 700 }}>Version de l'API incompatible : redémarrez le backend sur la dernière version.</div>}
+      {sansBilan && <div role="status" style={{ color: FT.textMid, fontSize: 12.5 }}>{d?.detail ?? "Aucun bilan de stock calculé."}</div>}
+      {d && !sansBilan && !compatible && <div role="alert" style={{ color: FT.orange, fontSize: 12.5, fontWeight: 700 }}>Version de l'API incompatible : redémarrez le backend sur la dernière version.</div>}
       {q.isError && <div role="alert" style={{ color: FT.red, fontSize: 12.5, fontWeight: 700 }}>Synthèse indisponible (erreur serveur).</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
         {items.map(([label, value, sub, help]) => (
