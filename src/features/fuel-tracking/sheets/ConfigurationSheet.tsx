@@ -12,6 +12,7 @@ import { Card, EmptyState, Modal, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { actionBtn, Dash, fmtDateTime, StatusPill, tdStyle, thStyle } from "./stockRegistryUi";
 import { BaseGeCard } from "./BaseGeCard";
+import { BaseCuvesCard } from "./BaseCuvesCard";
 import { FiabiliteCapteursCard } from "./FiabiliteCapteursCard";
 import { GardiennageCard } from "./GardiennageCard";
 import { TargetsFuelGridCard } from "./TargetsFuelGridCard";
@@ -423,6 +424,7 @@ export function ConfigurationSheet() {
         </Modal>
       )}
       <BaseGeCard />
+      <BaseCuvesCard />
       <FiabiliteCapteursCard />
       <GardiennageCard />
       <TargetsFuelGridCard />
