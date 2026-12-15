@@ -1229,7 +1229,7 @@ export async function createGuardScope(body: { site_id: string; provider: "LOLIF
   return data;
 }
 
-export type ImportSourceType = "ENOC" | "LOLIFORCE" | "SCSS" | "CLOSING" | "HISTORICAL_REFUELING" | "TANK_MODELS" | "TARGET_FUEL" | "TERRAIN_MENSUEL" | "BASE_GE" | "FIABILITE_CAPTEURS";
+export type ImportSourceType = "ENOC" | "LOLIFORCE" | "SCSS" | "CLOSING" | "HISTORICAL_REFUELING" | "TANK_MODELS" | "TARGET_FUEL" | "TERRAIN_MENSUEL" | "BASE_GE" | "BASE_CUVES" | "FIABILITE_CAPTEURS";
 export type ImportBatchStatus = "RECEIVED" | "PROCESSING" | "VALIDATION_REQUIRED" | "ACCEPTED" | "REJECTED" | "FAILED";
 
 export type StockImportBatch = {
