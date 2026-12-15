@@ -55,6 +55,9 @@ export interface EstimationResult {
   acm_conso_kwh: string | null;
   grid_disponible: boolean;
   grid_conso_kwh: string | null;
+  grid_nb_points?: number | null;
+  target_conso_kwh?: string | null;
+  theorique_conso_kwh?: string | null;
   fiabilite_grid: "CORRECT" | "NOT_CORRECT" | "MISSING" | "NA";
   fiabilite_ratio: string | null;
   histo_disponible: boolean;
@@ -133,6 +136,17 @@ export const fetchResults = async (batchId: number, page: number, source?: strin
     params: { batch: batchId, page, page_size: 25, ...(source ? { source } : {}) },
   });
   return data;
+};
+
+/** Tous les résultats d'un lot en une fois (le serveur accepte page_size ≤ 10 000) : onglet « Détail du calcul ». */
+export const fetchAllResults = async (batchId: number): Promise<EstimationResult[]> => {
+  const all: EstimationResult[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await api.get<{ results: EstimationResult[]; count: number; next?: string | null }>(
+      "/estimation/results/", { params: { batch: batchId, page, page_size: 5000 } });
+    all.push(...data.results);
+    if (!data.results.length || all.length >= data.count) return all;
+  }
 };
 
 /** Arrête un lot en attente / en cours : il passe « Échoué » et le mois peut être relancé. */

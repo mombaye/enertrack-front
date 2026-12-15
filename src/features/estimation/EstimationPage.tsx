@@ -14,6 +14,7 @@ import * as XLSX from "xlsx";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
+import DetailCalculTab from "@/features/estimation/DetailCalculTab";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import {
@@ -590,7 +591,7 @@ function ComparisonTab({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-const ESTIMATION_TABS = ["resultats", "comparaison", "controle", "coefficients"] as const;
+const ESTIMATION_TABS = ["resultats", "detail", "comparaison", "controle", "coefficients"] as const;
 type EstimationTab = typeof ESTIMATION_TABS[number];
 
 export default function EstimationPage() {
@@ -1176,6 +1177,7 @@ export default function EstimationPage() {
                       <div style={{ display: "flex", gap: 0 }}>
                         {([
                           { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
+                          { key: "detail",      label: "Détail du calcul", icon: <Activity size={13}/> },
                           { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
                           { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
                           { key: "coefficients", label: "Coefficients K · S · F", icon: <Calculator size={13}/> },
@@ -1341,6 +1343,7 @@ export default function EstimationPage() {
                     {/* ── Onglet Contrôle a posteriori (ES-11 / C25) ─────── */}
                     {activeTab === "controle" && <ControleTab data={controleQ.data ?? null} isLoading={controleQ.isLoading} />}
                     {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
+                    {activeTab === "detail" && <DetailCalculTab batch={selectedBatch} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
                     {activeTab === "comparaison" && (
