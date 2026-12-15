@@ -101,6 +101,17 @@ export interface ControleIndicateurs {
   biais: number | null;
   ecart_median: number | null;
   part_10pct: number | null;
+  part_5pct?: number | null;
+}
+
+export interface ComparaisonMontants { nb_sites: number; estime_htva: number | null; certifie_htva: number | null; ecart: number | null }
+/** EnerTrack et fichier estimé importé, chacun face aux factures certifiées du mois. */
+export interface ComparaisonFacture {
+  fichier_importe: boolean;
+  seuil_correspondance?: number;
+  sites_fichier?: number;
+  sites_communs?: { enertrack: ControleIndicateurs; externe: ControleIndicateurs; montants: { enertrack: ComparaisonMontants; externe: ComparaisonMontants } };
+  par_source?: { enertrack: ControleIndicateurs; externe: ControleIndicateurs; montants: { enertrack: ComparaisonMontants; externe: ComparaisonMontants } };
 }
 
 export interface ControleAPosteriori {
@@ -112,7 +123,9 @@ export interface ControleAPosteriori {
   c25: { provision_htva: number; certifie_htva: number; ecart: number | null; tolerance: number; conforme: boolean | null };
   sites_sans_facture_certifiee: number;
   factures_non_certifiees: number;
-  sites: { site_id: string; etape: string | null; confiance: string | null; estime_kwh: number | null; facture_kwh: number | null; ecart: number | null }[];
+  sites: { site_id: string; etape: string | null; confiance: string | null; estime_kwh: number | null; facture_kwh: number | null; ecart: number | null;
+           externe_kwh?: number | null; ecart_externe?: number | null }[];
+  comparaison_facture?: ComparaisonFacture;
 }
 
 export const fetchControle = async (batchId: number): Promise<ControleAPosteriori> => {

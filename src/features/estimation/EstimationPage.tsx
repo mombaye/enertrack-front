@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import DetailCalculTab from "@/features/estimation/DetailCalculTab";
+import ComparaisonFactureBloc from "@/features/estimation/ComparaisonFactureBloc";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import {
@@ -130,7 +131,7 @@ function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; is
             écart {pct(data.c25.ecart, true)} (tolérance ±{(data.c25.tolerance * 100).toFixed(0)} %)
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr style={{ background: "#f8faff" }}>{["Site", "Étape", "Estimé", "Facturé", "Écart"].map(th)}</tr></thead>
+            <thead><tr style={{ background: "#f8faff" }}>{["Site", "Étape", "Estimé", "Facturé", "Écart", ...(data.comparaison_facture?.fichier_importe ? ["Fichier estimé", "Écart fichier"] : [])].map(th)}</tr></thead>
             <tbody>
               {data.sites.slice(0, 50).map(x => (
                 <tr key={x.site_id} style={{ borderBottom: "1px solid rgba(30,58,138,.05)" }}>
@@ -139,6 +140,10 @@ function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; is
                   <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.estime_kwh != null ? `${fmt.format(Math.round(x.estime_kwh))} kWh` : "—"}</td>
                   <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.facture_kwh != null ? `${fmt.format(Math.round(x.facture_kwh))} kWh` : "—"}</td>
                   <td style={{ padding: "7px 14px", fontSize: 12, color: x.ecart != null && Math.abs(x.ecart) > 0.1 ? "#dc2626" : "#0f172a" }}>{pct(x.ecart, true)}</td>
+                  {data.comparaison_facture?.fichier_importe && <>
+                    <td style={{ padding: "7px 14px", fontSize: 12 }}>{x.externe_kwh != null ? `${fmt.format(Math.round(x.externe_kwh))} kWh` : "—"}</td>
+                    <td style={{ padding: "7px 14px", fontSize: 12, color: x.ecart_externe != null && Math.abs(x.ecart_externe) > 0.1 ? "#dc2626" : "#0f172a" }}>{pct(x.ecart_externe, true)}</td>
+                  </>}
                 </tr>
               ))}
             </tbody>
@@ -724,7 +729,7 @@ export default function EstimationPage() {
   const controleQ = useQuery({
     queryKey: ["estimation-controle", selectedBatch?.id],
     queryFn:  () => fetchControle(selectedBatch!.id),
-    enabled:  !!selectedBatch && selectedBatch.status === "DONE" && activeTab === "controle",
+    enabled:  !!selectedBatch && selectedBatch.status === "DONE" && (activeTab === "controle" || activeTab === "comparaison"),
     staleTime: 30 * 1000,
   });
 
@@ -1341,11 +1346,15 @@ export default function EstimationPage() {
                     </div>}
 
                     {/* ── Onglet Contrôle a posteriori (ES-11 / C25) ─────── */}
+                    {activeTab === "controle" && <ComparaisonFactureBloc data={controleQ.data?.comparaison_facture} isLoading={controleQ.isLoading} />}
                     {activeTab === "controle" && <ControleTab data={controleQ.data ?? null} isLoading={controleQ.isLoading} />}
                     {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
                     {activeTab === "detail" && <DetailCalculTab batch={selectedBatch} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
+                    {activeTab === "comparaison" && (
+                      <ComparaisonFactureBloc data={controleQ.data?.comparaison_facture} isLoading={controleQ.isLoading} />
+                    )}
                     {activeTab === "comparaison" && (
                       <ComparisonTab
                         data={compareQ.data ?? null}
