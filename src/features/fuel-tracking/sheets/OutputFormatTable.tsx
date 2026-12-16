@@ -3,7 +3,7 @@
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, CertificationFuelSensor, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -73,10 +73,35 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
     `Fiabilité Fuel Sensor = ${f?.fiabilite_jours_fiables ?? "?"} jour(s) fiable(s) sur ${f?.fiabilite_jours ?? 30} (du ${fr(f?.fiabilite_debut)} au ${fr(f?.fiabilite_fin)}) = ${pct.toLocaleString("fr-FR")} %.`,
     "Un jour est fiable si :", ...(f?.fiabilite_criteres ?? []).map((c) => `  • ${c}`),
     ecarts.length ? `Jours non fiables : ${ecarts.map(([k, n]) => `${n} × ${k}`).join(" ; ")}.` : "Aucun jour non fiable.",
-    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Taux affiché pour information : le Fuel Sensor est retenu seulement si son statut de fiabilité déclaré est « Oui » (fichier « Fiabilité capteurs », Configuration), sinon relevé ENOC, sinon relevé de terrain.",
+    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Le Fuel Sensor est retenu pour le stock si ce taux atteint le seuil et si son statut de fiabilité (colonne voisine) n'est ni « Décalé » ni « Non certifié » ; sinon relevé ENOC, sinon relevé de terrain.",
   ].join("\n");
   const color = pct >= 80 ? "#1E7B3C" : pct >= 50 ? "#B7791F" : "#B42318";
   return <span title={tip} style={{ fontWeight: 700, color }}>{pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>;
+};
+
+// Statut de fiabilité Fuel Sensor (16/12/2026) : 3 contrôles cuve ; le survol explique ce qui a été appliqué
+const CERT_STYLE: Record<CertificationFuelSensor["code"], { bg: string; fg: string; icone: string }> = {
+  CERTIFIE: { bg: "#E6F4EA", fg: "#1E7B3C", icone: "✓" }, PROBABLE: { bg: "#FFF8E1", fg: "#8A6100", icone: "≈" },
+  DECALE: { bg: "#FFF1E6", fg: "#B4530A", icone: "↕" }, NON_CERTIFIE: { bg: "#FDECEA", fg: "#B42318", icone: "✗" },
+  SANS_PREUVE: { bg: "#F1F3F6", fg: "#5B6B82", icone: "?" },
+};
+const statutFiabilite = (f: FiabiliteFuelSensor | undefined) => {
+  const c = f?.certification;
+  if (!c) {
+    const motif = f?.fiabilite_pct == null ? (f?.fiabilite_motif ?? "pas de données Fuel Sensor") : "statut pas encore calculé (rechargez la période)";
+    return <span style={{ color: "#94A0B4" }} title={`Statut de fiabilité n.d. : ${motif}`}>n.d.</span>;
+  }
+  const st = CERT_STYLE[c.code];
+  const retenu = c.code === "DECALE" || c.code === "NON_CERTIFIE" ? "Fuel Sensor NON retenu pour le stock : relevé ENOC, sinon relevé de terrain."
+    : c.code === "SANS_PREUVE" ? "Fuel Sensor retenu avec réserve (aucune preuve cuve sur la période)." : "Fuel Sensor retenu pour le stock.";
+  const tip = [
+    `Statut : ${c.libelle} — ${c.pourquoi}.`, retenu, "",
+    `Contrôles appliqués (${c.periode ?? "60 jours avant le relevé"}) :`,
+    ...(c.controles ?? []).map((x) => `  • ${x.controle} : ${x.resultat} — ${x.detail}`), "",
+    c.regle ?? "",
+  ].join("\n");
+  return <span title={tip} style={{ display: "inline-block", padding: "2px 8px", borderRadius: 10, fontWeight: 700, fontSize: 12,
+    background: st.bg, color: st.fg, whiteSpace: "nowrap", cursor: "help" }}>{st.icone} {c.libelle}</span>;
 };
 
 // Relevé ENOC retenu (quantité et compteur) : le plus récent du jour entre le relevé de gardien et les refuelings ; d'où il vient au survol
@@ -155,6 +180,7 @@ const STOCK_INITIAL: Col[] = [
   { h: "Qtité laissée à la date initiale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_initial_sources?.gardiennage_l, r.stock_initial_sources?.releve_enoc, "quantite") },
   { h: "Qtité laissée à la date initiale (Fuel Sensor FMS)", w: 115, f: "stock_initial_sources.fms_l", tot: ["stock_initial_sources", "fms_l"], render: (r) => num(r.stock_initial_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_initial_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_initial_sources?.fms_fiabilite_pct, r.stock_initial_sources?.fms_fiabilite) },
+  { h: "Statut de fiabilité Fuel Sensor", w: 130, f: "stock_initial_sources.fms_certification", render: (r) => statutFiabilite(r.stock_initial_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_initial_sources.retenue_l", tot: ["stock_initial_sources", "retenue_l"], render: (r) => <b>{num(r.stock_initial_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_initial_sources.source", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source, [r.stock_initial_sources?.fms_ecarte_motif, r.stock_initial_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
@@ -184,6 +210,7 @@ const STOCK_FINAL: Col[] = [
   { h: "Qtité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
   { h: "Qtité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_final_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_final_sources?.fms_fiabilite_pct, r.stock_final_sources?.fms_fiabilite) },
+  { h: "Statut de fiabilité Fuel Sensor", w: 130, f: "stock_final_sources.fms_certification", render: (r) => statutFiabilite(r.stock_final_sources?.fms_fiabilite) },
   { h: "Qtité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => srcTxt(r.stock_final_sources?.source, [r.stock_final_sources?.retenue_motif, r.stock_final_sources?.fms_ecarte_motif, r.stock_final_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
   { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },

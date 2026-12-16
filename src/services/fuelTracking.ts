@@ -2352,7 +2352,7 @@ export type ConsoStockInitialSources = { date: string | null; terrain_l: number 
   compteur_retenu_h: number | null; source_compteur: string | null;
   /** Fiabilité Fuel Sensor (%) : jours fiables ÷ 30 jours finissant à la date du relevé, données FMS seules. Le Fuel Sensor n'est
    *  retenu que si elle est ≥ seuil (80 %, règle du 02/12/2026). */
-  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; releve_enoc?: ReleveEnoc | null;
+  fms_fiabilite_pct?: number | null; fms_fiabilite?: FiabiliteFuelSensor; fms_certification?: string | null; releve_enoc?: ReleveEnoc | null;
   /** Raison pour laquelle une valeur Fuel Sensor existante n'a pas été retenue (null sinon). */
   fms_ecarte_motif?: string | null;
   /** Ticket ENOC sans niveau après livraison : estimation (niveau avant L + quantité approuvée) écartée au profit du relevé de terrain. */
@@ -2362,7 +2362,11 @@ export type ConsoStockInitialSources = { date: string | null; terrain_l: number 
 
 export type FiabiliteFuelSensor = { fiabilite_pct?: number | null; fiabilite_motif?: string | null; fiabilite_jours_fiables?: number;
   fiabilite_jours?: number; fiabilite_debut?: string; fiabilite_fin?: string; fiabilite_criteres?: string[];
-  fiabilite_ecarts?: Record<string, number> };
+  fiabilite_ecarts?: Record<string, number>; certification?: CertificationFuelSensor };
+// Statut de fiabilité Fuel Sensor (16/12/2026) : 3 contrôles avec les données de cuve (capacité, livraisons ENOC, jauge manuelle)
+export type CertificationFuelSensor = { code: "CERTIFIE" | "PROBABLE" | "DECALE" | "NON_CERTIFIE" | "SANS_PREUVE"; libelle: string;
+  pourquoi: string; decalage_l?: number | null; periode?: string; regle?: string;
+  controles?: { controle: string; resultat: string; detail: string }[] };
 
 export type SeuilAlerte = { code: string; defaut: string; options: Array<{ code: string; libelle: string }> };
 /** Mois N (période affichée) et N-1 des en-têtes du bloc d'analyse mensuelle : jamais figés. */
