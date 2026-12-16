@@ -3,7 +3,7 @@
 // avec le design de l'application. Toutes les valeurs sont les totaux du tableau Suivi Conso (calculs EnerTrack, aucun fichier).
 // Chaque valeur est cliquable : une fenêtre explique d'où elle vient et l'opération faite.
 import { useState } from "react";
-import type { AnalyseComparaison, AnalyseGroupe, ClosingKpis, ClosingKpiValue } from "@/services/fuelTracking";
+import type { AnalyseGroupe, ClosingKpis, ClosingKpiValue } from "@/services/fuelTracking";
 import { Modal } from "../ui";
 import { FT } from "../theme";
 
@@ -78,8 +78,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
           </table>
         )}
       </div>
-      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} meme={data.analyse.meme_perimetre} comparaison={data.analyse.comparaison} />}
-      <div style={{ fontSize: 11, color: FT.textSub, marginTop: 6 }}>Cliquez sur une valeur pour voir d'où elle vient. « n.d. » = donnée non disponible (jamais remplacée par 0).</div>
+      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} meme={data.analyse.meme_perimetre} />}
 
       {open && cur && (
         <Modal title={cur.libelle} onClose={() => setOpen(null)} maxWidth={620}>
@@ -126,7 +125,7 @@ const litres = (v: number | null, n: number, total: number) => (v === null
   : <span title={n < total ? `Somme sur ${n} site(s) renseigné(s) sur ${total}` : undefined} style={{ color: v < 0 ? FT.red : undefined }}>
       {Math.round(v).toLocaleString("fr-FR")}{n < total ? " *" : ""}</span>);
 
-function AnalyseTable({ groupes, total, meme, comparaison }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; meme?: AnalyseGroupe & { variation_pct_theorique?: number | null }; comparaison?: AnalyseComparaison }) {
+function AnalyseTable({ groupes, total, meme }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; meme?: AnalyseGroupe & { variation_pct_theorique?: number | null } }) {
   const shown = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
   const th = { padding: "4px 8px", fontSize: 11, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}` };
   const td = { padding: "3px 8px", fontSize: 12, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
@@ -190,32 +189,7 @@ function AnalyseTable({ groupes, total, meme, comparaison }: { groupes: AnalyseG
         Chaque site est compté une seule fois. « * » = somme partielle (survolez pour voir sur combien de sites).
         {" "}Le Total additionne, dans chaque colonne, des sites différents : comparez la ligne « Même périmètre ».
       </div>
-      {comparaison && <ComparaisonSignificative c={comparaison} />}
     </div>
   );
 }
 
-const litresFr = (v: number) => Math.round(v).toLocaleString("fr-FR");
-
-/** Comparaison sur les sites cohérents : les variations négatives (impossibles physiquement) sont montrées à part, à corriger. */
-function ComparaisonSignificative({ c }: { c: AnalyseComparaison }) {
-  return (
-    <div role="note" style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, fontSize: 12.5, color: FT.text, display: "grid", gap: 4 }}>
-      <div>
-        <b>Comparaison sur les sites cohérents ({c.sites.toLocaleString("fr-FR")} sites)</b>
-        {" : "}
-        {c.variation_l === null || c.conso_theorique_l === null ? "aucun site comparable."
-          : <>variation {litresFr(c.variation_l)} L pour {litresFr(c.conso_theorique_l)} L théoriques
-            {c.variation_pct_theorique !== null && <> = <b>{c.variation_pct_theorique.toLocaleString("fr-FR")} %</b> de la théorie</>}
-            {c.ratio_median !== null && <> · ratio médian par site {c.ratio_median.toLocaleString("fr-FR")}</>}.</>}
-      </div>
-      {c.negatives.sites > 0 && (
-        <div style={{ color: FT.red }}>
-          Exclus de cette comparaison : {c.negatives.sites.toLocaleString("fr-FR")} site(s) en variation négative
-          {c.negatives.variation_l !== null && <> ({litresFr(c.negatives.variation_l)} L)</>} — livraison absente d'ENOC ou relevé faux, à corriger
-          (filtre « Variation négative »).
-        </div>
-      )}
-    </div>
-  );
-}
