@@ -2297,7 +2297,10 @@ export type ClosingKpis = {
   kpis: Record<string, ClosingKpiValue>;
   /** Synthèse « Analyse variation de stock Vs estimation théorique » : groupes exclusifs (certifiés, en alerte, sans conso
    *  théorique, non calculables) ; sommes sur les sites qui ont la valeur (null = aucune, jamais 0). */
-  analyse?: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; comparaison?: AnalyseComparaison } | null;
+  analyse?: { groupes: AnalyseGroupe[]; total: AnalyseGroupe;
+             /** 16/12/2026 : sites qui ont conso théorique ET variation (le Total mélange deux périmètres différents). */
+             meme_perimetre?: AnalyseGroupe & { variation_pct_theorique?: number | null };
+             comparaison?: AnalyseComparaison } | null;
 };
 /** Variation Vs théorique sur les sites cohérents (variation ≥ 0) ; variations négatives comptées à part (14/12/2026). */
 export type AnalyseComparaison = {

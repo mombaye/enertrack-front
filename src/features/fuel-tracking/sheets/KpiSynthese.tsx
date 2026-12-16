@@ -78,7 +78,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
           </table>
         )}
       </div>
-      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} comparaison={data.analyse.comparaison} />}
+      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} meme={data.analyse.meme_perimetre} comparaison={data.analyse.comparaison} />}
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 6 }}>Cliquez sur une valeur pour voir d'où elle vient. « n.d. » = donnée non disponible (jamais remplacée par 0).</div>
 
       {open && cur && (
@@ -126,7 +126,7 @@ const litres = (v: number | null, n: number, total: number) => (v === null
   : <span title={n < total ? `Somme sur ${n} site(s) renseigné(s) sur ${total}` : undefined} style={{ color: v < 0 ? FT.red : undefined }}>
       {Math.round(v).toLocaleString("fr-FR")}{n < total ? " *" : ""}</span>);
 
-function AnalyseTable({ groupes, total, comparaison }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; comparaison?: AnalyseComparaison }) {
+function AnalyseTable({ groupes, total, meme, comparaison }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; meme?: AnalyseGroupe & { variation_pct_theorique?: number | null }; comparaison?: AnalyseComparaison }) {
   const shown = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
   const th = { padding: "4px 8px", fontSize: 11, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}` };
   const td = { padding: "3px 8px", fontSize: 12, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
@@ -166,11 +166,29 @@ function AnalyseTable({ groupes, total, comparaison }: { groupes: AnalyseGroupe[
               <td style={{ ...td, fontWeight: 800 }}>{litres(total.variation_l, total.sites_variation, total.sites)}</td>
               <td style={{ ...td, fontWeight: 800 }}>{litres(total.delta_l, total.sites_delta, total.sites)}</td>
             </tr>
+            {meme && meme.sites > 0 && (
+              <tr style={{ background: "#E2EFDA" }}
+                  title="Seuls les sites qui ont à la fois une conso théorique et une variation de stock : les deux colonnes portent sur les mêmes sites et se comparent directement (le Total additionne des sites différents dans chaque colonne).">
+                <td style={{ ...td, textAlign: "left", fontWeight: 800 }}>
+                  Même périmètre (sites avec conso théorique et variation)
+                  {meme.variation_pct_theorique != null && (
+                    <span style={{ marginLeft: 8, fontWeight: 700, color: meme.variation_pct_theorique >= 100 ? FT.green : FT.red }}>
+                      variation = {meme.variation_pct_theorique.toLocaleString("fr-FR")} % de la théorie
+                    </span>
+                  )}
+                </td>
+                <td style={{ ...td, fontWeight: 800 }}>{meme.sites.toLocaleString("fr-FR")}</td>
+                <td style={{ ...td, fontWeight: 800 }}>{litres(meme.conso_theorique_l, meme.sites_theorique, meme.sites)}</td>
+                <td style={{ ...td, fontWeight: 800 }}>{litres(meme.variation_l, meme.sites_variation, meme.sites)}</td>
+                <td style={{ ...td, fontWeight: 800 }}>{litres(meme.delta_l, meme.sites_delta, meme.sites)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 4 }}>
         Chaque site est compté une seule fois. « * » = somme partielle (survolez pour voir sur combien de sites).
+        {" "}Le Total additionne, dans chaque colonne, des sites différents : comparez la ligne « Même périmètre ».
       </div>
       {comparaison && <ComparaisonSignificative c={comparaison} />}
     </div>
