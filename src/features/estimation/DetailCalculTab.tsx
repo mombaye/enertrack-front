@@ -7,57 +7,20 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, CheckCircle2, XCircle, ArrowRight, AlertTriangle, Info, Search } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, ArrowRight, AlertTriangle, Info, Search, FileSpreadsheet } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EstimationBatch, EstimationResult, fetchAllResults } from "@/features/estimation/api";
+import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
+import { exporterDetailCalcul } from "@/features/estimation/exportDetailCalcul";
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
-const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
-const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
-const kwh = (v: string | number | null | undefined) => { const n = num(v); return n === null || isNaN(n) ? "n.d." : `${nf0.format(Math.round(n))} kWh`; };
-const fcfa = (v: string | number | null | undefined) => { const n = num(v); return n === null || isNaN(n) ? "n.d." : `${nf0.format(Math.round(n))} F`; };
 const mwh = (n: number) => `${nf0.format(Math.round(n / 1000))} MWh`;
 const mF = (n: number) => (Math.abs(n) >= 1e6 ? `${nf0.format(Math.round(n / 1e6))} M F` : `${nf0.format(Math.round(n))} F`);
-const pct = (x: number) => `${(x * 100).toFixed(1).replace(".", ",")} %`;
-const dec = (v: string | number | null | undefined, d = 4) => { const n = num(v); return n === null ? "n.d." : n.toFixed(d).replace(".", ","); };
-
-// ─── Référentiel (algo v1.1, DEFAULT_PARAMS_ESTIMATION) ──────────────────────
-const ETAPES: { key: string; regle: string; conf: string }[] = [
-  { key: "1",  regle: "Mesure FMS × K (à ±20 % de l'historique)", conf: "A" },
-  { key: "2a", regle: "Historique Senelec (mesure rejetée, écart > 20 %)", conf: "B" },
-  { key: "2b", regle: "Historique Senelec (pas de mesure exploitable)", conf: "B" },
-  { key: "3",  regle: "Mesure FMS × K (pas d'historique, confirmée par l'ACM à ±10 %)", conf: "B" },
-  { key: "4",  regle: "Théorique : ACM, puis load PwC/PwM, load proposé, load M−1 (× F), puis cible", conf: "C" },
-  { key: "NC", regle: "Aucune source : traitement manuel", conf: "—" },
-  { key: "0",  regle: "Hors périmètre (pas de redevance GRID)", conf: "—" },
-];
-
-const CONTROLES: { code: string; label: string; ton: "warn" | "danger" | "info" }[] = [
-  { code: "PARTIAL_COVERAGE",      label: "Couverture FMS < 20 jours (mesure écartée)", ton: "warn" },
-  { code: "ZERO_METER",            label: "Compteur à zéro (mesure < 5 % de la référence)", ton: "warn" },
-  { code: "SPIKE",                 label: "Pic (mesure > 3 × la référence et > 5 000 kWh)", ton: "warn" },
-  { code: "MEASURE_REJECTED",      label: "Mesure rejetée : écart > 20 % avec l'historique", ton: "danger" },
-  { code: "MEASURE_NOT_CONFIRMED", label: "Mesure sans historique non confirmée par l'ACM", ton: "danger" },
-  { code: "THEO_GAP",              label: "Écart > 40 % avec la théorique (signal seul)", ton: "info" },
-  { code: "METER_UNDER",           label: "Compteur FMS sous Senelec > 15 % (C27)", ton: "info" },
-  { code: "METER_UNDER_PERSISTENT", label: "Sous-mesure FMS persistante (C27)", ton: "info" },
-  { code: "METER_OVER",            label: "Compteur FMS au-dessus de Senelec > 10 % (C27)", ton: "info" },
-  { code: "METER_OVER_PERSISTENT", label: "Sur-mesure FMS persistante (C27)", ton: "info" },
-  { code: "F_DEFAULT",             label: "Facteur F par défaut (typologie inconnue)", ton: "info" },
-  { code: "UNKNOWN_TARIFF",        label: "Tarif inconnu : montant non calculé", ton: "danger" },
-  { code: "COSPHI_NOT_MEASURED",   label: "Cos φ non mesuré (part K2 tirée des factures)", ton: "info" },
-];
-const CONTROLE_LABEL = Object.fromEntries(CONTROLES.map(c => [c.code, c.label]));
 const TON = {
   warn:   { color: "#b45309", bg: "#fffbeb", border: "#fde68a" },
   danger: { color: "#b91c1c", bg: "#fef2f2", border: "#fecaca" },
   info:   { color: "#475569", bg: "#f8fafc", border: "#e2e8f0" },
 };
-const SOURCE_THEO: Record<string, string> = {
-  ACM: "énergie ACM", LOAD_AC: "load AC", PWC: "load PwC", PWM: "load PwM",
-  ANALYSIS_LOAD: "load proposé", LOAD_M1: "load du mois précédent", TARGET: "cible Aktivco",
-};
-const CONF_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };
 
 const card: React.CSSProperties = { border: "1px solid rgba(30,58,138,.10)", borderRadius: 10, padding: "10px 12px", background: "white" };
 const titre: React.CSSProperties = { fontSize: 13, fontWeight: 800, color: "#0f172a", margin: "18px 0 8px" };
@@ -148,7 +111,15 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
         </div>
       )}
 
-      <div style={titre}>Coefficients et totaux du mois</div>
+      <div style={{ ...titre, display: "flex", alignItems: "center", gap: 10 }}>
+        <span>Coefficients et totaux du mois</span>
+        <button onClick={() => exporterDetailCalcul(batch, rows)} disabled={!rows.length}
+                title="Fichier Excel : explication des étapes, synthèse du mois, contrôles et fiche de calcul de chaque site"
+                style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700,
+                         border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#15803d", borderRadius: 7, padding: "5px 10px", cursor: "pointer" }}>
+          <FileSpreadsheet size={14} /> Exporter le détail (Excel)
+        </button>
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
         {kpi("K réseau (FMS → Senelec)", dec(batch.k_reseau), batch.k_reseau ? `${origine(batch.k_origine)}${batch.k_nb_sites ? ` · ${nf0.format(batch.k_nb_sites)} sites` : ""}` : undefined)}
         {kpi("S saison (historique)", dec(batch.s_saison), batch.s_saison ? `${origine(batch.s_origine)}${batch.s_nb_sites ? ` · ${nf0.format(batch.s_nb_sites)} sites` : ""}` : undefined)}
@@ -263,79 +234,9 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
 }
 
 // ─── Fiche de calcul d'un site ────────────────────────────────────────────────
-type Ligne = { ok: boolean | null; texte: React.ReactNode };
-
-function lignesCalcul(r: EstimationResult, batch: EstimationBatch): Ligne[] {
-  const L: Ligne[] = [];
-  const flags = new Set(r.indicateurs ?? []);
-  const D = r.nb_jours_mois;
-  const brute = num(r.mesure_brute_kwh), jours = r.mesure_jours ?? 0;
-  const mesure = num(r.grid_conso_kwh), h = num(r.histo_kwh), acm = num(r.acm_conso_kwh);
-  const theo = num(r.theorique_conso_kwh), cible = num(r.target_conso_kwh), conso = num(r.conso_estimee_kwh);
-
-  if (r.etape === "0") return [{ ok: null, texte: "Site hors périmètre GRID (pas de redevance) : pas d'estimation." }];
-
-  // 1. Mesure du mois
-  if (brute === null || !jours) L.push({ ok: false, texte: "Pas de mesure FMS Grid sur la période." });
-  else if (flags.has("PARTIAL_COVERAGE")) L.push({ ok: false, texte: <>Mesure FMS sur {jours} j &lt; 20 j : mesure écartée (couverture insuffisante).</> });
-  else if (mesure !== null) L.push({ ok: true, texte: <>Couverture {jours} j ≥ 20 j → mesure du mois = {kwh(brute)} × {D} / {jours} = <b>{kwh(mesure)}</b></> });
-
-  // 2. Garde-fous
-  if (mesure !== null) {
-    const ref = h !== null ? `l'historique (${kwh(h)})` : cible !== null ? `la cible (${kwh(cible)})` : null;
-    if (flags.has("ZERO_METER")) L.push({ ok: false, texte: <>Compteur à zéro : mesure &lt; 5 % de {ref ?? "la référence"} → mesure écartée.</> });
-    else if (flags.has("SPIKE")) L.push({ ok: false, texte: <>Pic : mesure &gt; 3 × {ref ?? "la référence"} et &gt; 5 000 kWh → mesure écartée.</> });
-    else L.push({ ok: true, texte: ref ? <>Ni compteur à zéro, ni pic par rapport à {ref}.</> : "Pas de référence (ni historique ni cible) : garde-fous non applicables." });
-  }
-  const mesureRetenue = mesure !== null && !flags.has("ZERO_METER") && !flags.has("SPIKE");
-
-  // 3. Historique
-  if (h !== null) L.push({ ok: true, texte: <>Historique H = moyenne journalière des {r.histo_nb_mois ?? "n.d."} dernière(s) facture(s) non nulle(s) × {D} j{r.s_utilise ? <> × S {dec(r.s_utilise)}</> : batch.s_saison ? <> × S {dec(batch.s_saison)}</> : null} = <b>{kwh(h)}</b></> });
-  else L.push({ ok: false, texte: "Pas d'historique Senelec exploitable (aucune facture non nulle)." });
-
-  // 4. Comparaison et étape
-  if (mesureRetenue && h !== null && h > 0) {
-    const e = Math.abs(mesure! / h - 1);
-    L.push({ ok: e <= 0.2, texte: <>|{kwh(mesure)} / {kwh(h)} − 1| = {pct(e)} {e <= 0.2 ? "≤" : ">"} 20 % → étape {e <= 0.2 ? "1 (mesure retenue)" : "2a (mesure rejetée, historique retenu)"}</> });
-  } else if (mesureRetenue && h === null) {
-    if (acm !== null && mesure! > 0) {
-      const e = Math.abs(acm / mesure! - 1);
-      L.push({ ok: e <= 0.1, texte: <>ACM {kwh(acm)} face à la mesure : |{kwh(acm)} / {kwh(mesure)} − 1| = {pct(e)} {e <= 0.1 ? "≤" : ">"} 10 % → {e <= 0.1 ? "étape 3 (mesure confirmée)" : "mesure non confirmée"}</> });
-    } else L.push({ ok: false, texte: "Pas d'historique ni d'ACM pour confirmer la mesure : mesure non retenue." });
-  }
-  if (flags.has("THEO_GAP") && theo !== null) L.push({ ok: null, texte: <>Signal : la mesure s'écarte de plus de 40 % de la théorique ({kwh(theo)}). Elle n'est pas rejetée pour autant.</> });
-
-  // 5. Conso retenue
-  if (r.etape === "1" || r.etape === "3") {
-    const k = r.k_utilise;
-    const ks = r.k_source === "SITE" ? `K du site (${r.k_periodes ?? "?"} période(s) facturée(s))` : "K réseau";
-    L.push({ ok: null, texte: <>Conso = {kwh(mesure)} × {ks} {dec(k)} = <b>{kwh(conso)}</b></> });
-  } else if (r.etape === "2a" || r.etape === "2b") {
-    L.push({ ok: null, texte: <>Conso = historique H = <b>{kwh(conso)}</b></> });
-  } else if (r.etape === "4") {
-    const src = r.load_source ?? "";
-    let calc: React.ReactNode = SOURCE_THEO[src] ?? src;
-    if (num(r.load_w) !== null) calc = <>{SOURCE_THEO[src] ?? src} {nf0.format(Math.round(num(r.load_w)!))} W × 24 h × {D} j / 1 000{r.f_utilise ? <> × F {dec(r.f_utilise, 3)}</> : null}</>;
-    L.push({ ok: null, texte: <>Théorique (rang {r.load_rang ?? "?"}) : {calc} = <b>{kwh(conso)}</b>{flags.has("F_DEFAULT") ? " (F par défaut)" : ""}</> });
-  } else if (r.etape === "NC") {
-    L.push({ ok: false, texte: "Aucune source utilisable (mesure, historique, loads, cible) : estimation à faire manuellement." });
-  }
-
-  // 6. Montant
-  const m = num(r.montant_estime);
-  if (m !== null && m > 0) {
-    const ab = num(r.montant_abonnement), red = num(r.montant_redevance), tco = num(r.montant_tco);
-    const prime = ab !== null ? ab - (red ?? 0) - (tco ?? 0) : null;
-    L.push({ ok: null, texte: <>Montant = énergie {fcfa(r.montant_nrj)}{r.part_k2 ? <> (K2 {pct(Number(r.part_k2))})</> : null} + prime fixe {fcfa(prime)} + redevance {fcfa(red)} + TCO {fcfa(tco)} = <b>{fcfa(m)} HTVA</b></> });
-  } else if (conso !== null && conso > 0) {
-    L.push({ ok: false, texte: flags.has("UNKNOWN_TARIFF") ? "Montant non calculé : tarif du site inconnu." : "Montant non calculé." });
-  }
-
-  if (r.c27_ecart !== null && r.c27_ecart !== undefined) {
-    const lab = [...flags].find(f => f.startsWith("METER_"));
-    L.push({ ok: lab ? null : true, texte: <>Concordance FMS / Senelec (C27) : écart {pct(Number(r.c27_ecart))}{lab ? ` → ${CONTROLE_LABEL[lab] ?? lab}` : " (dans les seuils)"}</> });
-  }
-  return L;
+/** « a **b** c » → a <b>b</b> c (valeur mise en avant). */
+function Gras({ t }: { t: string }) {
+  return <>{t.split("**").map((p, i) => (i % 2 ? <b key={i}>{p}</b> : <span key={i}>{p}</span>))}</>;
 }
 
 function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; batch: EstimationBatch; onClose: () => void }) {
@@ -375,7 +276,7 @@ function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; 
                   <span style={{ marginTop: 2, flexShrink: 0 }}>
                     {l.ok === true ? <CheckCircle2 size={14} color="#059669" /> : l.ok === false ? <XCircle size={14} color="#dc2626" /> : <ArrowRight size={14} color="#7c3aed" />}
                   </span>
-                  <span>{l.texte}</span>
+                  <span><Gras t={l.texte} /></span>
                 </div>
               ))}
             </div>
