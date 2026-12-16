@@ -2319,7 +2319,16 @@ export type ConsoInventaire = { region: string | null; latitude: number | null; 
    *  « OUI » (Fuel Sensor retenu pour les stocks), « NON », « NON INSTALLÉ » ; null + motif si absent. */
   fuel_sensor_fiable?: string | null;
   fuel_sensor_fiable_detail?: { motif?: string | null; fichier?: string | null; niveau_l_fichier?: number | string | null;
-    derniere_donnee_fs?: string | number | null; debitmetre?: string | null } | null };
+    derniere_donnee_fs?: string | number | null; debitmetre?: string | null } | null;
+  /** Colonnes du fichier Base GE (VF7, 16/12/2026) ; null = case vide ou site absent du fichier (jamais inventé). */
+  statut_facturation?: string | null; batch_operationnel?: string | null; ville?: string | null; zone_urbain_rural?: string | null;
+  type_site?: string | null; typologie_reelle?: string | null; typo_simple?: string | null; typologie_facturee_standard?: string | null;
+  details_typologie_facturee_standard?: string | null; statut_facture_ge?: string | null; puissance_contractuelle?: number | string | null;
+  priorite?: string | null; categorie?: string | null; site_class?: string | null;
+  /** Champs déjà présents (région, indoor/outdoor, on-grid, typologies) remplacés par le fichier Base GE → nom de la source. */
+  sources?: Record<string, string> | null;
+  /** Fichier Base GE d'où viennent ces valeurs (null si le site n'y est pas). */
+  base_ge_fichier?: string | null };
 /** Bloc « DONNÉES DE RAVITAILLEMENT » : les 6 totaux viennent d'ENOC, sur la plage « Date de Relevé Initiale » → « Date de Relevé
  *  Finale » de la ligne du fichier du site (debut / fin). null = pas de dates de fichier pour ce site (jamais 0 par défaut). */
 export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: number | null; ajout_l: number | null; retrait_l: number | null;

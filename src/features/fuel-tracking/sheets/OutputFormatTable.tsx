@@ -116,13 +116,37 @@ const fuelSensorFiable = (r: ConsoRow) => {
   return <span title={tip} style={{ fontWeight: 700, color: FS_COULEUR[v] ?? "#0B1220" }}>{v}</span>;
 };
 
+// Bloc INVENTAIRE : colonnes du fichier Base GE (VF7, 16/12/2026), dans l'ordre du fichier ; sa valeur passe devant Gestion des
+// sites / Snowflake ; la source est donnée au survol ; case vide → n.d.
+type InvKey = Exclude<keyof NonNullable<ConsoRow["inventaire"]>, "fuel_sensor_fiable_detail" | "sources" | "latitude" | "longitude">;
+const inv = (k: InvKey) => (r: ConsoRow) => {
+  const v = r.inventaire?.[k] as string | number | null | undefined;
+  if (v === null || v === undefined || v === "") return txt(null);
+  const s = r.inventaire?.sources?.[k] ?? (r.inventaire?.base_ge_fichier ? "Fichier Base GE" : null);
+  const tip = s ? `Source : ${s}${r.inventaire?.base_ge_fichier && s === "Fichier Base GE" ? ` (${r.inventaire.base_ge_fichier})` : ""}` : undefined;
+  return <span title={tip}>{typeof v === "number" ? v.toLocaleString("fr-FR") : v}</span>;
+};
 const INVENTAIRE: Col[] = [
   { h: "Nom du site", w: 150, f: "site_name", left: true, render: (r) => r.site_name ?? "—" },
-  { h: "Région O&M", w: 110, f: "inventaire.region", render: (r) => txt(r.inventaire?.region) },
-  { h: "Indoor / Outdoor", w: 90, f: "inventaire.indoor_outdoor", render: (r) => txt(r.inventaire?.indoor_outdoor) },
-  { h: "On GRID / Offgrid", w: 90, f: "inventaire.on_grid", render: (r) => txt(r.inventaire?.on_grid) },
-  { h: "Typologie Cible", w: 110, f: "inventaire.typologie_cible", render: (r) => txt(r.inventaire?.typologie_cible) },
-  { h: "Typologie Facturée", w: 110, f: "inventaire.typologie_facturee", render: (r) => txt(r.inventaire?.typologie_facturee) },
+  { h: "Statut Facturation", w: 90, f: "inventaire.statut_facturation", render: inv("statut_facturation") },
+  { h: "Batch opérationnel", w: 95, f: "inventaire.batch_operationnel", render: inv("batch_operationnel") },
+  { h: "Ville", w: 100, f: "inventaire.ville", render: inv("ville") },
+  { h: "Zone (Urbain / Rural)", w: 85, f: "inventaire.zone_urbain_rural", render: inv("zone_urbain_rural") },
+  { h: "Type de site (Greenfield / Rooftop)", w: 100, f: "inventaire.type_site", render: inv("type_site") },
+  { h: "Région O&M", w: 110, f: "inventaire.region", render: inv("region") },
+  { h: "Typologie réelle", w: 105, f: "inventaire.typologie_reelle", render: inv("typologie_reelle") },
+  { h: "Typo simple", w: 120, f: "inventaire.typo_simple", render: inv("typo_simple") },
+  { h: "Typologie Facturée", w: 110, f: "inventaire.typologie_facturee", render: inv("typologie_facturee") },
+  { h: "Typologie facturée standard", w: 100, f: "inventaire.typologie_facturee_standard", render: inv("typologie_facturee_standard") },
+  { h: "Détails Typologie facturée standard", w: 160, f: "inventaire.details_typologie_facturee_standard", left: true, render: inv("details_typologie_facturee_standard") },
+  { h: "Statut Site facturé avec ou sans GE", w: 130, f: "inventaire.statut_facture_ge", left: true, render: inv("statut_facture_ge") },
+  { h: "Typologie Cible Contractuelle", w: 110, f: "inventaire.typologie_cible", render: inv("typologie_cible") },
+  { h: "Puissance contractuelle", w: 95, f: "inventaire.puissance_contractuelle", render: inv("puissance_contractuelle") },
+  { h: "Indoor / Outdoor", w: 90, f: "inventaire.indoor_outdoor", render: inv("indoor_outdoor") },
+  { h: "On-Grid / Off-Grid", w: 90, f: "inventaire.on_grid", render: inv("on_grid") },
+  { h: "Priorité", w: 70, f: "inventaire.priorite", render: inv("priorite") },
+  { h: "Catégorie", w: 75, f: "inventaire.categorie", render: inv("categorie") },
+  { h: "Site class", w: 75, f: "inventaire.site_class", render: inv("site_class") },
   { h: "Données Fuel Sensor fiables (Fuel Manager)", w: 110, f: "inventaire.fuel_sensor_fiable", render: fuelSensorFiable },
 ];
 const STOCK_INITIAL: Col[] = [
