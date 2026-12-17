@@ -2192,11 +2192,15 @@ export type ConsoRow = {
    *  DELTA = conso théorique retenue − variation ; grande différence « Oui » si |DELTA| > seuil (100 L). null = n.d., jamais 0. */
   analyse_variation?: {
     conso_theorique_retenue_l: number | null; conso_theorique_motif: string | null; variation_l: number | null; variation_motif: string | null;
-    delta_l: number | null; grande_difference: "Oui" | "Non" | null; motif: string | null; seuil_l: number;
+    delta_l: number | null; grande_difference: "Oui" | "Non" | null; motif: string | null; seuil_l: number | null;
     /** Alerte App Fuel : « Conforme » si |DELTA| ≤ tolérance = max(50 L ; 5 % × conso théorique), « En écart » sinon ; null = n.d. */
     tolerance_l: number | null; tolerance_formule?: string | null; seuil_code?: string; alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null;
     /** Détail lisible de l'alerte : valeurs comparées, sens et taille de l'écart, seuil appliqué, action ; « Non calculable : … » sinon. */
-    alerte_detail: string | null };
+    alerte_detail: string | null;
+    /** Site sans GE et sans cuve (Pure Solar boosté…) : variation = carburant reçu, conso théorique n.d. (17/12/2026). */
+    site_booste?: boolean; variation_source?: string | null; variation_formule?: string | null };
+  /** Site facturé SANS GE qui a reçu du carburant sur la période (Pure Solar boosté, Good Grid en manque secteur…), 17/12/2026. */
+  boost?: SiteBooste | null;
   /** Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (Output App Fuel d'Ops, BX → CB) :
    *  conso moyenne = variation ÷ nb jours ; estimation = moyenne × jours du mois N ;
    *  équivalent N-1 = Qtité cons considérée du closing N-1 ÷ ses jours × jours du mois N ; delta = estimation − équivalent. null = n.d. */
@@ -2545,4 +2549,11 @@ export async function withdrawClosingFile(id: number, motif: string) {
     `${BASE}/configuration/closing/${id}/`, { data: { motif } },
   );
   return data;
+}
+
+/** Site facturé sans GE (Base GE) qui a reçu du carburant sur la période : livré clôturé + validé non clôturé + ponctions reçues. */
+export interface SiteBooste {
+  palier: string; sous_palier: string; details: string | null; typo: string | null; nom: string | null; base_ge: string | null;
+  cuve_l: number | null; livre_clos_l: number; livre_clos_n: number; valide_l: number; valide_n: number;
+  ponction_l: number; ponction_n: number; recu_l: number; tickets: string[];
 }
