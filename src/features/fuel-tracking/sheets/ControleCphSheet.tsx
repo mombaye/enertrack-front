@@ -1320,6 +1320,12 @@ export function ControleCphSheet() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
+      {data?.comparaison && (
+        <div role="note" style={{ fontSize: 12.5, color: FT.textMid, padding: "8px 12px", borderRadius: 10, background: data.comparaison.source === "CONSO_RETENUE" ? FT.blueL : FT.cardAlt, border: `1px solid ${FT.border}` }}>
+          <b>Base de comparaison :</b> {data.comparaison.libelle}.{data.comparaison.motif ? ` ${data.comparaison.motif}.` : " Même conso retenue et même règle que Suivis Consommations."}
+          {data.comparaison.source === "STOCK_CPH" && " Choisir un mois entier pour comparer à la conso retenue."}
+        </div>
+      )}
       {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

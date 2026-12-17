@@ -761,6 +761,8 @@ export type CphMeta = {
 
 export type CphPeriodResponse = {
   cible_verdict?: CphCibleVerdict;
+  /** Lot R3 § 3.3 : base de comparaison — conso retenue de Suivis Consommations (mois entier) ou bilan de stock CPH (période libre). */
+  comparaison?: { source: "CONSO_RETENUE" | "STOCK_CPH"; libelle: string; motif: string | null } | null;
   perimetre_ge?: PerimetreGe;
   start: string;
   end: string;
