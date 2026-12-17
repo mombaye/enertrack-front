@@ -9,6 +9,7 @@ import {
 } from "@/services/fuelTracking";
 import { Modal, Skeleton } from "../ui";
 import { FT, type Tone } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { HelpTip } from "./cphBadges";
 import { CoverageKpis } from "./cphDiagnostics";
 import { BalanceDetailModal } from "./StockPeriodBalance";
@@ -337,6 +338,7 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
 
   return (
     <section aria-label="Suivis Consommations" style={{ display: "grid", gap: 14 }}>
+      {d?.perimetre_ge && <div><PerimetreGeLine p={d.perimetre_ge} /></div>}
       {d?.detail && !per && <div role="alert" style={{ padding: 12, borderRadius: FT.radius, background: FT.orangeL, color: FT.orange, fontWeight: 700, fontSize: 13 }}>{d.detail}</div>}
       {per && noBilan && !per.personnalisee && (
         <div role="alert" style={{ padding: 12, borderRadius: FT.radius, background: FT.orangeL, color: FT.text, fontSize: 13 }}>

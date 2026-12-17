@@ -18,6 +18,8 @@ export type ValidationRun = {
   duree_s: number | null;
   resume: {
     nb_sites?: number;
+    /** Lot R2 : « N calculés sur M sites avec GE », figé dans le run. */
+    perimetre_ge?: import("./fuelTracking").PerimetreGe;
     couverture?: { sites_debut_et_fin: number; pct: number | null };
     statuts?: Partial<Record<VStatut, number>>;
     /** Lot R1 : règle unique du module Fuel, à côté du statut v1.2 pendant la migration. */

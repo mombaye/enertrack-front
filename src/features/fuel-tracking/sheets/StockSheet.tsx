@@ -13,6 +13,7 @@ import { ChevronDown, ChevronRight, Droplets, Fuel, Gauge, Search, Users, Wareho
 import type { FuelStockResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, STOCK_AGING_DAYS, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING, STOCK_STALE_DAYS } from "../helpers";
 import { StockRegistrySection } from "./StockRegistrySection";
 
@@ -144,8 +145,9 @@ function StockKpis({ data }: { data: FuelStockResponse | undefined }) {
 
   return (
     <div style={{ marginBottom: 16 }}>
+      <PerimetreGeLine p={data?.perimetre_ge} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
-        <KpiCard label="Sites avec GE (source technique)" value={fmt.format(kpis.sites_avec_ge)} sub="Un site sans GE peut aussi avoir une cuve" tone="gold" icon={<Fuel size={14} />} />
+        <KpiCard label={data?.perimetre_ge?.disponible ? "Sites avec GE (référentiel)" : "Sites avec GE (source technique)"} value={fmt.format(kpis.sites_avec_ge)} sub="Un site sans GE peut aussi avoir une cuve" tone="gold" icon={<Fuel size={14} />} />
         <KpiCard label="Sites avec stock connu (Snowflake)" value={`${fmt.format(kpis.sites_avec_stock_snowflake)} / ${fmt.format(kpis.sites_avec_ge)}`} sub={`${couverture}% de couverture`} tone="blue" icon={<Users size={14} />} />
         <KpiCard label="Sites avec stock connu (ENOC)" value={fmt.format(kpis.sites_avec_stock_enoc)} sub="Relevés historiques" tone="green" icon={<Droplets size={14} />} />
         <KpiCard label="Sites sans GE" value={fmt.format(kpis.sites_sans_ge)} tone="slate" icon={<Fuel size={14} />} />

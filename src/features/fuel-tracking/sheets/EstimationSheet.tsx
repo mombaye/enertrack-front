@@ -14,6 +14,7 @@ import { AlertTriangle, Calculator, Fuel, Search, TrendingUp, Warehouse } from "
 import type { FuelCommandeConfiance, FuelCommandeEstimationResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, KpiCard, Pill, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
 
 const th: CSSProperties = {
@@ -112,6 +113,7 @@ export function EstimationSheet({
           border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: 14,
         }}
       >
+        <PerimetreGeLine p={data.perimetre_ge} />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           <KpiCard label="Commande estimée totale" value={`${fmt.format(kpis.total_commande_estimee_l)} L`} tone="blue" icon={<Calculator size={14} />} />
           <KpiCard label="Sites estimés" value={fmt.format(kpis.nb_sites)} tone="slate" icon={<Fuel size={14} />} />

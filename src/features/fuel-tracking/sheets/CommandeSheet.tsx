@@ -14,6 +14,7 @@ import { AlertTriangle, Fuel, Search, TrendingUp, Warehouse } from "lucide-react
 import type { FuelCommandeResponse, FuelCommandeSyntheseRow } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, KpiCard, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
 
 const th: CSSProperties = {
@@ -102,6 +103,7 @@ function CommandeKpis({ data, stickyTop }: { data: FuelCommandeResponse | undefi
         border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: 14,
       }}
     >
+      <PerimetreGeLine p={data?.perimetre_ge} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
         <KpiCard label="Sites du fichier" value={fmt.format(kpis.total_sites)} tone="slate" icon={<Fuel size={14} />} />
         <KpiCard label="Commande avec marge" value={`${fmt.format(kpis.total_commande_avec_marge_l)} L`} tone="blue" icon={<TrendingUp size={14} />} />

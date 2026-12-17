@@ -31,9 +31,11 @@ import {
   type CphSiteDetail,
   type CphSiteRow,
   type CphSynthesis,
+  type PerimetreGe,
 } from "@/services/fuelTracking";
 import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { CorrespondanceCell, curveSourceCode, CurveStatusBadge, FreshnessWarning, GLOSSARY, HelpTip, MATCH_LABELS, MatchBadge, MOTIF_LABELS } from "./cphBadges";
 import { AcReferencePanel, BlocageDiagnostic, HorsReferentielTag, CoverageKpis, PeriodeIncompleteBanner, POWER_METHOD_LABELS, PowerTrace, StatutCphBadge, StatutRapproBadge } from "./cphDiagnostics";
 
@@ -1197,7 +1199,7 @@ function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: s
   );
 }
 
-function CphKpis({ s, meta, onPreparation, handlers }: { s: CphSynthesis | undefined; meta: CphMeta | undefined; onPreparation: () => void; handlers: PrepHandlers }) {
+function CphKpis({ s, meta, onPreparation, handlers, perimetre }: { s: CphSynthesis | undefined; meta: CphMeta | undefined; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe }) {
   if (!s || !meta) return <Skeleton h={150} />;
   const pct = (v: number) => (s.sites > 0 ? `${Math.round((100 * v) / s.sites)} %` : "—");
   const sansVerdict = s.donnees_incompletes + s.rapprochement_cph_non_calcule;
@@ -1212,6 +1214,7 @@ function CphKpis({ s, meta, onPreparation, handlers }: { s: CphSynthesis | undef
         <div role="note" style={warnStyle}>⚠ Aucune correspondance plaque → courbe active — aucun CPH ne peut être calculé. <button type="button" onClick={handlers.onReferentiel} style={warnLink}>Ouvrir le référentiel</button></div>
       ) : null}
       <FreshnessWarning meta={meta} />
+      <PerimetreGeLine p={perimetre} />
       <div role="group" aria-label="Indicateurs du contrôle CPH" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", border: `1px solid ${FT.border}`, borderRadius: FT.radius, overflow: "hidden" }}>
         {([
           { c: FT.blue, label: "Sites avec GE", value: s.sites.toLocaleString("fr-FR"), sub: "inventaire Snowflake (DG_COUNT > 0)" },
@@ -1309,7 +1312,7 @@ export function ControleCphSheet() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <CphKpis s={s} meta={meta} onPreparation={() => setModal("preparation")} handlers={handlers} />
+      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} onPreparation={() => setModal("preparation")} handlers={handlers} />
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button type="button" onClick={() => setModal("blocages")} disabled={!s} style={pill}>

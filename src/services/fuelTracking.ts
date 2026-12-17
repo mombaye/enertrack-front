@@ -202,7 +202,19 @@ export type FuelConsommationDashboardStanKpis = {
   stan_importe: boolean;
 };
 
+/** Lot R2 (17/12/2026) : périmètre unique « sites avec GE » (statut GE fixe du référentiel, fichiers de Configuration),
+ * le même pour les 7 écrans Fuel. `disponible: false` = référentiel jamais calculé, l'écran garde sa règle propre. */
+export type PerimetreGe = {
+  disponible: boolean;
+  sites_avec_ge: number | null;
+  calcules: number;
+  hors_perimetre?: number;
+  source: string;
+  libelle: string;
+};
+
 export type FuelConsommationDashboard = {
+  perimetre_ge?: PerimetreGe;
   months: string[];
   monthly: FuelConsommationMonthlyPoint[];
   top_sites: FuelConsommationTopSite[];
@@ -258,6 +270,7 @@ export type FuelStockKpis = {
 };
 
 export type FuelStockResponse = {
+  perimetre_ge?: PerimetreGe;
   data: FuelStockSite[];
   pagination: Pagination;
   kpis: FuelStockKpis;
@@ -317,6 +330,7 @@ export type FuelCommandeKpis = {
 };
 
 export type FuelCommandeResponse = {
+  perimetre_ge?: PerimetreGe;
   month_year: string | null;
   prev_month_year: string | null;
   available_months: string[];
@@ -375,6 +389,7 @@ export type FuelCommandeEstimationKpis = {
 };
 
 export type FuelCommandeEstimationResponse = {
+  perimetre_ge?: PerimetreGe;
   target_month: string | null;
   source_months: string[];
   marge_pct: number;
@@ -745,6 +760,7 @@ export type CphMeta = {
 };
 
 export type CphPeriodResponse = {
+  perimetre_ge?: PerimetreGe;
   start: string;
   end: string;
   days: number;
@@ -1014,6 +1030,7 @@ export type StockRegistryKpis = {
 };
 
 export type StockRegistryResponse = {
+  perimetre_ge?: PerimetreGe;
   data: StockRegistryRow[];
   pagination: Pagination;
   kpis: StockRegistryKpis;
@@ -2407,6 +2424,7 @@ export type MoisAnalyse = { mois_n: string | null; mois_n_libelle: string | null
   mois_n1: string | null; mois_n1_libelle: string | null; jours_mois_n1: number | null };
 
 export type ConsoResponse = {
+  perimetre_ge?: PerimetreGe;
   avertissement_sources?: string | null;
   /** Ligne de totaux du tableau : {bloc: {champ: {total, sites}}} sur tous les sites du filtre (null si indisponible). */
   totaux?: Record<string, Record<string, { total: number | null; sites: number }>> | null;

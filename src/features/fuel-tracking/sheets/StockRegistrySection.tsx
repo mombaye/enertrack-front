@@ -18,6 +18,7 @@ import {
 } from "@/services/fuelTracking";
 import { Card, EmptyState, Pager, SegmentedTabs, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING } from "../helpers";
 import {
   actionBtn,
@@ -237,6 +238,7 @@ function SitesView({ onOpen, onCanValidate }: { onOpen: (t: QueueTarget) => void
 
   return (
     <>
+      {q.data?.perimetre_ge && <div><PerimetreGeLine p={q.data.perimetre_ge} /></div>}
       {k && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", background: FT.card, padding: 8, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow }}>
           <QuickFilter active={quick === "TOUS"} onClick={() => setQuick("TOUS")} tone={FT.navy} label="Tous les sites" count={fmt.format(k.sites_total)} hint={k.denominateur} />

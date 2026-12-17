@@ -20,6 +20,7 @@ import {
 } from "@/services/fuelValidation";
 import { Card, EmptyState, KpiCard, Modal, Pager, Pill, SheetTitle, Skeleton } from "../ui";
 import { FT, type Tone } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { actionBtn, fmtDateTime, tdStyle, thStyle } from "./stockRegistryUi";
 
 const STATUTS: Array<{ v: VStatut; label: string; tone: Tone }> = [
@@ -176,6 +177,7 @@ export function ValidationConsoSheet() {
 
       {run && (
         <>
+          <PerimetreGeLine p={res.perimetre_ge} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
             <KpiCard label="Couverture (début et fin admis)" tone="blue"
               value={res.couverture?.pct === null || res.couverture?.pct === undefined ? "n.d." : `${N(res.couverture.pct)} %`}

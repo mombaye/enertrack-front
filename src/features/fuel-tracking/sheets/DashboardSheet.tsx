@@ -34,6 +34,7 @@ import { Calculator, Droplets, Fuel, Gauge, LayoutGrid, TrendingUp, Warehouse } 
 import type { FuelCommandeEstimationResponse, FuelCommandeResponse, FuelConsommationDashboard, FuelStockResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
 import { DETECTION_LABELS } from "./ConsommationSheet";
 
@@ -550,6 +551,7 @@ export function DashboardSheet({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <PerimetreGeLine p={data.perimetre_ge} />
       <ConsoDashboardCard onOpen={onNavigateTab ? () => onNavigateTab("CONSOMMATION") : undefined} />
       <OverviewCircles data={data} stockData={stockData} commandeData={commandeData} estimationData={estimationData} onNavigateTab={onNavigateTab} />
       <ConsommationSection data={data} />
