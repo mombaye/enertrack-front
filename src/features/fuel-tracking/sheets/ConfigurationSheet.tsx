@@ -15,6 +15,7 @@ import { BaseGeCard } from "./BaseGeCard";
 import { BaseCuvesCard } from "./BaseCuvesCard";
 import { FiabiliteCapteursCard } from "./FiabiliteCapteursCard";
 import { ReferentielGeSection } from "@/features/sites/admin/ReferentielGePanel";
+import { SourcesFuelPanel } from "./SourcesFuelPanel";
 import { GardiennageCard } from "./GardiennageCard";
 import { TargetsFuelGridCard } from "./TargetsFuelGridCard";
 
@@ -428,6 +429,7 @@ export function ConfigurationSheet() {
       <BaseCuvesCard />
       <FiabiliteCapteursCard />
       {/* Lot R2 : référentiel GE tiré des fichiers ci-dessus, recalculé après chaque import */}
+      <SourcesFuelPanel />
       <ReferentielGeSection />
       <GardiennageCard />
       <TargetsFuelGridCard />

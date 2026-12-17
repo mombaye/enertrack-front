@@ -2760,3 +2760,18 @@ export async function telechargerBonCommande(mois: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+// ─── Lot R6 (addendum PO-1 § 6) : sources et synchronisation ─────────────────────────────────────────────────────────────
+export type SourceFuel = { cle: string; libelle: string; mode: "Automatique" | "Fichier"; frequence: string; derniere_mise_a_jour: string | null;
+  age_jours: number | null; statut: "A_JOUR" | "EN_RETARD" | "JAMAIS"; alerte: boolean; detail: string | null };
+export type SourcesFuel = {
+  genere_le: string; alerte_jours: number; sources: SourceFuel[]; nb_alertes: number;
+  journal: Array<{ id: number; type: string; type_libelle: string; fichier: string; recu_le: string; par: string | null; statut: string;
+    statut_libelle: string; lignes: number; acceptees: number; rejetees: number; en_attente: number; sites_inconnus: number; message: string | null }>;
+  closing: { mois: Record<string, { fichier: string; recu_le: string; id: number } | null>; manquants: string[];
+    couverture_enoc: { sites_avec_ge: number; sites_releve_enoc_recent: number; pct: number | null; seuil_pct: number; releve_max_j: number; closing_reference: boolean; regle: string } };
+};
+export async function getSourcesFuel() {
+  const { data } = await api.get<SourcesFuel>(`${BASE}/sources/`);
+  return data;
+}
