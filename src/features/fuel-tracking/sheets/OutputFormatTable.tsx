@@ -3,7 +3,7 @@
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, CertificationFuelSensor, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
+import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, Certification, CertificationFuelSensor, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -599,12 +599,26 @@ const ANALYSE_VARIATION: Col[] = [
     return <span title={a.tolerance_formule ?? `max(50 L ; 5 % × ${(a.conso_theorique_retenue_l ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L)`}>
       {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
   } },
+  // Lot R1 (17/12/2026) : règle UNIQUE de certification du module Fuel (même statut sur Suivis, Contrôle CPH et Validation conso)
+  { h: "Certification (règle unique)", w: 170, f: "analyse_variation.certification.statut",
+    render: (r) => certificationBadge(r.analyse_variation?.certification) },
+  // ANCIENNE règle (Alerte App Fuel, sans garde-fou) : affichée à côté pendant un mois (lot R1 § 1.4)
   // Process validation conso fuel : conforme si |Variation de stock − Consommation théorique| ≤ max(50 L ; 5 %)
   { h: "Alerte App Fuel", w: 160, f: "analyse_variation.alerte", tot: ["analyse_variation", "alerte"],
     render: (r) => alerteBadge(r.analyse_variation?.alerte, r.analyse_variation?.alerte_motif, "Variation de stock ou conso théorique n.d.") },
   // Détail de l'alerte en langage clair, affiché en entier (retour à la ligne), liseré de la couleur de l'alerte
   { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_variation?.alerte, r.analyse_variation?.alerte_detail) },
 ];
+// Badge de la règle unique (lot R1) ; survol = motif, écart, seuil, version de la règle ; n.d. si non calculable
+function certificationBadge(c: Certification | null | undefined) {
+  if (!c) return <span style={{ color: "#94A0B4" }}>n.d.</span>;
+  const tip = [c.motif, c.ecart_l != null && c.seuil_l != null ? `écart ${Math.round(c.ecart_l)} L, seuil ${Math.round(c.seuil_l)} L` : null,
+    c.ratio != null ? `ratio retenue / théorique ${c.ratio}` : null, `${c.regle} (version ${c.regle_version})`].filter(Boolean).join(" · ");
+  if (c.statut === "NON_CALCULABLE") return <span style={{ color: "#6B7A90", fontWeight: 700 }} title={tip}>Non calculable</span>;
+  const ok = c.statut === "CERTIFIE";
+  return <span title={tip} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
+    background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓ Certifié" : "✕ Non certifié"}</span>;
+}
 // Badge « Alerte App Fuel » (analyse variation et analyse mensuelle) ; survol = motif / détail ; n.d. si non calculable
 function alerteBadge(alerte: string | null | undefined, tip: string | null | undefined, nd: string) {
   if (!alerte) return <span style={{ color: "#94A0B4" }} title={tip ?? nd}>n.d.</span>;

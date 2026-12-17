@@ -20,6 +20,8 @@ export type ValidationRun = {
     nb_sites?: number;
     couverture?: { sites_debut_et_fin: number; pct: number | null };
     statuts?: Partial<Record<VStatut, number>>;
+    /** Lot R1 : règle unique du module Fuel, à côté du statut v1.2 pendant la migration. */
+    certification?: { CERTIFIE: number; NON_CERTIFIE: number; NON_CALCULABLE: number; regle_version: string | null; changent_de_statut: number };
     confiances?: Record<string, number>;
     volume_par_confiance_l?: Record<string, number>;
     sites_valides_stock_calcule?: number;

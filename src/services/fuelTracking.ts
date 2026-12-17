@@ -434,7 +434,22 @@ export type CphAcReference = {
   candidats: Array<{ date: string; ac_brut: number | null; ac_kw: number | null; p_dc_entree_kw: number | null; points: number | null }>;
 };
 export type CphPeriodStatus = "COMPLET" | "PARTIEL" | "NON_CALCULE";
-export type CphReconciliationStatus = "OK" | "A_JUSTIFIER" | "A_INVESTIGUER" | "DONNEES_INCOMPLETES" | "CPH_NON_CALCULE" | "NON_CONCERNE";
+// Lot R1 (17/12/2026) : règle UNIQUE du module Fuel → Certifié / Non certifié ; l'ancien verdict (OK / À justifier / À investiguer)
+// est publié à côté pendant un mois (statut_ancien).
+export type CphReconciliationStatus = "CERTIFIE" | "NON_CERTIFIE" | "DONNEES_INCOMPLETES" | "CPH_NON_CALCULE" | "NON_CONCERNE";
+export type CphAncienStatus = "OK" | "A_JUSTIFIER" | "A_INVESTIGUER";
+export interface Certification {
+  statut: "CERTIFIE" | "NON_CERTIFIE" | "NON_CALCULABLE";
+  libelle: string;
+  motif: string | null;
+  ecart_l: number | null;
+  seuil_l: number | null;
+  ratio: number | null;
+  garde_fou: boolean;
+  regle_version: string;
+  regle: string;
+  drapeaux?: string[];
+}
 /** GE = calculé (DG_COUNT Snowflake > 0) ; SANS_GE = affiché hors calcul carburant, avec motif. */
 export type CphPerimetre = "GE" | "SANS_GE";
 export type CphDayStatus =
@@ -482,6 +497,8 @@ export type CphReconciliation = {
   ecart_pct: number | null;
   statut: CphReconciliationStatus;
   motifs: string[];
+  certification?: Certification | null;
+  statut_ancien?: CphAncienStatus | null;
 };
 
 export type CphSiteRow = {
@@ -586,7 +603,7 @@ export type CphCorrespondance = {
   motif: string | null;
 };
 
-export type CphConsoStatus = "CONSO_ESTIMEE_NON_CALCULEE" | "MESURE_ABSENTE" | "COHERENT" | "ECART_A_JUSTIFIER" | "ECART_A_INVESTIGUER" | "NON_CONCERNE_SANS_GE";
+export type CphConsoStatus = "CONSO_ESTIMEE_NON_CALCULEE" | "MESURE_ABSENTE" | "CERTIFIE" | "NON_CERTIFIE" | "NON_CONCERNE_SANS_GE";
 
 export type CphComparaison = {
   conso_mesuree_l: number | null;
@@ -650,9 +667,10 @@ export type CphSynthesis = {
   conso_theorique_complete: number;
   cph_non_calcule: number;
   rapprochements_calcules: number;
-  ok: number;
-  a_justifier: number;
-  a_investiguer: number;
+  certifies: number;
+  non_certifies: number;
+  ancien_statut?: Record<CphAncienStatus, number>;
+  changent_de_statut?: number;
   donnees_incompletes: number;
   rapprochement_cph_non_calcule: number;
   blocages?: Array<{ code: string; etape: "cph" | "rapprochement"; label: string; sites: number }>;
@@ -2197,6 +2215,8 @@ export type ConsoRow = {
     tolerance_l: number | null; tolerance_formule?: string | null; seuil_code?: string; alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null;
     /** Détail lisible de l'alerte : valeurs comparées, sens et taille de l'écart, seuil appliqué, action ; « Non calculable : … » sinon. */
     alerte_detail: string | null;
+    /** Lot R1 : statut de la règle UNIQUE du module Fuel (même statut que Contrôle CPH et Validation conso). */
+    certification?: Certification | null;
     /** Site sans GE et sans cuve (Pure Solar boosté…) : variation = carburant reçu, conso théorique n.d. (17/12/2026). */
     site_booste?: boolean; variation_source?: string | null; variation_formule?: string | null;
     /** Addendum v1.1 (lot M) : site sans GE fixe boosté → aucune variation ; conso boost = carburant entré − laissé. */

@@ -26,6 +26,7 @@ import {
   type CphObservationImportResult,
   type CphReconciliation,
   type CphReconciliationStatus,
+  type CphAncienStatus,
   type CphReferentielMapping,
   type CphSiteDetail,
   type CphSiteRow,
@@ -54,22 +55,22 @@ const POWER_SOURCE_LABELS: Record<string, string> = {
 };
 
 const STATUT_LABELS: Record<CphReconciliationStatus, string> = {
-  OK: "OK",
-  A_JUSTIFIER: "À justifier",
-  A_INVESTIGUER: "À investiguer",
+  CERTIFIE: "Certifié",
+  NON_CERTIFIE: "Non certifié",
   DONNEES_INCOMPLETES: "Données incomplètes",
   CPH_NON_CALCULE: "CPH non calculé",
   NON_CONCERNE: "Hors calcul (sans GE)",
 };
 
 const STATUT_COLORS: Record<CphReconciliationStatus, string> = {
-  OK: FT.green,
-  A_JUSTIFIER: FT.orange,
-  A_INVESTIGUER: FT.red,
+  CERTIFIE: FT.green,
+  NON_CERTIFIE: FT.red,
   DONNEES_INCOMPLETES: FT.slate,
   CPH_NON_CALCULE: FT.violet,
   NON_CONCERNE: FT.slate,
 };
+
+const ANCIEN_LABELS: Record<CphAncienStatus, string> = { OK: "OK", A_JUSTIFIER: "à justifier", A_INVESTIGUER: "à investiguer" };
 
 const CPH_STATUS_LABELS: Record<string, string> = {
   COMPLET: "Complet",
@@ -188,6 +189,12 @@ function ReconciliationBlock({ r }: { r: CphReconciliation }) {
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
         <strong style={{ fontSize: 12.5 }}>Observation {fmtDate(r.observation_start)} → {fmtDate(r.observation_end)}</strong>
         <StatutBadge statut={r.statut} />
+        {r.statut_ancien && (
+          <span style={{ fontSize: 11, color: FT.textSub }} title="Ancien verdict CPH (max(100 L ; 10 %) / max(200 L ; 20 %)), affiché à côté pendant un mois (lot R1)">
+            ancienne règle : {ANCIEN_LABELS[r.statut_ancien]}
+          </span>
+        )}
+        {r.certification?.motif && <span style={{ fontSize: 11, color: FT.textMid }}>{r.certification.motif}</span>}
         {r.livraisons_statut === "LIVRAISONS_ENOC_A_CONTROLER" && <Tag tone={FT.orange}>Livraisons ENOC à contrôler</Tag>}
         <span style={{ fontSize: 11, color: FT.textSub }}>Fichier : {r.import_file ?? "—"} · statut observation : {r.observation_status ?? "—"}</span>
       </div>
@@ -548,7 +555,7 @@ function HowItWorksModal({ onClose, ruleVersion }: { onClose: () => void; ruleVe
           <FBox title="Écart (L)" sub="positif : plus de gasoil sorti du stock que prévu" tone={FT.orange} />
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textMid }}>
-          Verdict : <StatutBadge statut="OK" /> écart ≤ max(100 L ; 10 %) · <StatutBadge statut="A_JUSTIFIER" /> ≤ max(200 L ; 20 %) · <StatutBadge statut="A_INVESTIGUER" /> au-delà.
+          Verdict (règle unique du module Fuel) : <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, stock / théorique entre 0,5 et 1,5 · <StatutBadge statut="NON_CERTIFIE" /> sinon. L'ancien verdict (max(100 L ; 10 %) / max(200 L ; 20 %)) reste affiché dans le détail pendant un mois.
         </div>
         <div style={{ fontSize: 11.5, color: FT.textMid }}>
           Une donnée absente reste « — » : elle n'est jamais remplacée par 0 ni estimée. La consommation théorique n'est affichée que si <strong>tous</strong> les jours de la période sont calculés.
@@ -1159,9 +1166,8 @@ function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: s
   const n = (v: number | undefined) => (v === undefined ? "" : ` (${v.toLocaleString("fr-FR")})`);
   const options: Array<{ key: string; label: string }> = [
     { key: "", label: `Tous${n(s?.sites)}` },
-    { key: "OK", label: `OK${n(s?.ok)}` },
-    { key: "A_JUSTIFIER", label: `À justifier${n(s?.a_justifier)}` },
-    { key: "A_INVESTIGUER", label: `À investiguer${n(s?.a_investiguer)}` },
+    { key: "CERTIFIE", label: `Certifiés${n(s?.certifies)}` },
+    { key: "NON_CERTIFIE", label: `Non certifiés${n(s?.non_certifies)}` },
     { key: "DONNEES_INCOMPLETES", label: `Données incomplètes${n(s?.donnees_incompletes)}` },
     { key: "CPH_NON_CALCULE", label: `CPH non calculé${n(s?.rapprochement_cph_non_calcule)}` },
   ];
@@ -1210,7 +1216,7 @@ function CphKpis({ s, meta, onPreparation, handlers }: { s: CphSynthesis | undef
         {([
           { c: FT.blue, label: "Sites avec GE", value: s.sites.toLocaleString("fr-FR"), sub: "inventaire Snowflake (DG_COUNT > 0)" },
           { c: FT.violet, label: "CPH calculé", value: s.cph_calcules.toLocaleString("fr-FR"), sub: `${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période` },
-          { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: `${s.ok} OK · ${s.a_justifier} à justifier · ${s.a_investiguer} à investiguer` },
+          { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}` },
           { c: FT.slate, label: "Sans verdict", value: sansVerdict.toLocaleString("fr-FR"), sub: `${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé` },
         ]).map((k, i) => (
           <div key={k.label} style={{ padding: "12px 14px", borderTop: `3px solid ${k.c}`, borderLeft: i === 0 ? "none" : `1px solid ${FT.border}`, display: "grid", gap: 4, alignContent: "start", minWidth: 0 }}>

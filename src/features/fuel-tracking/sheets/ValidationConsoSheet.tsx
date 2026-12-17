@@ -2,6 +2,7 @@
 // Validation mensuelle des consommations fuel — spécification Fuel Manager v1.2 (Energy Desk, 09/12/2026).
 // Run du mois → statut par site (CONFORME / A_SURVEILLER / A_INSTRUIRE / NON_VALIDABLE), drapeaux avec rôle et action,
 // forçage motivé (R-51), verrouillage (R-53), export Finance (§11.3). Aucune valeur n'est calculée ici : tout vient de l'API.
+import type { Certification } from "@/services/fuelTracking";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Lock, Play, RefreshCw, ShieldCheck } from "lucide-react";
@@ -182,6 +183,10 @@ export function ValidationConsoSheet() {
             {STATUTS.slice(0, 4).map((s) => (
               <KpiCard key={s.v} label={s.label} tone={s.tone} value={String(res.statuts?.[s.v] ?? 0)} sub="sites" />
             ))}
+            {res.certification && (
+              <KpiCard label="Règle unique : certifiés" tone="green" value={String(res.certification.CERTIFIE)}
+                sub={`${res.certification.NON_CERTIFIE} non certifiés · ${res.certification.NON_CALCULABLE} non calculables · ${res.certification.changent_de_statut} changent vs v1.2`} />
+            )}
             <KpiCard label="Validés avec un stock calculé" tone={res.sites_valides_stock_calcule ? "red" : "green"}
               value={String(res.sites_valides_stock_calcule ?? 0)} sub="G2 : doit valoir 0" />
             <KpiCard label="Réseau des ponctions" tone="violet" value={L(res.reseau_ponctions?.solde_l)}
@@ -354,6 +359,16 @@ function SiteDetail({ runId, siteId, canForce, onClose, onForced }: { runId: num
               {row("THEO basse / centrale / haute", `${L(r.theo_basse_l)} / ${L(r.theo_centrale_l)} / ${L(r.theo_haute_l)}`)}
               {row("Tolérance", L(r.tolerance_l))}
               {row("Écart hors bande", L(r.ecart_hors_bande_l))}
+              {(() => {
+                // Lot R1 : statut de la règle unique (même statut que Suivis Consommations et Contrôle CPH), à côté du statut v1.2
+                const c = (r.detail as { certification?: Certification } | undefined)?.certification;
+                if (!c) return null;
+                return <>
+                  {row("Règle unique (Certification)", `${c.libelle}${c.motif ? ` : ${c.motif}` : ""}`)}
+                  {c.drapeaux && c.drapeaux.length > 0 && row("Motifs (drapeaux)", c.drapeaux.join(" · "))}
+                  {row("Version de la règle", `${c.regle_version} · ${c.regle}`)}
+                </>;
+              })()}
             </div>
           </div>
           <div>

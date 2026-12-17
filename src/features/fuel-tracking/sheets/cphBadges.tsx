@@ -220,18 +220,16 @@ export const MOTIF_LABELS: Record<CphMotifCode, string> = {
 export const CONSO_STATUS_LABELS: Record<CphConsoStatus, string> = {
   CONSO_ESTIMEE_NON_CALCULEE: "Conso estimée non calculée",
   MESURE_ABSENTE: "Mesure absente",
-  COHERENT: "Cohérent",
-  ECART_A_JUSTIFIER: "Écart à justifier",
-  ECART_A_INVESTIGUER: "Écart à investiguer",
+  CERTIFIE: "Certifié",
+  NON_CERTIFIE: "Non certifié",
   NON_CONCERNE_SANS_GE: "Hors calcul (sans GE)",
 };
 
 export const CONSO_STATUS_COLORS: Record<CphConsoStatus, string> = {
   CONSO_ESTIMEE_NON_CALCULEE: FT.violet,
   MESURE_ABSENTE: FT.slate,
-  COHERENT: FT.green,
-  ECART_A_JUSTIFIER: FT.orange,
-  ECART_A_INVESTIGUER: FT.red,
+  CERTIFIE: FT.green,
+  NON_CERTIFIE: FT.red,
   NON_CONCERNE_SANS_GE: FT.slate,
 };
 
