@@ -2397,6 +2397,8 @@ export type ConsoResponse = {
   seuil_alerte_target?: SeuilAlerte;    // seuil de tolérance du bloc Vs TARGET appliqué à tous les sites + choix possibles
   seuil_alerte_mensuel?: SeuilAlerte;   // seuil de tolérance du bloc Vs mois précédent appliqué à tous les sites + choix possibles
   kpis_closing?: ClosingKpis | null;
+  /** Vue Analyste « Vue d'ensemble » de la refonte Suivis Consommations (17/12/2026). */
+  vue_ensemble?: VueEnsembleData | null;
   detail?: string;
   fraicheur?: ConsoFraicheur;
   periode: {
@@ -2592,6 +2594,25 @@ export interface SitesBoostesVue {
   anomalies: Array<{ type: string; sites: string[] }>;
   tendance: Array<{ mois: string; sites: number | null; carburant_recu_l: number | null }>;
   notes: string[];
+}
+
+/** Vue d'ensemble (refonte Suivis Consommations, spec v1.0 § 7.1 a) : null = n.d., jamais 0. */
+export interface VueIndicateur {
+  cle: string; libelle: string; valeur: number | null; unite: string; sites?: number | null; ecart_mois_precedent?: number | null;
+  ecart_l?: number | null; precedent?: number | null; drill?: string; definition: string;
+  historique: Array<{ mois: string; valeur: number | null }>;
+}
+export interface VueEnsembleData {
+  mois: string; periode: [string, string];
+  cloture: Array<{ cle: string; libelle: string; detail: string; etat: "fait" | "en_cours" | "a_venir" }>;
+  indicateurs: VueIndicateur[];
+  certification: { sites: number; certifies: number; pct_certifies: number | null; regle: string;
+    non_certifies: { total: number; ecart: number; variation_negative: number };
+    non_calculables: { total: number; sans_theorique: number; sans_variation: number }; certifies_manuellement: number | null };
+  bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string;
+    lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number | null; total?: boolean; controle?: boolean }> };
+  qualite: Array<{ libelle: string; sites: number; total: number; pct: number | null; drill?: string }>;
+  sites_boostes: { sites: number; note: string };
 }
 
 /** Onglet « Sites boostés (GE mobiles) » — addendum v1.1 lot M. */
