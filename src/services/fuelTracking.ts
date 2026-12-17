@@ -760,6 +760,7 @@ export type CphMeta = {
 };
 
 export type CphPeriodResponse = {
+  cible_verdict?: CphCibleVerdict;
   perimetre_ge?: PerimetreGe;
   start: string;
   end: string;
@@ -908,6 +909,26 @@ export async function importCphAbaque(file: File) {
 
 export async function getCphReferentiel() {
   const { data } = await api.get<CphReferentiel>(`${BASE}/cph/referentiel/`);
+  return data;
+}
+
+// Lot R3 (addendum PO-1 § 3) : file de validation des modèles par plaque, annulation réversible, cible des verdicts.
+export type CphFilePlaque = {
+  id: number; plaque: string; kva: number | null; statut: string; statut_libelle: string; score: number | null;
+  candidates: Array<{ curve_id: string; modele: string; prp_kva: number | null }>;
+  courbe_validee: string | null; valide_par: string | null; valide_le: string | null;
+  nb_sites: number; nb_sites_abaque: number | null; heures: number | null; sites: string[];
+};
+export type CphFilePlaques = { start: string; end: string; lignes: CphFilePlaque[]; total: number; a_valider: number; sites_concernes: number; can_validate: boolean };
+export type CphCibleVerdict = { sites_avec_verdict: number; sites_avec_ge: number; pct: number | null; cible_pct: number; cible_statut: string; atteinte: boolean | null; denominateur: string };
+
+export async function getCphFilePlaques(params: { start: string; end: string; tous?: boolean }) {
+  const { data } = await api.get<CphFilePlaques>(`${BASE}/cph/file-plaques/`, { params: { start: params.start, end: params.end, tous: params.tous ? 1 : undefined } });
+  return data;
+}
+
+export async function annulerCphMapping(id: number, comment: string) {
+  const { data } = await api.post(`${BASE}/cph/mappings/${id}/annuler/`, { comment });
   return data;
 }
 

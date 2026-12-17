@@ -13,8 +13,7 @@ import {
   fetchReferentielGe,
   fetchReferentielSite,
   recalculerReferentielGe,
-  type StatutGe,
-} from "./api";
+  type StatutGe, saisirPuissanceGe, type ReferentielGenset } from "./api";
 
 const TONE: Record<string, string> = {
   GE_FIXE: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -136,7 +135,40 @@ export function ReferentielGePanel({ onOpenSite }: { onOpenSite: (siteId: string
   );
 }
 
-export function ReferentielSiteDialog({ siteId, peutCorriger, onClose }: { siteId: string | null; peutCorriger: boolean; onClose: () => void }) {
+function PuissanceGe({ g, siteId, peut }: { g: ReferentielGenset; siteId: string; peut: boolean }) {
+  const qc = useQueryClient();
+  const [ouvert, setOuvert] = useState(false);
+  const [kw, setKw] = useState("");
+  const [motif, setMotif] = useState("");
+  const m = useMutation({
+    mutationFn: (annuler: boolean) => saisirPuissanceGe(g.ge_id, annuler ? { annuler: true, motif } : { puissance_kw: kw, motif }),
+    onSuccess: () => {
+      toast.success("Puissance du GE enregistrée.");
+      setOuvert(false); setKw(""); setMotif("");
+      qc.invalidateQueries({ queryKey: ["referentiel-ge-site", siteId] });
+    },
+    onError: (e) => toast.error(apiError(e)),
+  });
+  const valeur = g.puissance_saisie_kw != null
+    ? <span title={`${g.puissance_saisie_motif ?? ""} — ${g.puissance_saisie_par ?? "n.d."}, ${g.puissance_saisie_le ? new Date(g.puissance_saisie_le).toLocaleString("fr-FR") : "n.d."}`}>{g.puissance_saisie_kw.toLocaleString("fr-FR")} kW (saisie)</span>
+    : <span className="text-slate-400">—</span>;
+  if (!peut || !g.actif) return valeur;
+  if (!ouvert) {
+    return <span className="inline-flex items-center gap-2">{valeur}
+      <button type="button" className="text-xs font-semibold text-blue-700 underline" onClick={() => setOuvert(true)}>{g.puissance_saisie_kw != null ? "Modifier" : "Saisir"}</button></span>;
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <input aria-label={`Puissance du GE${g.numero} en kW`} value={kw} onChange={(e) => setKw(e.target.value)} placeholder="kW" className="w-16 rounded border px-1 py-0.5" inputMode="decimal" />
+      <input aria-label="Motif de la saisie" value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="motif (mesure, plaque…)" className="w-40 rounded border px-1 py-0.5" />
+      <button type="button" disabled={!kw || !motif.trim() || m.isPending} onClick={() => m.mutate(false)} className="rounded bg-blue-700 px-2 py-0.5 text-white disabled:opacity-40">OK</button>
+      {g.puissance_saisie_kw != null && <button type="button" disabled={!motif.trim() || m.isPending} onClick={() => m.mutate(true)} className="rounded border px-2 py-0.5 disabled:opacity-40">Retirer</button>}
+      <button type="button" onClick={() => setOuvert(false)} className="px-1 text-slate-500">Annuler</button>
+    </span>
+  );
+}
+
+export function ReferentielSiteDialog({ siteId, peutCorriger, peutSaisirPuissance = false, onClose }: { siteId: string | null; peutCorriger: boolean; peutSaisirPuissance?: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["referentiel-ge-site", siteId], queryFn: () => fetchReferentielSite(siteId!), enabled: !!siteId });
   const [statut, setStatut] = useState<string>("");
@@ -171,9 +203,9 @@ export function ReferentielSiteDialog({ siteId, peutCorriger, onClose }: { siteI
             <div>
               <div className="mb-1 font-bold text-slate-800">GE ({s.ge.filter((g) => g.actif).length})</div>
               <table className="w-full text-xs">
-                <thead className="bg-slate-100"><tr>{["N°", "Fabricant", "Plaque lue", "Source", "Modèle validé", "Courbe CPH", "kVA", "PRP kW", "Validation"].map((h) => <th key={h} className="px-2 py-1 text-left">{h}</th>)}</tr></thead>
+                <thead className="bg-slate-100"><tr>{["N°", "Fabricant", "Plaque lue", "Source", "Modèle validé", "Courbe CPH", "kVA", "PRP kW", "Validation", "Puissance saisie"].map((h) => <th key={h} className="px-2 py-1 text-left">{h}</th>)}</tr></thead>
                 <tbody>
-                  {s.ge.length === 0 && <tr><td colSpan={9} className="px-2 py-3 text-center text-slate-500">Aucun GE au référentiel.</td></tr>}
+                  {s.ge.length === 0 && <tr><td colSpan={10} className="px-2 py-3 text-center text-slate-500">Aucun GE au référentiel.</td></tr>}
                   {s.ge.map((g) => (
                     <tr key={g.ge_id} className={`border-t border-slate-200 ${g.actif ? "" : "opacity-50"}`}>
                       <td className="px-2 py-1">{g.numero}</td>
@@ -185,6 +217,7 @@ export function ReferentielSiteDialog({ siteId, peutCorriger, onClose }: { siteI
                       <td className="px-2 py-1">{g.kva ?? "n.d."}</td>
                       <td className="px-2 py-1">{g.prp_kw ?? "n.d."}</td>
                       <td className="px-2 py-1" title={g.statut_motif ?? undefined}>{VALIDATION[g.statut_validation]}{g.valide_par ? ` (${g.valide_par})` : ""}{g.actif ? "" : " · inactif"}</td>
+                      <td className="px-2 py-1"><PuissanceGe g={g} siteId={s.site_id} peut={peutSaisirPuissance} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -257,7 +290,7 @@ export function ReferentielGeSection() {
   return (
     <>
       <ReferentielGePanel onOpenSite={setSite} />
-      <ReferentielSiteDialog siteId={site} peutCorriger={!!q.data?.peut_corriger} onClose={() => setSite(null)} />
+      <ReferentielSiteDialog siteId={site} peutCorriger={!!q.data?.peut_corriger} peutSaisirPuissance={!!q.data?.peut_saisir_puissance} onClose={() => setSite(null)} />
     </>
   );
 }

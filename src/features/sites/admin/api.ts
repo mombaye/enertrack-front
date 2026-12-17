@@ -201,6 +201,7 @@ export interface ReferentielIssue { code: string; libelle: string; site_id: stri
 export interface ReferentielGe {
   calcule: boolean;
   peut_corriger: boolean;
+  peut_saisir_puissance?: boolean;
   detail?: string;
   mois?: string;
   sites?: number;
@@ -223,6 +224,9 @@ export interface ReferentielGenset {
   modele_valide: string | null; courbe_cph_id: string | null; kva: number | null; prp_kw: number | null;
   statut_validation: "AUTO" | "A_VALIDER" | "VALIDE" | "REJETE"; statut_motif: string | null; valide_par: string | null;
   valide_le: string | null; actif: boolean;
+  /** Lot R3 § 4 : puissance saisie (dernier recours du Contrôle CPH, jours sans puissance mesurée). */
+  puissance_saisie_kw?: number | null; puissance_saisie_motif?: string | null; puissance_saisie_par?: string | null;
+  puissance_saisie_le?: string | null;
 }
 export interface ReferentielSite {
   site_id: string; name: string; statut_ge: StatutGe | null; nb_ge: number | null; source: string | null; motif: string | null;
@@ -242,6 +246,10 @@ export async function recalculerReferentielGe(mois?: string) {
 }
 export async function fetchReferentielSite(siteId: string): Promise<ReferentielSite> {
   const { data } = await api.get(`/fuel-tracking/referentiel-ge/sites/${encodeURIComponent(siteId)}/`);
+  return data;
+}
+export async function saisirPuissanceGe(geId: string, body: { puissance_kw?: string; motif: string; annuler?: boolean }) {
+  const { data } = await api.post(`/fuel-tracking/referentiel-ge/ge/${encodeURIComponent(geId)}/puissance/`, body);
   return data;
 }
 export async function corrigerStatutGe(siteId: string, body: { statut_ge?: StatutGe | null; motif?: string; annuler?: boolean }) {

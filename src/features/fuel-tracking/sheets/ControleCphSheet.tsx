@@ -32,10 +32,12 @@ import {
   type CphSiteRow,
   type CphSynthesis,
   type PerimetreGe,
+  type CphCibleVerdict,
 } from "@/services/fuelTracking";
 import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
+import { FilePlaquesPanel } from "./FilePlaquesPanel";
 import { CorrespondanceCell, curveSourceCode, CurveStatusBadge, FreshnessWarning, GLOSSARY, HelpTip, MATCH_LABELS, MatchBadge, MOTIF_LABELS } from "./cphBadges";
 import { AcReferencePanel, BlocageDiagnostic, HorsReferentielTag, CoverageKpis, PeriodeIncompleteBanner, POWER_METHOD_LABELS, PowerTrace, StatutCphBadge, StatutRapproBadge } from "./cphDiagnostics";
 
@@ -1199,7 +1201,7 @@ function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: s
   );
 }
 
-function CphKpis({ s, meta, onPreparation, handlers, perimetre }: { s: CphSynthesis | undefined; meta: CphMeta | undefined; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe }) {
+function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: CphSynthesis | undefined; meta: CphMeta | undefined; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe; cible?: CphCibleVerdict }) {
   if (!s || !meta) return <Skeleton h={150} />;
   const pct = (v: number) => (s.sites > 0 ? `${Math.round((100 * v) / s.sites)} %` : "—");
   const sansVerdict = s.donnees_incompletes + s.rapprochement_cph_non_calcule;
@@ -1221,6 +1223,11 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre }: { s: CphSynthe
           { c: FT.violet, label: "CPH calculé", value: s.cph_calcules.toLocaleString("fr-FR"), sub: `${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période` },
           { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}` },
           { c: FT.slate, label: "Sans verdict", value: sansVerdict.toLocaleString("fr-FR"), sub: `${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé` },
+          ...(cible ? [{
+            c: cible.atteinte ? FT.green : FT.orange, label: "Sites avec GE ayant un verdict",
+            value: cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`,
+            sub: `${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`,
+          }] : []),
         ]).map((k, i) => (
           <div key={k.label} style={{ padding: "12px 14px", borderTop: `3px solid ${k.c}`, borderLeft: i === 0 ? "none" : `1px solid ${FT.border}`, display: "grid", gap: 4, alignContent: "start", minWidth: 0 }}>
             <div style={{ fontSize: 10, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".04em" }}>{k.label}</div>
@@ -1312,7 +1319,8 @@ export function ControleCphSheet() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} onPreparation={() => setModal("preparation")} handlers={handlers} />
+      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
+      {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button type="button" onClick={() => setModal("blocages")} disabled={!s} style={pill}>

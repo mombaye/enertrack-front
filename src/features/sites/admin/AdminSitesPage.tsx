@@ -1071,7 +1071,7 @@ export default function AdminSitesPage() {
             )}
         </div>
 
-        <ReferentielSiteDialog siteId={geSite} peutCorriger={!!refQ.data?.peut_corriger} onClose={() => setGeSite(null)} />
+        <ReferentielSiteDialog siteId={geSite} peutCorriger={!!refQ.data?.peut_corriger} peutSaisirPuissance={!!refQ.data?.peut_saisir_puissance} onClose={() => setGeSite(null)} />
 
         <SiteFormModal
           open={modalOpen}
