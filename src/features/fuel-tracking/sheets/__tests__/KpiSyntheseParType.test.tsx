@@ -29,10 +29,7 @@ describe("Analyse variation : lignes par type de site (17/12/2026)", () => {
     expect(screen.getByText("Pure Solar boosté")).toBeTruthy();
     expect(screen.getByText(/conso boost 4\s546/)).toBeTruthy();   // addendum v1.1 : pas de variation pour un site boosté
     expect(screen.getByText("Total (hors sites boostés)")).toBeTruthy();
-    const notes = screen.getAllByRole("note").map((n) => n.textContent ?? "");
-    expect(notes[0]).toMatch(/4\s546 L.*57 sites sans GE fixe — hors total/);
-    expect(notes[1]).toMatch(/conso estimée ≈ 21\s202 L/);
-    expect(notes[1]).toContain("20 sites sans aucune preuve");
+    expect(screen.queryAllByRole("note")).toHaveLength(0);   // 17/12/2026 : encadrés retirés (chiffres déjà dans le tableau et la ligne Finance)
     expect(screen.getByRole("table", { name: "Tableau Finance" }).textContent).toContain("GE mobiles");
     fireEvent.click(screen.getByRole("tab", { name: "Par statut d'alerte" }));
     expect(screen.queryByText("Pure Solar boosté")).toBeNull();

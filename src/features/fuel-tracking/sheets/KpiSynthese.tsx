@@ -214,25 +214,6 @@ function AnalyseTable({ groupes, parType, total, meme, estimee, boostes }: { gro
           </tbody>
         </table>
       </div>
-      {boostes && boostes.sites > 0 && (
-        <div role="note" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#F3EEFF", border: "1px solid #D9CCF5", fontSize: 12, color: FT.text }}
-          title={boostes.note}>
-          <b>{boostes.libelle} : {boostes.conso_boost_l != null ? `${Math.round(boostes.conso_boost_l).toLocaleString("fr-FR")} L` : "n.d."}</b>
-          {" "}sur {boostes.sites.toLocaleString("fr-FR")} site{boostes.sites > 1 ? "s" : ""} sans GE fixe — hors total de variation et hors des 3 analyses.
-        </div>
-      )}
-      {estimee && estimee.sites_sans_variation > 0 && (
-        <div role="note" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#F3EEFF", border: "1px solid #D9CCF5", fontSize: 12, color: FT.text }}
-          title="Estimation affichée à part : elle ne remplace jamais une variation de stock, ne change ni le DELTA ni l'alerte, et le stock estimé n'est jamais repris comme relevé.">
-          <b>Sites sans variation de stock : conso estimée ≈ {estimee.conso_l != null ? `${Math.round(estimee.conso_l).toLocaleString("fr-FR")} L` : "n.d."}</b>
-          {" "}sur {estimee.sites_sans_variation.toLocaleString("fr-FR")} sites —{" "}
-          {Object.entries(estimee.par_source).filter(([, v]) => v.sites > 0)
-            .map(([k, v]) => `${k} : ${v.sites} sites, ${Math.round(v.conso_l ?? 0).toLocaleString("fr-FR")} L`).join(" ; ")}
-          {estimee.sites_sans_preuve > 0 && ` ; ${estimee.sites_sans_preuve} sites sans aucune preuve (n.d.)`}
-          {estimee.stock_final_estime.sites > 0 && estimee.stock_final_estime.stock_l != null
-            && `. Stock final estimé : ${Math.round(estimee.stock_final_estime.stock_l).toLocaleString("fr-FR")} L sur ${estimee.stock_final_estime.sites} sites.`}
-        </div>
-      )}
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 4 }}>
         Chaque site est compté une seule fois. « * » = somme partielle (survolez pour voir sur combien de sites).
         {" "}Le Total additionne, dans chaque colonne, des sites différents : comparez la ligne « Même périmètre ».
