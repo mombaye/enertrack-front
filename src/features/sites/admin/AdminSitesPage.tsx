@@ -22,7 +22,7 @@ import { toast } from "react-toastify";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Site } from "./api";
 import { fetchReferentielGe } from "./api";
-import { ReferentielGePanel, ReferentielSiteDialog, StatutGeBadge } from "./ReferentielGePanel";
+import { ReferentielSiteDialog, StatutGeBadge } from "./ReferentielGePanel";
 import { useQuery } from "@tanstack/react-query";
 import {
   useCreateSite,
@@ -816,8 +816,6 @@ export default function AdminSitesPage() {
             icon={<ShieldCheck className="h-5 w-5" />}
           />
         </div>
-
-        <ReferentielGePanel onOpenSite={setGeSite} />
 
         <div className="rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center">

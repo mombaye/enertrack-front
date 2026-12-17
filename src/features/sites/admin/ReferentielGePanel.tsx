@@ -1,5 +1,7 @@
 // Référentiel unique des sites et des GE (addendum PO-1, lot R2, 17/12/2026) : statut GE par site, liste « À corriger »
 // (contrôles de cohérence § 2.3), fiche GE d'un site et correction manuelle tracée (admin / manager, contrôlé côté serveur).
+// Affiché dans Carburant → Configuration, à côté des fichiers dont il est tiré (Base GE, clôture, Fiabilité capteurs, Base
+// cuves) et recalculé après chaque import ; Gestion des sites n'en montre que la colonne « Statut GE ».
 import { useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
@@ -57,7 +59,8 @@ export function ReferentielGePanel({ onOpenSite }: { onOpenSite: (siteId: string
         <div>
           <h2 id="referentiel-ge-titre" className="text-base font-bold text-slate-900">Référentiel GE et liste « À corriger »</h2>
           <p className="mt-1 text-xs text-slate-500">
-            Statut GE de chaque site : fichier Stan, puis Base GE / Snowflake, puis clôture ; une correction manuelle l'emporte.
+            Statut GE de chaque site tiré des fichiers de cette page : Base GE, puis clôture (« sans GE et sans cuve ») ; fichier Stan
+            et Snowflake seulement pour un site absent de ces fichiers. Une correction manuelle l'emporte. Recalculé après chaque import.
             {d?.calcule && <> Dernier calcul : {d.mois} — {d.calcule_le ? new Date(d.calcule_le).toLocaleString("fr-FR") : "n.d."} ({d.calcule_par}).</>}
           </p>
         </div>
@@ -244,5 +247,17 @@ export function ReferentielSiteDialog({ siteId, peutCorriger, onClose }: { siteI
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Panneau + fiche d'un site, pour la rubrique Configuration du module Carburant. */
+export function ReferentielGeSection() {
+  const [site, setSite] = useState<string | null>(null);
+  const q = useQuery({ queryKey: ["referentiel-ge", ""], queryFn: () => fetchReferentielGe() });
+  return (
+    <>
+      <ReferentielGePanel onOpenSite={setSite} />
+      <ReferentielSiteDialog siteId={site} peutCorriger={!!q.data?.peut_corriger} onClose={() => setSite(null)} />
+    </>
   );
 }
