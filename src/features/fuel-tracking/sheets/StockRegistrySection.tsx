@@ -45,6 +45,7 @@ import { StockWorkQueue, type QueueTarget } from "./StockWorkQueue";
 import { StockEnocMovements } from "./StockEnocMovements";
 import { StockPeriodBalance } from "./StockPeriodBalance";
 import { FileAnalysisCard, StockPriorities, StockReadings, TanksToProcess } from "./StockMvpViews";
+import { BilanMoisCard, CuvesCritiquesCard } from "./StockBilanMois";
 import { StockReportsCard } from "./StockReports";
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -146,11 +147,17 @@ export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
       )}
 
       {view === "SITES" && <SitesView onOpen={setHistory} onCanValidate={setCanValidate} />}
-      {view === "BILAN" && <StockPeriodBalance />}
+      {view === "BILAN" && (
+        <>
+          <BilanMoisCard />
+          <StockPeriodBalance />
+        </>
+      )}
       {view === "READINGS" && <StockReadings />}
       {view === "TANKS" && <TanksToProcess />}
       {view === "PRIORITIES" && (
         <>
+          <CuvesCritiquesCard />
           <StockPriorities />
           <StockReportsCard only={["livraisons_closing_absentes", "ponctions_sans_source", "conflits_enoc_closing", "cuves_prioritaires", "closing_formule_incoherente", "validation_10_sites", "consommations_negatives", "stocks_identiques_suspects"]} />
         </>

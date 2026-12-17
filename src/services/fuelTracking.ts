@@ -2670,3 +2670,34 @@ export interface ConsoEstimeeSynthese {
   par_source: Record<string, { sites: number; conso_l: number | null }>;
   stock_final_estime: { sites: number; stock_l: number | null };
 }
+
+
+// ─── Lot R5 (addendum PO-1 § 5) : bilan du mois qui boucle, cuves critiques triées par autonomie ─────────────────────────
+export type BilanMoisLigne = {
+  site_id: string; stock_debut_l: number | null; stock_fin_l: number | null; livre_l: number | null; transferts_l: number | null;
+  pertes_qualifiees_l: number | null; conso_retenue_l: number | null; conso_theorique_l: number | null; dans_bilan: boolean;
+  sorties_cuve_l: number | null; ecart_non_explique_l: number | null; statut?: string | null; seuil_l?: number | null;
+  motif: string | null; ticket?: boolean;
+};
+export type BilanMois = {
+  calcule: boolean; detail?: string;
+  periode?: { debut: string; fin: string; par_defaut: boolean };
+  perimetre?: { sites: number; dans_bilan: number; hors_bilan: number; avec_conso_theorique: number; regle: string; motifs_hors_bilan: Record<string, number> };
+  totaux?: Record<"stock_debut_l" | "livre_l" | "transferts_l" | "stock_fin_l" | "sorties_cuve_l" | "conso_retenue_l" | "pertes_qualifiees_l" | "conso_theorique_l" | "ecart_non_explique_l", number>;
+  check?: { valeur_l: number; boucle: boolean; sorties_l: number; ventilation_l: number; ecart_l: number };
+  tickets?: { total: number; lignes: BilanMoisLigne[] };
+};
+export async function getBilanMois(params: { date_debut?: string; date_fin?: string } = {}) {
+  const { data } = await api.get<BilanMois>(`${BASE}/consommations/bilan-mois/`, { params });
+  return data;
+}
+export type CuveCritique = {
+  site_id: string; site_name: string | null; stock_l: number | null; capacite_l: number | null; stock_pct: number | null;
+  date_releve: string | null; conso_jour_l: number | null; conso_jour_source: string | null; autonomie_j: number | null;
+  autonomie_motif: string | null; age_releve_j?: number;
+};
+export type CuvesCritiques = { total: number; seuil_pct: number; releve_max_j: number; autonomie_inconnue: number; lignes: CuveCritique[]; perimetre_ge?: PerimetreGe };
+export async function getCuvesCritiques() {
+  const { data } = await api.get<CuvesCritiques>(`${BASE}/stock/cuves-critiques/`);
+  return data;
+}
