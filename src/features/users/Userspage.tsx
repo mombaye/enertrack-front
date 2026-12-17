@@ -66,7 +66,7 @@ const PAYS_OPTIONS = [
 
 // Lot R7 (addendum PO-1) : matrice des droits du module Fuel, contrôlée côté serveur.
 const ROLES_FUEL: { val: string; label: string; aide: string }[] = [
-  { val: "", label: "Aucun", aide: "Pas de rôle Fuel : lecture selon le rôle plateforme, aucune validation." },
+  { val: "", label: "Aucun", aide: "Pas de rôle Fuel : lecture selon le rôle plateforme, aucune validation (un admin plateforme a tous les droits Fuel)." },
   { val: "FUEL_MANAGER", label: "Fuel Manager", aide: "Imports, demandes de qualification, validation des quantités (pas la certification manuelle ni les modèles CPH)." },
   { val: "ENERGY_DESK_LOCAL", label: "Energy Desk Manager local", aide: "Seul valideur : modèles par plaque, puissance GE, certification manuelle, référentiel GE, quantités." },
   { val: "SUPPORT_REGIONAL", label: "Support régional Energy Desk", aide: "Lecture, commentaire, signalement, export : aucune écriture sur les quantités ni les validations." },
