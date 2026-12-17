@@ -20,6 +20,7 @@ interface AppUser {
   first_name: string;
   last_name: string;
   role: "admin" | "manager" | "analyst" | "bo";
+  role_fuel?: string;
   pays: string;
   is_active: boolean;
   date_joined: string;
@@ -61,6 +62,16 @@ const PAYS_OPTIONS = [
   { val:"cam", label:"Cameroun"     },
   { val:"td",  label:"Tchad"        },
   { val:"bfa", label:"Burkina Faso" },
+];
+
+// Lot R7 (addendum PO-1) : matrice des droits du module Fuel, contrôlée côté serveur.
+const ROLES_FUEL: { val: string; label: string; aide: string }[] = [
+  { val: "", label: "Aucun", aide: "Pas de rôle Fuel : lecture selon le rôle plateforme, aucune validation." },
+  { val: "FUEL_MANAGER", label: "Fuel Manager", aide: "Imports, demandes de qualification, validation des quantités (pas la certification manuelle ni les modèles CPH)." },
+  { val: "ENERGY_DESK_LOCAL", label: "Energy Desk Manager local", aide: "Seul valideur : modèles par plaque, puissance GE, certification manuelle, référentiel GE, quantités." },
+  { val: "SUPPORT_REGIONAL", label: "Support régional Energy Desk", aide: "Lecture, commentaire, signalement, export : aucune écriture sur les quantités ni les validations." },
+  { val: "OM", label: "O&M", aide: "Lecture ; justification des écarts de commande." },
+  { val: "DIRECTION", label: "Direction", aide: "Lecture des synthèses." },
 ];
 
 function roleCfg(role: string) {
@@ -143,13 +154,13 @@ type FormMode = "create" | "edit";
 interface FormData {
   username: string; email: string;
   first_name: string; last_name: string;
-  role: string; pays: string;
+  role: string; role_fuel: string; pays: string;
   is_active: boolean;
   password: string; password2: string;
 }
 const EMPTY_FORM: FormData = {
   username:"", email:"", first_name:"", last_name:"",
-  role:"analyst", pays:"sen", is_active:true,
+  role:"analyst", role_fuel:"", pays:"sen", is_active:true,
   password:"", password2:"",
 };
 
@@ -255,6 +266,17 @@ function UserModal({ mode, initial, onClose, onSave, loading }: {
               <select value={form.pays} onChange={e => set("pays", e.target.value)} style={inputStyle}>
                 {PAYS_OPTIONS.map(p => <option key={p.val} value={p.val}>{p.label}</option>)}
               </select>
+            </div>
+          </div>
+
+          {/* Lot R7 : rôle dans le module Fuel, distinct du rôle plateforme */}
+          <div>
+            <FieldLabel>Rôle Fuel</FieldLabel>
+            <select value={form.role_fuel} onChange={e => set("role_fuel", e.target.value)} style={inputStyle} aria-describedby="role-fuel-aide">
+              {ROLES_FUEL.map(r => <option key={r.val} value={r.val}>{r.label}</option>)}
+            </select>
+            <div id="role-fuel-aide" style={{ fontSize:11, color:"#64748b", marginTop:4, lineHeight:1.4 }}>
+              {ROLES_FUEL.find(r => r.val === form.role_fuel)?.aide}
             </div>
           </div>
 
@@ -476,7 +498,7 @@ export default function UsersPage() {
     if (!modal) return EMPTY_FORM;
     if (modal.mode === "create") return EMPTY_FORM;
     const u = modal.user!;
-    return { ...EMPTY_FORM, username:u.username, email:u.email, first_name:u.first_name, last_name:u.last_name, role:u.role, pays:u.pays, is_active:u.is_active };
+    return { ...EMPTY_FORM, username:u.username, email:u.email, first_name:u.first_name, last_name:u.last_name, role:u.role, role_fuel:u.role_fuel ?? "", pays:u.pays, is_active:u.is_active };
   }, [modal]);
 
   // Stats
@@ -653,7 +675,9 @@ export default function UsersPage() {
                     </td>
 
                     {/* Rôle */}
-                    <td style={{ padding:"12px 16px" }}><RolePill role={u.role}/></td>
+                    <td style={{ padding:"12px 16px" }}><RolePill role={u.role}/>
+                      {u.role_fuel && <div style={{ fontSize:11, color:"#475569", marginTop:4 }}>Fuel : {ROLES_FUEL.find(r => r.val === u.role_fuel)?.label ?? u.role_fuel}</div>}
+                    </td>
 
                     {/* Pays */}
                     <td style={{ padding:"12px 16px" }}>

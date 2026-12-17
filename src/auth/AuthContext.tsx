@@ -7,6 +7,8 @@ import { setOnAuthFailure, authApi } from "@/services/api";
 export interface UserJWT {
   username: string;
   role: string;
+  /** Lot R7 : rôle dans le module Fuel (vide = aucun). */
+  role_fuel?: string;
   pays?: string;
   exp: number;
   [key: string]: any;

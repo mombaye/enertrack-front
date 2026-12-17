@@ -153,7 +153,7 @@ export default function App() {
                 <Route path="/suivi-grid-v11" element={<AncienneRubriqueV11 />} />
                 <Route path="/suivi-grid-v11/:section" element={<AncienneRubriqueV11 />} />
 
-                <Route path="/modules/suivi-carburant" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
+                <Route path="/modules/suivi-carburant" element={<RouteGuard allowedRoles={["admin", "analyst", "manager"]} allowFuelRole />}>
                   <Route index element={<Navigate to="/modules/suivi-carburant/dashboard" replace />} />
                   <Route path=":tab" element={<FuelTrackingPage />} />
                 </Route>

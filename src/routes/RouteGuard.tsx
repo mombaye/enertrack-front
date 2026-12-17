@@ -3,9 +3,11 @@ import { useAuth } from "@/auth/AuthContext";
 
 interface RouteGuardProps {
   allowedRoles?: string[];
+  /** Lot R7 : tout compte qui a un rôle Fuel ouvre le module, quel que soit son rôle plateforme. */
+  allowFuelRole?: boolean;
 }
 
-export function RouteGuard({ allowedRoles }: RouteGuardProps) {
+export function RouteGuard({ allowedRoles, allowFuelRole }: RouteGuardProps) {
   const { isAuthenticated, user } = useAuth();
   const location = useLocation();
 
@@ -21,7 +23,8 @@ export function RouteGuard({ allowedRoles }: RouteGuardProps) {
   }
 
   // 2) Authentifié mais rôle non autorisé → /login aussi
-  if (allowedRoles?.length && (!user || !allowedRoles.includes(user.role))) {
+  const parRoleFuel = !!(allowFuelRole && user?.role_fuel);
+  if (allowedRoles?.length && !parRoleFuel && (!user || !allowedRoles.includes(user.role))) {
     return (
       <Navigate
         to="/login"
