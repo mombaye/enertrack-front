@@ -2701,3 +2701,62 @@ export async function getCuvesCritiques() {
   const { data } = await api.get<CuvesCritiques>(`${BASE}/stock/cuves-critiques/`);
   return data;
 }
+
+// ─── Lot R4 (addendum PO-1 § 4) : cycle de commande en 5 étapes ──────────────────────────────────────────────────────────
+export type CommandeControle = { code: string; libelle: string; detail: string };
+export type CommandeEtape = { etape: string; libelle: string; statut: "A_FAIRE" | "EN_COURS" | "FAIT"; par?: string; le?: string; note?: string };
+export type CommandeLigne = {
+  id: number; site_id: string; site_name: string; statut_ge: string | null; typologie: string | null;
+  statut_calcul: "CALCULE" | "RELEVE_REQUIS" | "ABERRANT" | "SANS_HISTORIQUE"; statut_calcul_libelle: string; motif_calcul: string | null;
+  conso_jour_l: number | null; mois_certifies: number; jours_couverts: number | null; stock_actuel_l: number | null; date_stock: string | null;
+  capacite_l: number | null; marge_l: number | null; besoin_l: number | null; stock_final_estime_l: number | null; ref_ops_l: number | null;
+  commande_m1_l: number | null; quantite_validee_l: number | null; controles: CommandeControle[]; justification: string | null;
+  justifie_par: string | null; justifie_le: string | null; bloquant: boolean; livre_l: number | null;
+  ecart_l: number | null; ecart_pct: number | null; ticket: boolean;
+};
+export type CommandeCycle = {
+  mois: string; mois_disponibles: string[]; existe: boolean; gelee?: boolean; etapes: CommandeEtape[];
+  droits: { calculer: boolean; valider: boolean; geler: boolean; cloturer: boolean };
+  parametres?: Record<string, number>; parametres_defaut: Record<string, number>; a_valider: string[]; controles_libelles: Record<string, string>;
+  calcule_le?: string | null; calcule_par?: string | null;
+  kpis?: {
+    sites: number; par_statut: Record<string, number>; par_controle: Record<string, number>; bloquants: number; besoin_total_l: number;
+    ref_ops_total_l: number; quantite_validee_total_l: number; bouclage_l: number; livre_total_l: number | null; tickets_rapprochement: number;
+    bascule: { ecart_pct: number | null; sites_compares: number; seuil_pct: number; mois_requis: number; conforme: boolean | null };
+  };
+  controles_typologie?: Array<{ typologie: string; quantite_l: number; m1_l: number; ecart_pct: number; justification: string | null }>;
+  total?: number; lignes?: CommandeLigne[]; page?: number; limit?: number;
+};
+export async function getCommandeCycle(params: { mois?: string; statut?: string; controle?: string; ticket?: boolean; search?: string; page?: number; limit?: number }) {
+  const { data } = await api.get<CommandeCycle>(`${BASE}/commandes/cycle/`, { params: cleanParams({ ...params, ticket: params.ticket ? 1 : undefined }) });
+  return data;
+}
+export async function calculerCommandeCycle(mois: string) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/calculer/`, { mois });
+  return data;
+}
+export async function saisirCommandeLigne(id: number, body: { quantite_l?: string; justification?: string }) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/lignes/${id}/`, body);
+  return data;
+}
+export async function validerOpsCommande(mois: string, justifications_typologie: Record<string, string>) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/valider-ops/`, { mois, justifications_typologie });
+  return data;
+}
+export async function gelerCommande(mois: string) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/geler/`, { mois });
+  return data;
+}
+export async function cloturerCommande(mois: string, note: string) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/cloturer/`, { mois, note });
+  return data;
+}
+export async function telechargerBonCommande(mois: string) {
+  const { data } = await api.get<Blob>(`${BASE}/commandes/cycle/bon/`, { params: { mois }, responseType: "blob" });
+  const url = URL.createObjectURL(data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `bon_commande_fuel_${mois}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

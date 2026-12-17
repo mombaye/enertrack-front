@@ -11,6 +11,7 @@
 //   - Stock       : à venir.
 //   - Commande    : à venir.
 
+import { CommandeCycleSection } from "./sheets/CommandeCycleSection";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -383,7 +384,9 @@ export default function FuelTrackingPage() {
         )}
 
         {activeTab === "COMMANDE" && (
-          <div className="ft-fade">
+          <div className="ft-fade" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <CommandeCycleSection />
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#334155" }}>Référence Ops — fichier de commande importé (jusqu'à la bascule)</div>
             <CommandeSheet
               data={commandeQ.data}
               loading={commandeQ.isLoading}
