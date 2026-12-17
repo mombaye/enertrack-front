@@ -407,6 +407,17 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
                 </select>
               </label>
             ))}
+            <label style={box} title="Sites facturés sans GE qui ont reçu du carburant (Pure Solar boostés, Good Grid en manque secteur…)">
+              <Tag size={14} color={FT.textSub} aria-hidden />
+              <select aria-label="Type de site" value={f.type_site ?? ""} onChange={(e) => set("type_site", e.target.value)} style={{ ...selStyle, maxWidth: 220 }}>
+                <option value="">Tous les types de site</option>
+                <option value="habituel">Sites suivis habituellement ({nf(d?.facettes.types_site?.habituel ?? 0)})</option>
+                <option value="booste">Sites sans GE boostés ({nf(d?.facettes.types_site?.booste ?? 0)})</option>
+                {Object.entries(d?.facettes.types_site?.sous_paliers ?? {}).map(([k, n]) => (
+                  <option key={k} value={k}>  · {k} ({nf(n)})</option>
+                ))}
+              </select>
+            </label>
             <label style={box}>
               <Factory size={14} color={FT.textSub} aria-hidden />
               <select aria-label="Sites avec ou sans GE" value={f.avec_ge ?? ""} onChange={(e) => set("avec_ge", e.target.value)} style={selStyle}>

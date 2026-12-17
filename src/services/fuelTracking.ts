@@ -2406,6 +2406,8 @@ export type ConsoResponse = {
     pays: string[]; zones: string[]; typologies: string[]; typologies_energie: string[]; statuts_bilan: string[]; statuts_compte?: Record<string, number>; sites?: Array<{ id: string; nom: string }>; sources_stock: string[];
     sources_runtime: string[]; sources_puissance: string[]; sources_target: string[];
     fabricants_ge?: string[]; types_ge?: string[]; sources_ge?: string[];
+    /** Nombre de sites par type de site (17/12/2026) : suivi habituel, sans GE boostés, détail par sous-palier. */
+    types_site?: { habituel: number; booste: number; sous_paliers: Record<string, number> };
   };
   seuils: { couverture_instrumentee_min_pct: number; tolerance_target_pct: number; reference_minimale_l: number };
 };
@@ -2414,7 +2416,7 @@ export type ConsoFilters = {
   date_debut?: string; date_fin?: string; pays?: string; zone?: string; site?: string; typologie?: string; typologie_energie?: string;
   statut_bilan?: string; statut_certification?: string; source_stock?: string; source_runtime?: string; source_puissance?: string; source_target?: string;
   qualite?: string; correspondance?: string; tri?: string; page?: number; page_size?: number;
-  fabricant_ge?: string; type_ge?: string; source_ge?: string; avec_ge?: string;
+  fabricant_ge?: string; type_ge?: string; source_ge?: string; avec_ge?: string; type_site?: string;
   filtres_colonnes?: string;   // JSON {colonne: [valeurs cochées]} (filtres « comme Excel » des en-têtes)
   seuil?: string;              // seuil de tolérance de l'Alerte App Fuel (code « minimum L_pourcentage »), tous les sites
   seuil_target?: string;       // seuil de tolérance du bloc Vs TARGET (code « minimum L_pourcentage » du target), tous les sites
