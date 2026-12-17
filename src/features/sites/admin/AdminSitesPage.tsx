@@ -21,6 +21,9 @@ import {
 import { toast } from "react-toastify";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Site } from "./api";
+import { fetchReferentielGe } from "./api";
+import { ReferentielGePanel, ReferentielSiteDialog, StatutGeBadge } from "./ReferentielGePanel";
+import { useQuery } from "@tanstack/react-query";
 import {
   useCreateSite,
   useDeleteSite,
@@ -537,6 +540,9 @@ export default function AdminSitesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<Site | null>(null);
   const [form, setForm] = useState<SiteFormState>(EMPTY_FORM);
+  // Lot R2 : fiche référentiel GE d'un site (statut GE, GE, cuves, points à corriger)
+  const [geSite, setGeSite] = useState<string | null>(null);
+  const refQ = useQuery({ queryKey: ["referentiel-ge", ""], queryFn: () => fetchReferentielGe() });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const gridFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -811,6 +817,8 @@ export default function AdminSitesPage() {
           />
         </div>
 
+        <ReferentielGePanel onOpenSite={setGeSite} />
+
         <div className="rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
             <div className="relative flex-1">
@@ -929,6 +937,7 @@ export default function AdminSitesPage() {
                       "Nom",
                       "Zone",
                       "Scope",
+                      "Statut GE",
                       "Configuration",
                       "Modernisé",
                       "Typologie installée",
@@ -955,7 +964,7 @@ export default function AdminSitesPage() {
                 <tbody>
                   {isLoading ? (
                     <tr>
-                      <td colSpan={16} className="px-6 py-16 text-center">
+                      <td colSpan={17} className="px-6 py-16 text-center">
                         <div className="inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600">
                           <Loader2 className="h-4 w-4 animate-spin" />
                           Chargement des sites...
@@ -975,6 +984,12 @@ export default function AdminSitesPage() {
                         </td>
                         <td className="px-4 py-3">
                           <ScopeBadge value={site.scope_status} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <button type="button" onClick={() => setGeSite(site.site_id)} title="Voir le référentiel GE du site"
+                            aria-label={`Référentiel GE de ${site.site_id}`}>
+                            <StatutGeBadge statut={site.statut_ge} nb={site.nb_ge} manuel={site.statut_ge_manuel} />
+                          </button>
                         </td>
                         <td className="px-4 py-3 text-slate-700">{site.configuration || "—"}</td>
                         <td className="px-4 py-3">
@@ -1030,7 +1045,7 @@ export default function AdminSitesPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={16} className="px-6 py-12 text-center text-sm text-slate-500">
+                      <td colSpan={17} className="px-6 py-12 text-center text-sm text-slate-500">
                         Aucun site trouvé avec les filtres actuels.
                       </td>
                     </tr>
@@ -1057,6 +1072,8 @@ export default function AdminSitesPage() {
               </div>
             )}
         </div>
+
+        <ReferentielSiteDialog siteId={geSite} peutCorriger={!!refQ.data?.peut_corriger} onClose={() => setGeSite(null)} />
 
         <SiteFormModal
           open={modalOpen}

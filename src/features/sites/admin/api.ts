@@ -42,6 +42,12 @@ export interface Site {
   zone: string | null;
   country: string;
 
+  /** Lot R2 : référentiel unique GE (lecture seule ici ; correction par l'API referentiel-ge). null = non renseigné. */
+  statut_ge?: StatutGe | null;
+  nb_ge?: number | null;
+  statut_ge_source?: string;
+  statut_ge_manuel?: boolean;
+
   created_at?: string;
   updated_at?: string;
 }
@@ -187,3 +193,58 @@ export const importGridTargetRulesExcel = (file: File) => {
     })
     .then((res) => res.data);
 };
+// ─── Référentiel unique des sites et des GE (addendum PO-1, lot R2) ─────────
+export type StatutGe = "GE_FIXE" | "SANS_GE" | "GE_MOBILE";
+export const STATUT_GE_LABELS: Record<StatutGe, string> = { GE_FIXE: "GE fixe", SANS_GE: "Sans GE", GE_MOBILE: "GE mobile ponctuel" };
+
+export interface ReferentielIssue { code: string; libelle: string; site_id: string | null; detail: string }
+export interface ReferentielGe {
+  calcule: boolean;
+  peut_corriger: boolean;
+  detail?: string;
+  mois?: string;
+  sites?: number;
+  statuts?: Record<StatutGe, number>;
+  non_renseignes?: number;
+  ge?: number;
+  ge_par_statut?: Record<"AUTO" | "A_VALIDER" | "VALIDE" | "REJETE", number>;
+  a_corriger?: number;
+  sources_absentes?: string[];
+  base_ge?: string | null;
+  calcule_le?: string;
+  calcule_par?: string;
+  par_code?: Record<string, number>;
+  controles: Record<string, string>;
+  issues: ReferentielIssue[];
+  issues_total?: number;
+}
+export interface ReferentielGenset {
+  ge_id: string; numero: number; fabricant: string | null; plaque_lue: string | null; plaque_source: string | null;
+  modele_valide: string | null; courbe_cph_id: string | null; kva: number | null; prp_kw: number | null;
+  statut_validation: "AUTO" | "A_VALIDER" | "VALIDE" | "REJETE"; statut_motif: string | null; valide_par: string | null;
+  valide_le: string | null; actif: boolean;
+}
+export interface ReferentielSite {
+  site_id: string; name: string; statut_ge: StatutGe | null; nb_ge: number | null; source: string | null; motif: string | null;
+  manuel: boolean; mois: string | null; maj_le: string | null; maj_par: string | null;
+  ge: ReferentielGenset[];
+  cuves: Array<{ tank_id: string; capacite_l: number | null; modele: string | null; validation: string; fuel_sensor: string | null; fuel_sensor_fiable: boolean | null }>;
+  a_corriger: ReferentielIssue[];
+}
+
+export async function fetchReferentielGe(params: { code?: string; site?: string } = {}): Promise<ReferentielGe> {
+  const { data } = await api.get("/fuel-tracking/referentiel-ge/", { params });
+  return data;
+}
+export async function recalculerReferentielGe(mois?: string) {
+  const { data } = await api.post("/fuel-tracking/referentiel-ge/recalculer/", mois ? { mois } : {});
+  return data;
+}
+export async function fetchReferentielSite(siteId: string): Promise<ReferentielSite> {
+  const { data } = await api.get(`/fuel-tracking/referentiel-ge/sites/${encodeURIComponent(siteId)}/`);
+  return data;
+}
+export async function corrigerStatutGe(siteId: string, body: { statut_ge?: StatutGe | null; motif?: string; annuler?: boolean }) {
+  const { data } = await api.post(`/fuel-tracking/referentiel-ge/sites/${encodeURIComponent(siteId)}/statut/`, body);
+  return data;
+}
