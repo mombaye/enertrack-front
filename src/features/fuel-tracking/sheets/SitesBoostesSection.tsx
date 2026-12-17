@@ -21,8 +21,8 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
   );
 }
 
-export function SitesBoostesSection({ debut, fin, defaultOpen = false }: { debut?: string; fin?: string; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+export function SitesBoostesSection({ debut, fin }: { debut?: string; fin?: string }) {
+  const [open, setOpen] = useState(false);
   const [tous, setTous] = useState(false);
   const q = useQuery({
     queryKey: ["fuel", "sites-boostes", debut, fin],

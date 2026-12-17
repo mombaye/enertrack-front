@@ -15,7 +15,6 @@ import { BalanceDetailModal } from "./StockPeriodBalance";
 import { SectionTitle } from "./ConsoOverview";
 import { KpiSynthese } from "./KpiSynthese";
 import { SitesBoostesSection } from "./SitesBoostesSection";
-import { VueEnsemble } from "./VueEnsemble";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -231,8 +230,6 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const [adv, setAdv] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  // Refonte Suivis Consommations (17/12/2026) : menu des 4 vues et onglets de la vue Analyste
-  const [onglet, setOnglet] = useState<"ensemble" | "sites" | "boostes">("ensemble");
 
   const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
@@ -362,44 +359,14 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         </div>
       )}
 
-      {/* Menu des 4 vues (maquette) : Analyste disponible, les 3 autres vues arrivent par lots */}
-      <nav aria-label="Vues Suivis Consommations" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        {([["analyste", "Analyste"], ["analyses", "Synthèse analyses"], ["inventaire", "Synthèse inventaire"], ["direction", "Direction"]] as const).map(([key, lib]) => (
-          <button key={key} type="button" aria-current={key === "analyste" ? "page" : undefined} disabled={key !== "analyste"}
-            title={key === "analyste" ? undefined : "Vue en préparation (lot à venir)"}
-            style={{ fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 999, border: `1px solid ${key === "analyste" ? FT.navy : FT.border}`,
-              background: key === "analyste" ? FT.navy : FT.card, color: key === "analyste" ? "#fff" : FT.textSub, cursor: key === "analyste" ? "default" : "not-allowed", opacity: key === "analyste" ? 1 : 0.7 }}>
-            {lib}
-          </button>
-        ))}
-      </nav>
-      <div role="tablist" aria-label="Vue Analyste" style={{ display: "flex", flexWrap: "wrap", gap: 4, borderBottom: `2px solid ${FT.border}` }}>
-        {([["ensemble", "Vue d'ensemble", null], ["certification", "Certification", null], ["repartition", "Répartition", null],
-           ["sites", "Sites à traiter", d?.total ?? null], ["qualifier", "À qualifier", null], ["boostes", "Sites boostés", null]] as const).map(([key, lib, n]) => {
-          const actif = onglet === key;
-          const dispo = key === "ensemble" || key === "sites" || key === "boostes";
-          return (
-            <button key={key} type="button" role="tab" aria-selected={actif} disabled={!dispo}
-              title={dispo ? undefined : "Onglet en préparation (lot à venir)"} onClick={() => dispo && setOnglet(key as "ensemble" | "sites" | "boostes")}
-              style={{ fontSize: 12.5, fontWeight: 800, padding: "7px 12px", border: "none", marginBottom: -2, background: "transparent",
-                borderBottom: `2px solid ${actif ? FT.blue : "transparent"}`, color: actif ? FT.blue : dispo ? FT.textMid : "#A9B2C3", cursor: dispo ? "pointer" : "not-allowed" }}>
-              {lib}{n != null && <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 7px", borderRadius: 999, background: FT.blueL, color: FT.navy }}>{n.toLocaleString("fr-FR")}</span>}
-            </button>
-          );
-        })}
-      </div>
+      {/* 1. Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
+      <KpiSynthese data={d?.kpis_closing} />
 
-      {onglet === "ensemble" && <>
-        <VueEnsemble data={d?.vue_ensemble} onSites={() => setOnglet("sites")} />
-        {/* Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
-        <KpiSynthese data={d?.kpis_closing} />
-      </>}
+      {/* 1 bis. Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
+      <SitesBoostesSection debut={per?.debut} fin={per?.fin} />
 
-      {/* Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
-      {onglet === "boostes" && <SitesBoostesSection debut={per?.debut} fin={per?.fin} defaultOpen />}
-
-      {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
-      {onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
+      {/* 2. Tableau de tous les sites, avec ses filtres */}
+      <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
         <div style={{ padding: "10px 12px", display: "grid", gap: 8, borderBottom: `1px solid ${FT.border}` }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             <label style={{ ...box, flex: "0 1 220px", minWidth: 160 }}>
@@ -590,7 +557,7 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
           </span>
         </nav>
       </div>
-      </section>}
+      </section>
 
       {detail && per && detail.tab === "hub" && <DetailHub row={detail.row} periode={per.libelle} A={A} onClose={() => setDetail(null)} onPick={(tab) => setDetail({ row: detail.row, tab })} />}
       {detail && per && detail.tab === "stock" && detail.row.stock.bilan_id !== null && (
