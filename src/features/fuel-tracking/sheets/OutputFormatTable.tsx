@@ -555,6 +555,28 @@ const ANALYSE_VARIATION: Col[] = [
     render: (r) => litres(r.analyse_variation?.conso_theorique_retenue_l, r.analyse_variation?.conso_theorique_motif ?? "CPH théorique × Temps de marche GE retenu") },
   { h: "Variation de stock Fuel considéréé  (L)", w: 120, f: "analyse_variation.variation_l", tot: ["analyse_variation", "variation_l"],
     render: (r) => litres(r.analyse_variation?.variation_l, r.analyse_variation?.variation_motif ?? r.analyse_variation?.variation_formule ?? VAR_FORMULE, false, NEG_VAR) },
+  // Point 3 (17/12/2026) : variation n.d. mais preuve de conso → conso estimée (affichée à part, jamais une variation)
+  { h: "Conso estimée sans variation (L)", w: 130, f: "conso_estimee.conso_l", tot: ["conso_estimee", "conso_l"], render: (r) => {
+    const c = r.conso_estimee;
+    if (!c?.applicable) return <span style={{ color: "#94A0B4" }} title="Variation de stock calculée : rien à estimer">—</span>;
+    if (c.conso_l == null) return <span style={{ color: "#94A0B4" }} title={c.motif ?? "n.d."}>n.d.</span>;
+    return <span title={[`Estimation (pas une mesure) : ${c.source}`, c.motif, c.variation_motif && `Variation n.d. : ${c.variation_motif}`].filter(Boolean).join("\n")}
+      style={{ fontStyle: "italic", color: "#6B3FC2" }}>{c.conso_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ≈</span>;
+  } },
+  { h: "Source de l'estimation", w: 150, f: "conso_estimee.source", left: true, render: (r) => {
+    const c = r.conso_estimee;
+    if (!c?.applicable) return <span style={{ color: "#94A0B4" }}>—</span>;
+    return c.source ? <span title={c.motif ?? undefined} style={{ fontSize: 11 }}>{c.source}</span>
+      : <span style={{ color: "#94A0B4" }} title={c.motif ?? undefined}>aucune preuve</span>;
+  } },
+  { h: "Stock final estimé (L)", w: 120, f: "conso_estimee.stock_final_l", tot: ["conso_estimee", "stock_final_l"], render: (r) => {
+    const c = r.conso_estimee;
+    if (!c?.applicable) return <span style={{ color: "#94A0B4" }}>—</span>;
+    if (c.stock_final_l == null) return <span style={{ color: "#94A0B4" }} title={c.stock_final_motif ?? (c.stock_initial_l != null ? "Stock final retenu disponible" : "n.d.")}>
+      {c.stock_initial_l != null ? "—" : "n.d."}</span>;
+    return <span title={`Estimation (jamais reprise comme relevé) : ${c.stock_final_calcul ?? ""}`} style={{ fontStyle: "italic", color: "#6B3FC2" }}>
+      {c.stock_final_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ≈</span>;
+  } },
   { h: "Analysis #3: Grande différence entre la Conso observée et à la  Conso Théorique  ?", w: 150, f: "analyse_variation.grande_difference",
     tot: ["analyse_variation", "grande_difference"], render: (r) => {
       const a = r.analyse_variation;

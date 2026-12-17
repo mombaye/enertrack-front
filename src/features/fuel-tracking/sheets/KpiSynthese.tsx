@@ -3,7 +3,7 @@
 // avec le design de l'application. Toutes les valeurs sont les totaux du tableau Suivi Conso (calculs EnerTrack, aucun fichier).
 // Chaque valeur est cliquable : une fenêtre explique d'où elle vient et l'opération faite.
 import { useState } from "react";
-import type { AnalyseGroupe, ClosingKpis, ClosingKpiValue } from "@/services/fuelTracking";
+import type { AnalyseGroupe, ClosingKpis, ClosingKpiValue, ConsoEstimeeSynthese } from "@/services/fuelTracking";
 import { Modal } from "../ui";
 import { FT } from "../theme";
 
@@ -78,7 +78,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
           </table>
         )}
       </div>
-      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} parType={data.analyse.par_type} total={data.analyse.total} meme={data.analyse.meme_perimetre} />}
+      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} parType={data.analyse.par_type} total={data.analyse.total} meme={data.analyse.meme_perimetre} estimee={data.analyse.conso_estimee} />}
 
       {open && cur && (
         <Modal title={cur.libelle} onClose={() => setOpen(null)} maxWidth={620}>
@@ -131,8 +131,8 @@ const TYPE_AIDE: Record<string, string> = {
 const BOOST_AIDE = "Site facturé sans GE qui a reçu du carburant (GE mobile) : sans cuve, variation = carburant reçu (livré + validé + ponctions) ; "
   + "conso théorique non disponible (GE mobile non suivi), donc pas de DELTA";
 
-function AnalyseTable({ groupes, parType, total, meme }: { groupes: AnalyseGroupe[]; parType?: Array<AnalyseGroupe & { booste?: boolean }>; total: AnalyseGroupe;
-  meme?: AnalyseGroupe & { variation_pct_theorique?: number | null } }) {
+function AnalyseTable({ groupes, parType, total, meme, estimee }: { groupes: AnalyseGroupe[]; parType?: Array<AnalyseGroupe & { booste?: boolean }>; total: AnalyseGroupe;
+  meme?: AnalyseGroupe & { variation_pct_theorique?: number | null }; estimee?: ConsoEstimeeSynthese }) {
   const [vue, setVue] = useState<"type" | "statut">(parType?.length ? "type" : "statut");
   const parStatut = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
   const shown: Array<AnalyseGroupe & { booste?: boolean }> = vue === "type" && parType?.length ? parType : parStatut;
@@ -208,6 +208,18 @@ function AnalyseTable({ groupes, parType, total, meme }: { groupes: AnalyseGroup
           </tbody>
         </table>
       </div>
+      {estimee && estimee.sites_sans_variation > 0 && (
+        <div role="note" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#F3EEFF", border: "1px solid #D9CCF5", fontSize: 12, color: FT.text }}
+          title="Estimation affichée à part : elle ne remplace jamais une variation de stock, ne change ni le DELTA ni l'alerte, et le stock estimé n'est jamais repris comme relevé.">
+          <b>Sites sans variation de stock : conso estimée ≈ {estimee.conso_l != null ? `${Math.round(estimee.conso_l).toLocaleString("fr-FR")} L` : "n.d."}</b>
+          {" "}sur {estimee.sites_sans_variation.toLocaleString("fr-FR")} sites —{" "}
+          {Object.entries(estimee.par_source).filter(([, v]) => v.sites > 0)
+            .map(([k, v]) => `${k} : ${v.sites} sites, ${Math.round(v.conso_l ?? 0).toLocaleString("fr-FR")} L`).join(" ; ")}
+          {estimee.sites_sans_preuve > 0 && ` ; ${estimee.sites_sans_preuve} sites sans aucune preuve (n.d.)`}
+          {estimee.stock_final_estime.sites > 0 && estimee.stock_final_estime.stock_l != null
+            && `. Stock final estimé : ${Math.round(estimee.stock_final_estime.stock_l).toLocaleString("fr-FR")} L sur ${estimee.stock_final_estime.sites} sites.`}
+        </div>
+      )}
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 4 }}>
         Chaque site est compté une seule fois. « * » = somme partielle (survolez pour voir sur combien de sites).
         {" "}Le Total additionne, dans chaque colonne, des sites différents : comparez la ligne « Même périmètre ».

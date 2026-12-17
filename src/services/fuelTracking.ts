@@ -2201,6 +2201,8 @@ export type ConsoRow = {
     site_booste?: boolean; variation_source?: string | null; variation_formule?: string | null };
   /** Site facturé SANS GE qui a reçu du carburant sur la période (Pure Solar boosté, Good Grid en manque secteur…), 17/12/2026. */
   boost?: SiteBooste | null;
+  /** Point 3 (17/12/2026) : variation de stock n.d. mais preuve de conso → conso et stock ESTIMÉS (jamais un relevé). */
+  conso_estimee?: ConsoEstimee | null;
   /** Bloc « ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRÉCÉDENT » (Output App Fuel d'Ops, BX → CB) :
    *  conso moyenne = variation ÷ nb jours ; estimation = moyenne × jours du mois N ;
    *  équivalent N-1 = Qtité cons considérée du closing N-1 ÷ ses jours × jours du mois N ; delta = estimation − équivalent. null = n.d. */
@@ -2304,6 +2306,7 @@ export type ClosingKpis = {
   analyse?: { groupes: AnalyseGroupe[]; total: AnalyseGroupe;
              /** 17/12/2026 : mêmes colonnes par type de site (suivi habituel, sans GE boostés par sous-palier). */
              par_type?: Array<AnalyseGroupe & { booste?: boolean }>;
+             conso_estimee?: ConsoEstimeeSynthese;
              /** 16/12/2026 : sites qui ont conso théorique ET variation (le Total mélange deux périmètres différents). */
              meme_perimetre?: AnalyseGroupe & { variation_pct_theorique?: number | null };
              comparaison?: AnalyseComparaison } | null;
@@ -2560,4 +2563,16 @@ export interface SiteBooste {
   palier: string; sous_palier: string; details: string | null; typo: string | null; nom: string | null; base_ge: string | null;
   cuve_l: number | null; livre_clos_l: number; livre_clos_n: number; valide_l: number; valide_n: number;
   ponction_l: number; ponction_n: number; recu_l: number; tickets: string[];
+}
+
+/** Conso / stock estimés d'un site dont la variation de stock est n.d. (théorique, sinon Fuel Sensor ; jamais additionnés). */
+export interface ConsoEstimee {
+  applicable: boolean; conso_l: number | null; source: string | null; motif: string | null; variation_motif?: string | null;
+  stock_final_l: number | null; stock_final_motif: string | null; stock_final_calcul: string | null;
+  stock_initial_l: number | null; stock_initial_motif: string | null; stock_initial_calcul: string | null;
+}
+export interface ConsoEstimeeSynthese {
+  sites_sans_variation: number; sites_sans_preuve: number; conso_l: number | null;
+  par_source: Record<string, { sites: number; conso_l: number | null }>;
+  stock_final_estime: { sites: number; stock_l: number | null };
 }

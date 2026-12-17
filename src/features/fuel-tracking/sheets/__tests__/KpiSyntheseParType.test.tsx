@@ -15,6 +15,9 @@ const data = {
     par_type: [{ ...g("habituel", "Sites avec GE (suivi habituel)", 1, 100, 95), booste: false },
                { ...g("Pure Solar boosté", "Pure Solar boosté", 57, null, 4546), booste: true }],
     total: g("total", "Tous", 58, 100, 4641),
+    conso_estimee: { sites_sans_variation: 378, sites_sans_preuve: 20, conso_l: 21202,
+      par_source: { "Conso théorique (CPH × temps de marche GE)": { sites: 350, conso_l: 20000 }, "Conso mesurée Fuel Sensor": { sites: 8, conso_l: 1202 } },
+      stock_final_estime: { sites: 120, stock_l: 98000 } },
   },
 } as unknown as ClosingKpis;
 
@@ -24,6 +27,8 @@ describe("Analyse variation : lignes par type de site (17/12/2026)", () => {
     expect(screen.getByText("Pure Solar boosté")).toBeTruthy();
     expect(screen.getByText("4 546")).toBeTruthy();
     expect(screen.getByText("Total")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/conso estimée ≈ 21\s202 L/);
+    expect(screen.getByRole("note").textContent).toContain("20 sites sans aucune preuve");
     fireEvent.click(screen.getByRole("tab", { name: "Par statut d'alerte" }));
     expect(screen.queryByText("Pure Solar boosté")).toBeNull();
     expect(screen.getByText("Sites certifiés")).toBeTruthy();
