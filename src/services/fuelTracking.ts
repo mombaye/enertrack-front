@@ -2302,6 +2302,8 @@ export type ClosingKpis = {
   /** Synthèse « Analyse variation de stock Vs estimation théorique » : groupes exclusifs (certifiés, en alerte, sans conso
    *  théorique, non calculables) ; sommes sur les sites qui ont la valeur (null = aucune, jamais 0). */
   analyse?: { groupes: AnalyseGroupe[]; total: AnalyseGroupe;
+             /** 17/12/2026 : mêmes colonnes par type de site (suivi habituel, sans GE boostés par sous-palier). */
+             par_type?: Array<AnalyseGroupe & { booste?: boolean }>;
              /** 16/12/2026 : sites qui ont conso théorique ET variation (le Total mélange deux périmètres différents). */
              meme_perimetre?: AnalyseGroupe & { variation_pct_theorique?: number | null };
              comparaison?: AnalyseComparaison } | null;

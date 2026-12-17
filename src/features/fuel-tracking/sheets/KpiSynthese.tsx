@@ -78,7 +78,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
           </table>
         )}
       </div>
-      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} total={data.analyse.total} meme={data.analyse.meme_perimetre} />}
+      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} parType={data.analyse.par_type} total={data.analyse.total} meme={data.analyse.meme_perimetre} />}
 
       {open && cur && (
         <Modal title={cur.libelle} onClose={() => setOpen(null)} maxWidth={620}>
@@ -125,26 +125,49 @@ const litres = (v: number | null, n: number, total: number) => (v === null
   : <span title={n < total ? `Somme sur ${n} site(s) renseigné(s) sur ${total}` : undefined} style={{ color: v < 0 ? FT.red : undefined }}>
       {Math.round(v).toLocaleString("fr-FR")}{n < total ? " *" : ""}</span>);
 
-function AnalyseTable({ groupes, total, meme }: { groupes: AnalyseGroupe[]; total: AnalyseGroupe; meme?: AnalyseGroupe & { variation_pct_theorique?: number | null } }) {
-  const shown = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
+const TYPE_AIDE: Record<string, string> = {
+  habituel: "Sites qui déclarent un GE dans la Base GE : conso théorique = CPH × temps de marche, variation = relevés de stock et mouvements ENOC",
+};
+const BOOST_AIDE = "Site facturé sans GE qui a reçu du carburant (GE mobile) : sans cuve, variation = carburant reçu (livré + validé + ponctions) ; "
+  + "conso théorique non disponible (GE mobile non suivi), donc pas de DELTA";
+
+function AnalyseTable({ groupes, parType, total, meme }: { groupes: AnalyseGroupe[]; parType?: Array<AnalyseGroupe & { booste?: boolean }>; total: AnalyseGroupe;
+  meme?: AnalyseGroupe & { variation_pct_theorique?: number | null } }) {
+  const [vue, setVue] = useState<"type" | "statut">(parType?.length ? "type" : "statut");
+  const parStatut = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
+  const shown: Array<AnalyseGroupe & { booste?: boolean }> = vue === "type" && parType?.length ? parType : parStatut;
+  const couleur = (g: AnalyseGroupe & { booste?: boolean }) => vue === "type" ? (g.booste ? "#6B3FC2" : FT.navy) : GROUPE_COULEUR[g.cle ?? ""] ?? FT.textSub;
+  const aide = (g: AnalyseGroupe & { booste?: boolean }) => vue === "type" ? (g.booste ? BOOST_AIDE : TYPE_AIDE[g.cle ?? ""]) : GROUPE_AIDE[g.cle ?? ""];
+  const onglet = (k: "type" | "statut", lib: string) => (
+    <button type="button" role="tab" aria-selected={vue === k} onClick={() => setVue(k)}
+      style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 7, cursor: "pointer", border: `1px solid ${vue === k ? FT.blue : FT.border}`,
+        background: vue === k ? FT.blue : FT.card, color: vue === k ? "#fff" : FT.textMid }}>{lib}</button>
+  );
   const th = { padding: "4px 8px", fontSize: 11, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}` };
   const td = { padding: "3px 8px", fontSize: 12, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
   return (
     <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 13, fontWeight: 800, color: FT.text, marginBottom: 4 }}>Analyse variation de stock Vs estimation théorique</div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 4 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>Analyse variation de stock Vs estimation théorique</div>
+        {!!parType?.length && (
+          <div role="tablist" aria-label="Regrouper les sites" style={{ display: "inline-flex", gap: 4 }}>
+            {onglet("type", "Par type de site")}{onglet("statut", "Par statut d'alerte")}
+          </div>
+        )}
+      </div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 640 }}>
           <thead>
             <tr>
-              <th style={{ ...th, textAlign: "left" }}>Sites</th><th style={th}>Nbre de sites</th><th style={th}>Conso théorique (L)</th>
+              <th style={{ ...th, textAlign: "left" }}>{vue === "type" && parType?.length ? "Type de site" : "Sites"}</th><th style={th}>Nbre de sites</th><th style={th}>Conso théorique (L)</th>
               <th style={th}>Variation de stock (L)</th><th style={th}>DELTA théorique − variation (L)</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((g) => (
               <tr key={g.cle}>
-                <td style={{ ...td, textAlign: "left" }} title={GROUPE_AIDE[g.cle ?? ""]}>
-                  <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 999, background: GROUPE_COULEUR[g.cle ?? ""] ?? FT.textSub, marginRight: 8 }} />
+                <td style={{ ...td, textAlign: "left" }} title={aide(g)}>
+                  <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 999, background: couleur(g), marginRight: 8 }} />
                   {g.libelle}
                   {g.dont && g.sites > 0 && (
                     <span style={{ color: FT.textSub, fontSize: 11.5 }}>
@@ -152,7 +175,7 @@ function AnalyseTable({ groupes, total, meme }: { groupes: AnalyseGroupe[]; tota
                     </span>
                   )}
                 </td>
-                <td style={{ ...td, fontWeight: 800, color: GROUPE_COULEUR[g.cle ?? ""] }}>{g.sites.toLocaleString("fr-FR")}</td>
+                <td style={{ ...td, fontWeight: 800, color: couleur(g) }}>{g.sites.toLocaleString("fr-FR")}</td>
                 <td style={td}>{litres(g.conso_theorique_l, g.sites_theorique, g.sites)}</td>
                 <td style={td}>{litres(g.variation_l, g.sites_variation, g.sites)}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{litres(g.delta_l, g.sites_delta, g.sites)}</td>
