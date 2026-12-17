@@ -537,20 +537,25 @@ const VAR_FORMULE = "Qtité laissée retenue (initiale) + EYDON + CARTE TOTAL + 
 const BOOST_STYLE = { background: "#F3EEFF", color: "#6B3FC2", border: "1px solid #D9CCF5" };
 const lnb = (v: number) => `${Math.round(v).toLocaleString("fr-FR")} L`;
 const boostTip = (b: NonNullable<ConsoRow["boost"]>) => [
-  `${b.palier} — ${b.sous_palier}${b.details ? ` (${b.details})` : ""}`,
+  `${b.palier} — ${b.sous_palier}${b.details ? ` (${b.details})` : ""}${b.declare_sans_ge_cloture ? " · déclaré « sans GE et sans cuve » dans la clôture" : ""}`,
   `Carburant reçu sur la période : ${lnb(b.recu_l)}`,
   `  • livré (tickets clôturés) : ${lnb(b.livre_clos_l)} (${b.livre_clos_n} ticket${b.livre_clos_n > 1 ? "s" : ""})`,
   `  • validé non clôturé : ${lnb(b.valide_l)} (${b.valide_n})`,
   `  • ponctions reçues : ${lnb(b.ponction_l)} (${b.ponction_n})`,
-  b.cuve_l ? `Cuve de ${lnb(b.cuve_l)} : variation calculée avec les relevés de stock.`
-    : "Pas de cuve : tout le carburant reçu est compté comme consommé (variation = carburant reçu).",
-  "Conso théorique non disponible : le GE mobile n'est pas suivi (ni CPH, ni temps de marche).",
-].join("\n");
+  b.conso ? `Conso boost : ${lnb(b.conso.conso_boost_l)} = carburant entré ${lnb(b.conso.fuel_entre_l)} − carburant laissé (non renseigné : 0)` : "",
+  "Aucune variation de stock (site sans GE fixe, addendum v1.1) : hors total de variation et hors des 3 analyses.",
+  b.classement ? `Classement : ${b.classement}` : "",
+  b.anomalies?.length ? `Anomalies : ${b.anomalies.join(", ")}` : "",
+].filter(Boolean).join("\n");
 const ANALYSE_VARIATION: Col[] = [
   { h: "Type de site (sans GE boosté)", w: 140, f: "boost.sous_palier", render: (r) => r.boost
     ? <span title={boostTip(r.boost)} style={{ ...BOOST_STYLE, borderRadius: 10, padding: "1px 7px", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
         {r.boost.sous_palier}</span>
     : <span style={{ color: "#94A0B4" }} title="Site du suivi habituel (GE déclaré dans la Base GE)">—</span> },
+  { h: "Conso boost GE mobile (L)", w: 110, f: "analyse_variation.conso_boost_l", tot: ["analyse_variation", "conso_boost_l"], render: (r) => r.boost
+    ? <span title={boostTip(r.boost)} style={{ fontStyle: "italic", color: "#6B3FC2" }}>
+        {r.analyse_variation?.conso_boost_l != null ? r.analyse_variation.conso_boost_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "n.d."}</span>
+    : <span style={{ color: "#94A0B4" }} title="Site du suivi habituel : sa consommation est la variation de stock">—</span> },
   { h: "Estimation Conso Fuel Théorique retenue  (L)", w: 120, f: "analyse_variation.conso_theorique_retenue_l", tot: ["analyse_variation", "conso_theorique_retenue_l"],
     render: (r) => litres(r.analyse_variation?.conso_theorique_retenue_l, r.analyse_variation?.conso_theorique_motif ?? "CPH théorique × Temps de marche GE retenu") },
   { h: "Variation de stock Fuel considéréé  (L)", w: 120, f: "analyse_variation.variation_l", tot: ["analyse_variation", "variation_l"],

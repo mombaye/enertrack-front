@@ -14,6 +14,7 @@ import { CoverageKpis } from "./cphDiagnostics";
 import { BalanceDetailModal } from "./StockPeriodBalance";
 import { SectionTitle } from "./ConsoOverview";
 import { KpiSynthese } from "./KpiSynthese";
+import { SitesBoostesSection } from "./SitesBoostesSection";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -360,6 +361,9 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
 
       {/* 1. Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
       <KpiSynthese data={d?.kpis_closing} />
+
+      {/* 1 bis. Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
+      <SitesBoostesSection debut={per?.debut} fin={per?.fin} />
 
       {/* 2. Tableau de tous les sites, avec ses filtres */}
       <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>

@@ -2198,7 +2198,9 @@ export type ConsoRow = {
     /** Détail lisible de l'alerte : valeurs comparées, sens et taille de l'écart, seuil appliqué, action ; « Non calculable : … » sinon. */
     alerte_detail: string | null;
     /** Site sans GE et sans cuve (Pure Solar boosté…) : variation = carburant reçu, conso théorique n.d. (17/12/2026). */
-    site_booste?: boolean; variation_source?: string | null; variation_formule?: string | null };
+    site_booste?: boolean; variation_source?: string | null; variation_formule?: string | null;
+    /** Addendum v1.1 (lot M) : site sans GE fixe boosté → aucune variation ; conso boost = carburant entré − laissé. */
+    conso_boost_l?: number | null };
   /** Site facturé SANS GE qui a reçu du carburant sur la période (Pure Solar boosté, Good Grid en manque secteur…), 17/12/2026. */
   boost?: SiteBooste | null;
   /** Point 3 (17/12/2026) : variation de stock n.d. mais preuve de conso → conso et stock ESTIMÉS (jamais un relevé). */
@@ -2297,7 +2299,7 @@ export type ConsoFraicheur = {
 };
 
 export type ClosingKpiDetail = { source: string; operation: string; perimetre: string; periode: [string, string]; composantes: Array<{ libelle: string; valeur: number | null }> };
-export type ClosingKpiValue = { libelle: string; valeur: number | null; detail?: ClosingKpiDetail };
+export type ClosingKpiValue = { libelle: string; valeur: number | null; detail?: ClosingKpiDetail; sites?: number; valeur_fcfa?: number | null };
 export type ClosingKpis = {
   mois: string; debut?: string; fin?: string; source: "FICHIER_CLOSING" | "CALCUL_ENERTRACK" | "TABLEAU_SUIVI_CONSO"; fichier: string | null; note?: string;
   kpis: Record<string, ClosingKpiValue>;
@@ -2305,7 +2307,9 @@ export type ClosingKpis = {
    *  théorique, non calculables) ; sommes sur les sites qui ont la valeur (null = aucune, jamais 0). */
   analyse?: { groupes: AnalyseGroupe[]; total: AnalyseGroupe;
              /** 17/12/2026 : mêmes colonnes par type de site (suivi habituel, sans GE boostés par sous-palier). */
-             par_type?: Array<AnalyseGroupe & { booste?: boolean }>;
+             par_type?: Array<AnalyseGroupe & { booste?: boolean; conso_boost_l?: number | null; sites_conso_boost?: number }>;
+             /** Addendum v1.1 : sites sans GE fixe boostés par GE mobile, hors des groupes et du total. */
+             sites_boostes?: { libelle: string; sites: number; conso_boost_l: number | null; note: string };
              conso_estimee?: ConsoEstimeeSynthese;
              /** 16/12/2026 : sites qui ont conso théorique ET variation (le Total mélange deux périmètres différents). */
              meme_perimetre?: AnalyseGroupe & { variation_pct_theorique?: number | null };
@@ -2563,6 +2567,37 @@ export interface SiteBooste {
   palier: string; sous_palier: string; details: string | null; typo: string | null; nom: string | null; base_ge: string | null;
   cuve_l: number | null; livre_clos_l: number; livre_clos_n: number; valide_l: number; valide_n: number;
   ponction_l: number; ponction_n: number; recu_l: number; tickets: string[];
+  region?: string | null; declare_sans_ge_cloture?: boolean; anomalies?: string[]; classement?: string; conso?: ConsoBoost;
+}
+
+/** Conso boost d'un site sans GE fixe (addendum v1.1 § 2.2). fuel_laisse_l null = non renseigné (pas de suivi des boosts). */
+export interface ConsoBoost {
+  livre_l: number; ajout_l: number; retrait_l: number; fuel_entre_l: number; fuel_laisse_l: number | null; fuel_laisse_motif: string;
+  conso_boost_l: number; source: string; classement: string; controle: string; anomalies: string[];
+}
+
+export interface SiteBoosteLigne {
+  site_id: string; site_name: string | null; region: string | null; sous_palier: string; palier: string; details: string | null;
+  declare_sans_ge_cloture: boolean; cuve_l: number | null; nb_apports: number; nb_boosts: number | null; ge_mobiles: string | null;
+  heures: number | null; kwh: number | null; l_par_kwh: number | null; theorique_l: number | null;
+  fuel_entre_l: number; fuel_laisse_l: number | null; conso_boost_l: number; livre_l: number; ajout_l: number; retrait_l: number;
+  statut: string; anomalies: string[]; classement: string; tickets: string[];
+}
+export interface SitesBoostesVue {
+  periode: { debut: string; fin: string };
+  kpis: { sites: number; nb_boosts: number | null; conso_boost_l: number | null; conso_boost_fcfa: number | null; part_conformes_pct: number | null;
+          controle: string; classement: string };
+  regions: Array<{ region: string; sites: number; conso_boost_l: number }>;
+  top10: SiteBoosteLigne[]; rows: SiteBoosteLigne[];
+  anomalies: Array<{ type: string; sites: string[] }>;
+  tendance: Array<{ mois: string; sites: number | null; carburant_recu_l: number | null }>;
+  notes: string[];
+}
+
+/** Onglet « Sites boostés (GE mobiles) » — addendum v1.1 lot M. */
+export async function getSitesBoostes(params: { date_debut?: string; date_fin?: string }): Promise<SitesBoostesVue> {
+  const { data } = await api.get<SitesBoostesVue>(`${BASE}/consommations/sites-boostes/`, { params: cleanParams(params) });
+  return data;
 }
 
 /** Conso / stock estimés d'un site dont la variation de stock est n.d. (théorique, sinon Fuel Sensor ; jamais additionnés). */

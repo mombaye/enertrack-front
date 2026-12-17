@@ -13,7 +13,7 @@ const MIDDLE = ["conso_moyenne_jour_l", "stock_final_l", "appoint_final_l", "con
 // signe : fond vert si la valeur est positive (économie vs mois précédent), rouge si négative (surconsommation)
 const FINANCE: { id: string; color?: string; bg?: string; bold?: boolean; signe?: boolean }[] = [
   { id: "nb_jours" }, { id: "ecart_theorique_l", color: "#C00000" }, { id: "vol_probable_l", color: "#C00000" },
-  { id: "estimation_conso_mois_l", bold: true }, { id: "estimation_conso_prec_l", color: "#0070C0" },
+  { id: "estimation_conso_mois_l", bold: true }, { id: "ge_mobiles_l", color: "#6B3FC2" }, { id: "estimation_conso_prec_l", color: "#0070C0" },
   { id: "savings_l", bold: true, signe: true }, { id: "estimation_stock_fin_l", color: "#5B9BD5" },
   { id: "estimation_stock_fin_prec_l", color: "#0070C0" }, { id: "estimation_livraison_l", color: "#F4B183" },
 ];
@@ -78,7 +78,8 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
           </table>
         )}
       </div>
-      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} parType={data.analyse.par_type} total={data.analyse.total} meme={data.analyse.meme_perimetre} estimee={data.analyse.conso_estimee} />}
+      {data.analyse && <AnalyseTable groupes={data.analyse.groupes} parType={data.analyse.par_type} total={data.analyse.total} meme={data.analyse.meme_perimetre} estimee={data.analyse.conso_estimee}
+        boostes={data.analyse.sites_boostes} />}
 
       {open && cur && (
         <Modal title={cur.libelle} onClose={() => setOpen(null)} maxWidth={620}>
@@ -128,14 +129,16 @@ const litres = (v: number | null, n: number, total: number) => (v === null
 const TYPE_AIDE: Record<string, string> = {
   habituel: "Sites qui déclarent un GE dans la Base GE : conso théorique = CPH × temps de marche, variation = relevés de stock et mouvements ENOC",
 };
-const BOOST_AIDE = "Site facturé sans GE qui a reçu du carburant (GE mobile) : sans cuve, variation = carburant reçu (livré + validé + ponctions) ; "
-  + "conso théorique non disponible (GE mobile non suivi), donc pas de DELTA";
+const BOOST_AIDE = "Site sans GE fixe boosté par GE mobile (addendum v1.1) : aucune variation de stock ; conso boost = carburant entré "
+  + "(livré + ajouts − retraits, ENOC) − carburant laissé dans le GE mobile (non renseigné : 0) ; hors total et hors des 3 analyses";
 
-function AnalyseTable({ groupes, parType, total, meme, estimee }: { groupes: AnalyseGroupe[]; parType?: Array<AnalyseGroupe & { booste?: boolean }>; total: AnalyseGroupe;
-  meme?: AnalyseGroupe & { variation_pct_theorique?: number | null }; estimee?: ConsoEstimeeSynthese }) {
+type GroupeType = AnalyseGroupe & { booste?: boolean; conso_boost_l?: number | null; sites_conso_boost?: number };
+function AnalyseTable({ groupes, parType, total, meme, estimee, boostes }: { groupes: AnalyseGroupe[]; parType?: GroupeType[]; total: AnalyseGroupe;
+  meme?: AnalyseGroupe & { variation_pct_theorique?: number | null }; estimee?: ConsoEstimeeSynthese;
+  boostes?: { libelle: string; sites: number; conso_boost_l: number | null; note: string } }) {
   const [vue, setVue] = useState<"type" | "statut">(parType?.length ? "type" : "statut");
   const parStatut = groupes.filter((g) => g.sites > 0 || g.cle !== "non_calculables");
-  const shown: Array<AnalyseGroupe & { booste?: boolean }> = vue === "type" && parType?.length ? parType : parStatut;
+  const shown: GroupeType[] = vue === "type" && parType?.length ? parType : parStatut;
   const couleur = (g: AnalyseGroupe & { booste?: boolean }) => vue === "type" ? (g.booste ? "#6B3FC2" : FT.navy) : GROUPE_COULEUR[g.cle ?? ""] ?? FT.textSub;
   const aide = (g: AnalyseGroupe & { booste?: boolean }) => vue === "type" ? (g.booste ? BOOST_AIDE : TYPE_AIDE[g.cle ?? ""]) : GROUPE_AIDE[g.cle ?? ""];
   const onglet = (k: "type" | "statut", lib: string) => (
@@ -177,12 +180,15 @@ function AnalyseTable({ groupes, parType, total, meme, estimee }: { groupes: Ana
                 </td>
                 <td style={{ ...td, fontWeight: 800, color: couleur(g) }}>{g.sites.toLocaleString("fr-FR")}</td>
                 <td style={td}>{litres(g.conso_theorique_l, g.sites_theorique, g.sites)}</td>
-                <td style={td}>{litres(g.variation_l, g.sites_variation, g.sites)}</td>
+                <td style={td}>{g.booste
+                  ? <span style={{ fontStyle: "italic", color: "#6B3FC2" }} title="Site sans GE fixe : aucune variation de stock. Conso boost = carburant entré − carburant laissé dans le GE mobile (addendum v1.1), hors total.">
+                      conso boost {g.conso_boost_l != null ? `${Math.round(g.conso_boost_l).toLocaleString("fr-FR")}` : "n.d."}</span>
+                  : litres(g.variation_l, g.sites_variation, g.sites)}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{litres(g.delta_l, g.sites_delta, g.sites)}</td>
               </tr>
             ))}
             <tr style={{ background: "#FFF2CC" }}>
-              <td style={{ ...td, textAlign: "left", fontWeight: 800 }}>Total</td>
+              <td style={{ ...td, textAlign: "left", fontWeight: 800 }}>Total{boostes && boostes.sites > 0 ? " (hors sites boostés)" : ""}</td>
               <td style={{ ...td, fontWeight: 800 }}>{total.sites.toLocaleString("fr-FR")}</td>
               <td style={{ ...td, fontWeight: 800 }}>{litres(total.conso_theorique_l, total.sites_theorique, total.sites)}</td>
               <td style={{ ...td, fontWeight: 800 }}>{litres(total.variation_l, total.sites_variation, total.sites)}</td>
@@ -208,6 +214,13 @@ function AnalyseTable({ groupes, parType, total, meme, estimee }: { groupes: Ana
           </tbody>
         </table>
       </div>
+      {boostes && boostes.sites > 0 && (
+        <div role="note" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#F3EEFF", border: "1px solid #D9CCF5", fontSize: 12, color: FT.text }}
+          title={boostes.note}>
+          <b>{boostes.libelle} : {boostes.conso_boost_l != null ? `${Math.round(boostes.conso_boost_l).toLocaleString("fr-FR")} L` : "n.d."}</b>
+          {" "}sur {boostes.sites.toLocaleString("fr-FR")} site{boostes.sites > 1 ? "s" : ""} sans GE fixe — hors total de variation et hors des 3 analyses.
+        </div>
+      )}
       {estimee && estimee.sites_sans_variation > 0 && (
         <div role="note" style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#F3EEFF", border: "1px solid #D9CCF5", fontSize: 12, color: FT.text }}
           title="Estimation affichée à part : elle ne remplace jamais une variation de stock, ne change ni le DELTA ni l'alerte, et le stock estimé n'est jamais repris comme relevé.">
