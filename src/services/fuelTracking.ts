@@ -2814,3 +2814,15 @@ export async function getSourcesFuel() {
   const { data } = await api.get<SourcesFuel>(`${BASE}/sources/`);
   return data;
 }
+
+/** Lot R7 : rôle Fuel et actions permises à l'utilisateur connecté (GET /fuel-tracking/droits/). Le front n'affiche actifs
+ *  que les boutons que le serveur accepte ; le serveur reste seul juge à chaque écriture. */
+export type DroitsFuel = {
+  role_fuel: "FUEL_MANAGER" | "ENERGY_DESK_LOCAL" | "SUPPORT_REGIONAL" | "OM" | "DIRECTION" | null;
+  mode: "strict" | "transition";
+  actions: Partial<Record<"valider_quantite" | "valider_cph" | "corriger_referentiel" | "envoyer_demande" | "importer" | "certifier", boolean>>;
+};
+export async function getDroitsFuel() {
+  const { data } = await api.get<DroitsFuel>(`${BASE}/droits/`);
+  return data;
+}

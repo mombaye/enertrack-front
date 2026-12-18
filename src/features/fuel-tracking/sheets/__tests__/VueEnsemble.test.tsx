@@ -30,8 +30,8 @@ const data: VueEnsembleData = {
 
 describe("Vue d'ensemble (refonte Suivis Consommations)", () => {
   it("affiche la clôture, les indicateurs, la certification, le bilan et la qualité", () => {
-    const onSites = vi.fn();
-    render(<VueEnsemble data={data} onSites={onSites} />);
+    const onDrill = vi.fn();
+    render(<VueEnsemble data={data} onDrill={onDrill} />);
     expect(screen.getByText("Clôture de nov. 2026")).toBeTruthy();
     expect(screen.getAllByText("à venir")).toHaveLength(2);
     expect(screen.getByText(/83\s830 L/)).toBeTruthy();
@@ -43,7 +43,7 @@ describe("Vue d'ensemble (refonte Suivis Consommations)", () => {
     expect(screen.getByText(/285\s210 L/)).toBeTruthy();
     expect(screen.getByText("758 / 863 · 88 %")).toBeTruthy();
     fireEvent.click(screen.getByText("✕ Non certifiés"));
-    expect(onSites).toHaveBeenCalled();
+    expect(onDrill).toHaveBeenCalledWith("ecart");
   });
   it("état de chargement sans données", () => {
     render(<VueEnsemble data={null} />);

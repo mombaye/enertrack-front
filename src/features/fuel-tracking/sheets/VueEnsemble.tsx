@@ -29,7 +29,7 @@ function MiniHisto({ h, unite }: { h: VueIndicateur["historique"]; unite: string
   );
 }
 
-function Indicateur({ i }: { i: VueIndicateur }) {
+function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
   const sub: string[] = [];
   if (i.sites != null) sub.push(`${i.sites.toLocaleString("fr-FR")} sites`);
   if (i.ecart_mois_precedent != null) sub.push(`${i.ecart_mois_precedent > 0 ? "▲" : "▼"} ${nf(Math.abs(i.ecart_mois_precedent))} vs mois précédent`);
@@ -46,18 +46,23 @@ function Indicateur({ i }: { i: VueIndicateur }) {
       <div style={{ fontSize: 21, fontWeight: 800, color: i.valeur == null ? FT.textSub : FT.navy, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{nf(i.valeur, i.unite)}</div>
       <div style={{ fontSize: 11, color: FT.textSub, minHeight: 15 }}>{sub.join(" · ")}</div>
       <MiniHisto h={i.historique} unite={i.unite} />
+      {onVole && i.cle === "vol_probable_l" && (
+        <button type="button" onClick={onVole} style={{ marginTop: 4, fontSize: 11.5, fontWeight: 800, color: FT.blue, background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+          voir {i.sites != null ? `les ${i.sites.toLocaleString("fr-FR")} ` : "les "}sites ›
+        </button>
+      )}
     </div>
   );
 }
 
-export function VueEnsemble({ data, onSites }: { data: VueEnsembleData | null | undefined; onSites?: () => void }) {
+export function VueEnsemble({ data, onDrill }: { data: VueEnsembleData | null | undefined; onDrill?: (cle: "cert" | "ecart" | "neg" | "ncalc" | "vole") => void }) {
   if (!data) return <div role="status" style={{ ...card, fontSize: 12.5, color: FT.textSub }}>Vue d'ensemble en cours de calcul…</div>;
   const c = data.certification;
   const pct = c.pct_certifies ?? 0;
   const maxBilan = Math.max(1, ...data.bilan.lignes.filter((l) => !l.controle).map((l) => Math.abs(l.valeur ?? 0)));
-  const tuile = (lib: string, n: number, detail: string, color: string) => (
-    <button type="button" onClick={onSites} title="Voir ces sites dans « Sites à traiter »"
-      style={{ textAlign: "left", border: `1px solid ${FT.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: "8px 10px", background: FT.card, cursor: onSites ? "pointer" : "default" }}>
+  const tuile = (lib: string, n: number, detail: string, color: string, cle: "cert" | "ecart" | "neg" | "ncalc") => (
+    <button type="button" onClick={onDrill ? () => onDrill(cle) : undefined} title="Sites qui composent le chiffre"
+      style={{ textAlign: "left", border: `1px solid ${FT.border}`, borderLeft: `4px solid ${color}`, borderRadius: 10, padding: "8px 10px", background: FT.card, cursor: onDrill ? "pointer" : "default" }}>
       <div style={{ fontSize: 12, fontWeight: 800, color }}>{lib}</div>
       <div style={{ fontSize: 22, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString("fr-FR")}</div>
       <div style={{ fontSize: 11, color: FT.textSub }}>{detail}</div>
@@ -86,7 +91,7 @@ export function VueEnsemble({ data, onSites }: { data: VueEnsembleData | null | 
 
       {/* 6 indicateurs */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
-        {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} />)}
+        {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} onVole={onDrill ? () => onDrill("vole") : undefined} />)}
       </div>
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: -8 }}>
         Mini-historiques sur 6 mois : barres pleines = mois déjà calculés, pointillés = mois pas encore calculés (n.d.).
@@ -107,9 +112,10 @@ export function VueEnsemble({ data, onSites }: { data: VueEnsembleData | null | 
               </div>
             </div>
             <div style={{ display: "grid", gap: 6 }}>
-              {tuile("✓ Certifiés automatiquement", c.certifies, "règle 1 · avant garde-fou petits sites", FT.green)}
-              {tuile("✕ Non certifiés", c.non_certifies.total, `${c.non_certifies.ecart} écart hors seuil · ${c.non_certifies.variation_negative} variation négative`, FT.red)}
-              {tuile("○ Non calculables", c.non_calculables.total, `${c.non_calculables.sans_theorique} sans théorique · ${c.non_calculables.sans_variation} sans variation`, FT.textSub)}
+              {tuile("✓ Certifiés automatiquement", c.certifies, "règle 1 · avant garde-fou petits sites", FT.green, "cert")}
+              {tuile("✕ Non certifiés", c.non_certifies.total, `${c.non_certifies.ecart} écart hors seuil · ${c.non_certifies.variation_negative} variation négative`, FT.red, "ecart")}
+              {c.non_certifies.variation_negative > 0 && tuile("✕ dont variation négative", c.non_certifies.variation_negative, "livraison absente d'ENOC ou relevé faux", FT.orange, "neg")}
+              {tuile("○ Non calculables", c.non_calculables.total, `${c.non_calculables.sans_theorique} sans théorique · ${c.non_calculables.sans_variation} sans variation`, FT.textSub, "ncalc")}
             </div>
           </div>
           <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Database, Download, Eye, Factory, Layers, List, MapPin, RefreshCw, Tag, XCircle, Zap } from "lucide-react";
 import {
-  downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes,
+  certifyPeriodBalance, downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes, getDroitsFuel,
   type ConsoFilters, type ConsoFraicheur, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut,
 } from "@/services/fuelTracking";
 import { Modal, Skeleton } from "../ui";
@@ -17,7 +17,7 @@ import { SectionTitle } from "./ConsoOverview";
 import { KpiSynthese } from "./KpiSynthese";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { VueEnsemble } from "./VueEnsemble";
-import { EtatTousSites, OngletAQualifier, OngletCertification, OngletRepartition, SyntheseAnalyses, SyntheseInventaire, VueDirection } from "./SuivisConsoVues";
+import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, type DrillKey } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -237,6 +237,12 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   type Onglet = "ensemble" | "certification" | "repartition" | "sites" | "qualifier" | "boostes";
   const [onglet, setOnglet] = useState<Onglet>("ensemble");
   const [vue, setVue] = useState<"analyste" | "analyses" | "inventaire" | "direction">("analyste");
+  const [drill, setDrill] = useState<DrillKey | null>(null);
+  const [fiche, setFiche] = useState<ConsoRow | null>(null);
+  const [modeSites, setModeSites] = useState<"compact" | "detail">("compact");
+  const droitsQ = useQuery({ queryKey: ["fuel-droits"], queryFn: getDroitsFuel, staleTime: 5 * 60_000, retry: 1 });
+  const droits = droitsQ.data;
+  const tousDroits = !!droits && !droits.role_fuel && Object.values(droits.actions).length > 0 && Object.values(droits.actions).every(Boolean);
 
   const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
@@ -265,7 +271,7 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const d = q.data;
   // Vues de la maquette qui lisent tous les sites (À qualifier, Synthèse analyses, Synthèse inventaire) : même filtre, une page de 1 000
   const tousParams: ConsoFilters = { ...params, page: 1, page_size: 1000 };
-  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification")) || vue === "analyses" || vue === "inventaire";
+  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification" || onglet === "repartition" || drill !== null)) || vue === "analyses" || vue === "inventaire";
   const tous = useQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), enabled: besoinTous, staleTime: 60_000, retry: 1 });
   const seuilLib = (s: { code: string; options: Array<{ code: string; libelle: string }> } | undefined) => s?.options.find((o) => o.code === s.code)?.libelle;
   // Page suivante préchargée : le clic sur « Suivant » affiche ses sites sans attente.
@@ -372,6 +378,9 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         </div>
       )}
 
+      <EnteteMaquette d={d} vue={vue} onActualiser={() => { void q.refetch(); if (besoinTous) void tous.refetch(); }}
+        onExport={() => void exportCsv("controle_complet")} exportBusy={busy === "controle_complet"} />
+      {msg && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</div>}
       {/* Menu des 4 vues (maquette Suivis Consommations v1.1, style de l'application) */}
       <nav aria-label="Vues Suivis Consommations" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         {([["analyste", "Analyste"], ["analyses", "Synthèse analyses"], ["inventaire", "Synthèse inventaire"], ["direction", "Direction"]] as const).map(([key, lib]) => (
@@ -383,32 +392,39 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         ))}
       </nav>
       {vue === "analyste" && <div role="tablist" aria-label="Vue Analyste" style={{ display: "flex", flexWrap: "wrap", gap: 4, borderBottom: `2px solid ${FT.border}` }}>
-        {([["ensemble", "Vue d'ensemble", null], ["certification", "Certification", null], ["repartition", "Répartition", null],
-           ["sites", "Sites à traiter", d?.total ?? null], ["qualifier", "À qualifier", null], ["boostes", "Sites boostés", null]] as const).map(([key, lib, n]) => {
+        {([["ensemble", "Vue d'ensemble", null], ["certification", "Certification", d?.vue_ensemble ? `${d.vue_ensemble.certification.certifies.toLocaleString("fr-FR")} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
+           ["repartition", "Répartition", null], ["sites", "Sites à traiter", d?.total ?? null],
+           ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null]] as const).map(([key, lib, n]) => {
           const actif = onglet === key;
           return (
             <button key={key} type="button" role="tab" aria-selected={actif} onClick={() => setOnglet(key)}
               style={{ fontSize: 12.5, fontWeight: 800, padding: "7px 12px", border: "none", marginBottom: -2, background: "transparent",
                 borderBottom: `2px solid ${actif ? FT.blue : "transparent"}`, color: actif ? FT.blue : FT.textMid, cursor: "pointer" }}>
-              {lib}{n != null && <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 7px", borderRadius: 999, background: FT.blueL, color: FT.navy }}>{n.toLocaleString("fr-FR")}</span>}
+              {lib}{n != null && <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 7px", borderRadius: 999, background: FT.blueL, color: FT.navy }}>{typeof n === "number" ? n.toLocaleString("fr-FR") : n}</span>}
             </button>
           );
         })}
       </div>}
 
       {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
-      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={(row) => setDetail({ row, tab: "hub" })} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
       {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} />}
       {vue === "direction" && <VueDirection d={d} />}
-      {vue === "analyste" && onglet === "certification" && <OngletCertification vue={d?.vue_ensemble} rows={tous.data?.rows} onSite={(row) => setDetail({ row, tab: "hub" })} />}
-      {vue === "analyste" && onglet === "repartition" && <OngletRepartition vue={d?.vue_ensemble} />}
+      {vue === "analyste" && onglet === "certification" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        <OngletCertification d={d} rows={tous.data?.rows} peutProposer={droits?.role_fuel === "ENERGY_DESK_LOCAL" || tousDroits} />
+      </>}
+      {vue === "analyste" && onglet === "repartition" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        {tous.data && <OngletRepartition rows={tous.data.rows} onFiltre={(cle, valeur) => { set(cle as keyof ConsoFilters, valeur); setOnglet("sites"); }} />}
+      </>}
       {vue === "analyste" && onglet === "qualifier" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
-        {tous.data && <OngletAQualifier rows={tous.data.rows} onSite={(row) => setDetail({ row, tab: "hub" })} />}
+        {tous.data && <OngletAQualifier rows={tous.data.rows} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
       </>}
 
       {vue === "analyste" && onglet === "ensemble" && <>
-        <VueEnsemble data={d?.vue_ensemble} onSites={() => setOnglet("sites")} />
+        <VueEnsemble data={d?.vue_ensemble} onDrill={setDrill} />
         {/* Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
         <KpiSynthese data={d?.kpis_closing} />
       </>}
@@ -569,12 +585,22 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
             Chargement {pageSize >= 1000 ? "de tous les sites" : `de la page ${page} (${pageSize} sites)`}…
           </div>
         )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderBottom: `1px solid ${FT.border}` }}>
+          <span style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>Sites à traiter · {nf(d?.rows.length ?? 0)} sur {nf(d?.total ?? 0)}{modeSites === "compact" ? ", triés par écart" : ""}</span>
+          <span role="group" aria-label="Affichage des sites" style={{ display: "inline-flex", gap: 4 }}>
+            {([["compact", "Vue compacte"], ["detail", "Tableau détaillé"]] as const).map(([k, lib]) => (
+              <button key={k} type="button" aria-pressed={modeSites === k} onClick={() => setModeSites(k)}
+                style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999, border: `1px solid ${modeSites === k ? FT.navy : FT.border}`,
+                  background: modeSites === k ? FT.navy : FT.card, color: modeSites === k ? "#fff" : FT.textMid, cursor: "pointer" }}>{lib}</button>
+            ))}
+          </span>
+        </div>
         <div style={{ opacity: pageLoading ? 0.45 : 1, transition: "opacity .15s", pointerEvents: pageLoading ? "none" : undefined }} aria-busy={pageLoading}>
-          <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
+          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
             seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)}
-            seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />
+            seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />}
         </div>
         <nav aria-label="Pagination des sites" style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center", padding: "8px 12px", fontSize: 12, color: FT.textMid }}>
           <span>
@@ -610,6 +636,9 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
       </div>
       </section>}
 
+      {drill && <DrillSites cle={drill} rows={tous.data?.rows} onClose={() => setDrill(null)} onSite={(row) => { setDrill(null); setFiche(row); }} />}
+      {fiche && <FicheSite row={fiche} droits={droits} onClose={() => setFiche(null)} onFicheComplete={() => { setDetail({ row: fiche, tab: "hub" }); setFiche(null); }}
+        onCertifier={async (id, commentaire) => { await certifyPeriodBalance(id, "certifier", commentaire); void qc.invalidateQueries({ queryKey: ["consommations"] }); }} />}
       {detail && per && detail.tab === "hub" && <DetailHub row={detail.row} periode={per.libelle} A={A} onClose={() => setDetail(null)} onPick={(tab) => setDetail({ row: detail.row, tab })} />}
       {detail && per && detail.tab === "stock" && detail.row.stock.bilan_id !== null && (
         <BalanceDetailModal id={detail.row.stock.bilan_id} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
