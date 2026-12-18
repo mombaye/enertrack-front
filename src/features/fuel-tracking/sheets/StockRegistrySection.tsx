@@ -21,6 +21,7 @@ import { Card, EmptyState, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { StockProjection, type StockVue } from "./StockProjection";
+import { useAuth } from "@/auth/AuthContext";
 import { fmt, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING } from "../helpers";
 import {
   actionBtn,
@@ -109,6 +110,10 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
   // Backend plus ancien que le frontend (routes absentes → 404) : le dire clairement plutôt qu'afficher des écrans vides.
   const backendOutdated = (counters.error as { response?: { status?: number } } | null)?.response?.status === 404;
   const [canValidate, setCanValidate] = useState(false);
+  // 18/12/2026 (choix utilisateur) : les écrans de correction des données stock ne sont proposés qu'à ceux qui corrigent :
+  // admin plateforme, Fuel Manager et Energy Desk Manager local (seul valideur, lot R7). Les droits restent contrôlés côté serveur.
+  const { user } = useAuth();
+  const gestionStock = user?.role === "admin" || ["FUEL_MANAGER", "ENERGY_DESK_LOCAL"].includes(user?.role_fuel ?? "");
   const vues: StockVue[] = [
     { key: "SITES", label: "Stock des sites", icon: <Warehouse size={15} />, sub: "1 ligne = 1 site. Cliquer sur une ligne pour voir tout son historique." },
     { key: "BILAN", label: "Bilan de stock", icon: <Scale size={15} />, sub: "1 ligne = 1 site sur la période exacte choisie. Cliquer pour voir mouvements, relevés candidats et certification." },
@@ -146,7 +151,7 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
         </div>
       )}
 
-      {view === "DASHBOARD" && <StockProjection sources={sources} autresVues={vues} onVue={(k) => setView(k as View)} />}
+      {view === "DASHBOARD" && <StockProjection sources={sources} autresVues={gestionStock ? vues : []} onVue={(k) => setView(k as View)} />}
       {view === "SITES" && <SitesView onOpen={setHistory} onCanValidate={setCanValidate} />}
       {view === "BILAN" && (
         <>
