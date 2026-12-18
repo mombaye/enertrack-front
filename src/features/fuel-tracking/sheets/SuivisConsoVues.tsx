@@ -409,7 +409,9 @@ export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFilt
 
 // ─────────────────────────────── Onglet « Sites à traiter » : vue compacte + fiche site ───────────────────────────────
 export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total: number; onSite: (r: ConsoRow) => void }) {
-  const tries = [...rows].sort((a, b) => Math.abs(valeursSite(b).ecart ?? -1) - Math.abs(valeursSite(a).ecart ?? -1));
+  // Triés par |écart| ; les variations négatives (écart non comparable) puis les non calculables viennent après.
+  const rang = (r: ConsoRow) => { const v = valeursSite(r); return v.retenue != null && v.retenue < 0 ? 1 : v.ecart == null ? 2 : 0; };
+  const tries = [...rows].sort((a, b) => rang(a) - rang(b) || Math.abs(valeursSite(b).ecart ?? 0) - Math.abs(valeursSite(a).ecart ?? 0));
   return (
     <div style={{ display: "grid", gap: 8, padding: "10px 12px" }}>
       <Note>Suivi des actions : n.d. — le module d'actions (responsable, échéance, statut Ouvert / En cours / Résolu) n'existe pas encore dans EnerTrack.</Note>
@@ -633,9 +635,9 @@ export function OngletAQualifier({ rows, droits, isAdmin = false, onSite }: { ro
             {demande && (
               <div style={{ border: `1px solid ${FT.border}`, borderRadius: 10, padding: 10, display: "grid", gap: 6, fontSize: 12.5 }}>
                 <b>Demande de qualification → action pour le Fuel Manager</b>
-                <label>Type présumé <select style={{ fontSize: 12.5 }}><option>Vol</option><option>Vidange / fuite</option><option>Autre perte</option></select></label>
-                <label>Quantité indicative (L) — plafond {fr(s.plafond)} <input type="number" min={0} max={Math.round(s.plafond)} style={{ fontSize: 12.5, width: 100 }} /></label>
-                <label style={{ display: "grid" }}>Commentaire <textarea rows={2} style={{ fontSize: 12.5 }} /></label>
+                <label style={{ display: "grid", gap: 3 }}>Type présumé <select style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }}><option>Vol</option><option>Vidange / fuite</option><option>Autre perte</option></select></label>
+                <label style={{ display: "grid", gap: 3 }}>Quantité indicative (L) — plafond {fr(s.plafond)} <input type="number" min={0} max={Math.round(s.plafond)} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text , width: 140 }} /></label>
+                <label style={{ display: "grid", gap: 3 }}>Commentaire <textarea rows={2} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }} /></label>
                 <div style={{ color: FT.textSub }}>La demande ne crée aucune quantité de perte : le Fuel Manager saisit la perte dans ENOC, puis elle revient ici comme « proposée ».</div>
                 <button type="button" style={bouton(false, true)} disabled title="Envoi des demandes : circuit non disponible">Envoyer la demande au Fuel Manager</button>
               </div>
