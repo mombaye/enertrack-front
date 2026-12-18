@@ -35,20 +35,70 @@ const dmy = (s: string | null | undefined) => (s ? `${s.slice(8, 10)}/${s.slice(
 const dm = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? nd : `${v > 0 ? "+" : ""}${Math.round(v * 100)} %`);
 
-const PRIO_TONE: Record<string, [string, string]> = {
-  "1": [FT.redL, FT.red], "2": [FT.orangeL, FT.orange], "3": [FT.orangeL, FT.orange], "4": [FT.blueL, FT.blue],
-  "5": [FT.greenL, FT.green], "6": [FT.slateL, FT.slate], n: [FT.slateL, FT.slate],
+// ─── Couleurs reprises à l'identique des mises en forme conditionnelles du classeur ESCO v5 ───
+// Feuille Dashboard (tableau des 15 sites) : priorité et mesure.
+const DASH_PRIO: Record<string, [string, string]> = {
+  "1": ["#FBE1E0", "#9B1C1A"], "2": ["#FBE1E0", "#9B1C1A"], "3": ["#FBEFD2", "#7A5300"], "4": ["#E3E9F2", "#002060"],
+  "5": ["#DDF3E8", "#1E6B47"], "6": ["#F3F6FA", "#5A6B85"], n: [FT.slateL, FT.slate],
 };
+const DASH_MESURE: Record<string, [string, string]> = { Fiable: ["#DDF3E8", "#1E6B47"], "À confirmer": ["#FBEFD2", "#7A5300"] };
 function Prio({ p }: { p: string | null | undefined }) {
   if (!p) return nd;
-  const [bg, fg] = PRIO_TONE[p[0]] ?? PRIO_TONE.n;
+  const [bg, fg] = DASH_PRIO[p[0]] ?? DASH_PRIO.n;
   return <span style={{ background: bg, color: fg, padding: "2px 8px", borderRadius: 999, fontWeight: 700, fontSize: 11.5, whiteSpace: "nowrap" }}>{p}</span>;
 }
+// Onglets 1, 2, 3 et 4 (trackers) : remplissage de la cellule entière, comme dans Excel.
+const XL = {
+  vert: ["#C6EFCE", "#006100"], jaune: ["#FFEB9C", "#9C5700"], rose: ["#FFC7CE", "#9C0006"], bleu: ["#DDEBF7", "#1F4E79"],
+  gris: ["#F2F2F2", "#7F7F7F"], gris2: ["#D9D9D9", "#7F7F7F"], rouge: ["#C00000", "#FFFFFF"], vertClair: ["#E2EFDA", "#375623"], orange: ["#FCE4D6", "#C55A11"],
+} as const;
+type Ton = keyof typeof XL;
+const remplir = (t: Ton | null | undefined, gras = false): CSSProperties => (t ? { background: XL[t][0], color: XL[t][1], fontWeight: gras ? 800 : 400 } : {});
+/** Onglet 1 col. U — statut de fonctionnement du GE. */
+const TON_GE: Record<string, [Ton, boolean]> = {
+  OK: ["vert", false], "À SURVEILLER": ["jaune", true], CRITIQUE: ["rose", true], "DONNÉES INSUFFISANTES": ["bleu", false], "SANS DONNÉE": ["gris", false],
+};
+/** Onglet 2 col. V — statut de consommation. */
+const TON_CONSO: Record<string, [Ton, boolean]> = { OK: ["vert", false], "À SURVEILLER": ["jaune", false], CRITIQUE: ["rose", false] };
+/** Onglet 4 col. AA — statut d'actualisation. */
+const TON_ACTU: Record<string, [Ton, boolean]> = {
+  "ACTUALISÉ": ["vert", true], "À RAFRAÎCHIR": ["jaune", true], "PÉRIMÉ": ["orange", true], "NON ACTUALISÉ": ["rose", true],
+  "NON RENSEIGNÉ": ["gris2", true], "DATE MANQUANTE": ["gris2", true],
+};
+/** Onglet 4 col. AV — priorité ; col. AW — mesure. */
+const TON_PRIO: Record<string, Ton> = { "1": "rouge", "2": "rose", "3": "jaune", "4": "bleu", "5": "vert", "6": "gris2" };
+const TON_MESURE: Record<string, Ton> = { Fiable: "vert", "À confirmer": "jaune" };
+const ton = (m: Record<string, [Ton, boolean]>, v: string | null | undefined) => (v && m[v] ? remplir(m[v][0], m[v][1]) : {});
+/** Onglet 1 col. X:BL — échelle à 3 couleurs sur le Rh du jour : 0 h blanc, 6 h jaune, 18 h rouge. */
+function echelleRh(v: number | null): CSSProperties {
+  if (v === null) return { color: FT.textSub };
+  const mix = (a: number[], b: number[], t: number) => a.map((x, k) => Math.round(x + (b[k] - x) * t));
+  const B = [255, 255, 255], J = [255, 235, 132], Rg = [248, 105, 107];
+  const c = v <= 0 ? B : v <= 6 ? mix(B, J, v / 6) : v <= 18 ? mix(J, Rg, (v - 6) / 12) : Rg;
+  return { background: `rgb(${c.join(",")})`, color: FT.text };
+}
+/** Onglet 4 col. AZ:CC — stock projeté : ≤ 0 rouge, ≤ seuil rose, ≤ 2 × seuil jaune, sinon vert clair. */
+function tonProjection(v: number | null, seuil: number | null): CSSProperties {
+  if (v === null) return {};
+  if (v <= 0) return remplir("rouge", true);
+  if (seuil && v <= seuil) return remplir("rose", true);
+  if (seuil && v <= 2 * seuil) return remplir("jaune");
+  return remplir("vertClair");
+}
+/** Onglet 3 : valeur négative en rouge plein ; écart fuel/vols ≤ −50 rose, ≥ 50 bleu (prioritaires). */
+function tonLivraison(v: number | null, ecart = false): CSSProperties {
+  if (v === null) return {};
+  if (ecart && v <= -50) return remplir("rose");
+  if (ecart && v >= 50) return remplir("bleu");
+  return v < 0 ? remplir("rouge") : {};
+}
+
 const STATUT_TONE: Record<string, [string, string]> = {
-  OK: [FT.greenL, FT.green], "À SURVEILLER": [FT.orangeL, FT.orange], CRITIQUE: [FT.redL, FT.red], "À RAVITAILLER": [FT.redL, FT.red],
-  "SANS DONNÉE": [FT.slateL, FT.slate], "DONNÉES INSUFFISANTES": [FT.slateL, FT.slate], "SANS GE": [FT.slateL, FT.slate], "SANS CPH": [FT.slateL, FT.slate],
-  Fiable: [FT.greenL, FT.green], "À confirmer": [FT.orangeL, FT.orange], "Stock inconnu": [FT.slateL, FT.slate],
-  "ACTUALISÉ": [FT.greenL, FT.green], "À RAFRAÎCHIR": [FT.orangeL, FT.orange], "NON RENSEIGNÉ": [FT.slateL, FT.slate],
+  OK: XL.vert as unknown as [string, string], "À SURVEILLER": XL.jaune as unknown as [string, string], CRITIQUE: XL.rose as unknown as [string, string],
+  "À RAVITAILLER": XL.rose as unknown as [string, string], "SANS DONNÉE": XL.gris as unknown as [string, string],
+  "DONNÉES INSUFFISANTES": XL.bleu as unknown as [string, string], "SANS GE": [FT.slateL, FT.slate], "SANS CPH": [FT.slateL, FT.slate],
+  ...DASH_MESURE, "Stock inconnu": [FT.slateL, FT.slate],
+  "ACTUALISÉ": XL.vert as unknown as [string, string], "À RAFRAÎCHIR": XL.jaune as unknown as [string, string], "NON RENSEIGNÉ": XL.gris2 as unknown as [string, string],
 };
 function Badge({ v }: { v: string | null | undefined }) {
   if (!v) return nd;
@@ -255,7 +305,8 @@ type ZoomProps = { d: StockProjectionDashboard; zoom: ZoomReq | null; onZoom: (z
 
 function Heatmap({ d, zoom, onZoom }: ZoomProps) {
   const ambre = 20, rouge = 40;
-  const tone = (v: number) => (v >= rouge ? [FT.red, "#fff"] : v >= ambre ? ["#F59E0B", "#111"] : v >= 2 ? ["#FCD9A8", FT.text] : v >= 1 ? ["#FDEFD9", FT.text] : [FT.slateL, FT.textSub]);
+  // Feuille Dashboard F14:AI20 : 0 #EAF1F8 · 1 #B3E5F2 · ≥ 2 #4CC3E0 · ≥ ambre #F2A81D · ≥ rouge #E5484D.
+  const tone = (v: number) => (v >= rouge ? ["#E5484D", "#fff"] : v >= ambre ? ["#F2A81D", "#111"] : v >= 2 ? ["#4CC3E0", "#0B2A3A"] : v >= 1 ? ["#B3E5F2", FT.text] : ["#EAF1F8", FT.textSub]);
   return (
     <Card>
       <div style={sectionTitle}>PROJECTION — NOMBRE DE SITES SOUS LEUR SEUIL DE RAVITAILLEMENT, PAR RÉGION ET PAR JOUR (sans nouvelle livraison)</div>
@@ -542,7 +593,7 @@ function Top15({ d }: { d: StockProjectionDashboard }) {
                 <td style={td}>{(r.stock_l ?? 1) <= 0 ? <b style={{ color: FT.red }}>à sec</b> : r.date_rupture ? dmy(r.date_rupture) : "> 1 an"}</td>
                 <td style={td}>{r.quantite_a_commander_l === null ? <span title="Cuve non renseignée" style={{ color: FT.textSub }}>n.d.</span> : n0.format(r.quantite_a_commander_l)}</td>
                 <td style={td}><Prio p={r.priorite} /></td>
-                <td style={td} title={r.mesure ?? ""}>{r.mesure === "Fiable" ? "●" : "○"}</td>
+                <td style={{ ...td, fontWeight: 800, color: r.mesure === "Fiable" ? "#2E9E6B" : r.mesure === "À confirmer" ? "#C98A12" : FT.textSub }} title={r.mesure ?? ""}>{r.mesure === "Fiable" ? "●" : "○"}</td>
               </tr>
             ))}
           </tbody>
@@ -718,12 +769,6 @@ const HeadIdent = ({ top = 0 }: { top?: number }) => (
 );
 
 function RuntimeTable({ d }: { d: StockProjectionDetail }) {
-  const tol = d.parametres.tolerance_target;
-  const cell = (v: number | null, t: number | null): CSSProperties => {
-    if (v === null) return { color: FT.textSub };
-    if (!t) return {};
-    return v > t * (1 + tol) ? { background: FT.redL, color: FT.red } : v < t * (1 - tol) ? { background: FT.blueL, color: FT.blue } : { background: FT.greenL, color: FT.green };
-  };
   return (
     <table style={{ borderCollapse: "separate", borderSpacing: 0 }}>
       <thead><tr>
@@ -735,11 +780,11 @@ function RuntimeTable({ d }: { d: StockProjectionDetail }) {
         {d.results.map((r) => (
           <tr key={r.site_id}>
             <Ident r={r} />
-            <td style={td}>{r.type_ge ?? nd}</td><td style={td}>{num(r.target_l_mois)}</td><td style={td}>{r.jours_fms}</td>
-            <td style={td}>{num(r.rh_moy, n2)}</td><td style={td}><Badge v={r.statut_ge} /></td><td style={{ ...td, fontWeight: 700 }}>{num(r.rh_7j, n2)}</td>
+            <td style={td}>{r.type_ge ?? nd}</td><td style={{ ...td, ...((r.target_l_mois ?? 0) < 0 ? remplir("rose") : {}) }}>{num(r.target_l_mois)}</td><td style={td}>{r.jours_fms}</td>
+            <td style={td}>{num(r.rh_moy, n2)}</td><td style={{ ...td, ...ton(TON_GE, r.statut_ge) }}>{r.statut_ge ?? nd}</td><td style={{ ...td, fontWeight: 700 }}>{num(r.rh_7j, n2)}</td>
             <td style={td}>{pct(r.tendance_7j)}</td><td style={td}>{num(r.target_rh, n2)}</td>
             {(r.rh as (number | null)[]).map((v, i) => (
-              <td key={i} style={{ ...td, ...cell(v, r.target_rh) }} title={`${dmy(d.jours[i])} · source : ${(r.rh_sources as (string | null)[])[i] ?? "aucune"}`}>{v === null ? "·" : n1.format(v)}</td>
+              <td key={i} style={{ ...td, ...echelleRh(v) }} title={`${dmy(d.jours[i])} · source : ${(r.rh_sources as (string | null)[])[i] ?? "aucune"}`}>{v === null ? "·" : n1.format(v)}</td>
             ))}
           </tr>
         ))}
@@ -766,15 +811,16 @@ function StockTable({ d }: { d: StockProjectionDetail }) {
             <td style={td}>{r.rang ?? "—"}</td><td style={td}>{num(r.capacite_l)}</td><td style={{ ...td, fontWeight: 700 }}>{num(r.stock_l)}</td>
             <td style={td}>{dmy(r.recale_le && r.recale_le > (r.ancre_date ?? "") ? r.recale_le : r.ancre_date) ?? nd}</td>
             <td style={{ ...td, textAlign: "left" }}>{r.recale_le && r.recale_le > (r.ancre_date ?? "") ? "Jauge finale de refueling" : r.ancre_source ?? nd}</td>
-            <td style={td}><Badge v={r.actualisation} /></td><td style={td}><Badge v={r.alerte} /></td><td style={td}>{num(r.seuil_l)}</td>
+            <td style={{ ...td, ...ton(TON_ACTU, r.actualisation) }}>{r.actualisation ?? nd}</td><td style={{ ...td, ...(r.alerte === "À RAVITAILLER" ? remplir("rose") : {}) }}>{r.alerte ?? nd}</td><td style={td}>{num(r.seuil_l)}</td>
             <td style={td} title={r.cph_source ?? ""}>{num(r.cph_l_h, n2)}</td><td style={td}>{num(r.rh_7j, n2)}</td><td style={{ ...td, fontWeight: 700 }}>{num(r.conso_retenue_l_j, n1)}</td>
-            <td style={{ ...td, textAlign: "left" }}>{r.conso_source ?? nd}</td><td style={td}><Badge v={r.statut_conso} /></td>
+            <td style={{ ...td, textAlign: "left" }}>{r.conso_source ?? nd}</td><td style={{ ...td, ...ton(TON_CONSO, r.statut_conso) }}>{r.statut_conso ?? nd}</td>
             <td style={td}>{num(r.autonomie_j, n1)}</td><td style={td}>{num(r.jours_avant_seuil, n1)}</td><td style={td}>{dmy(r.date_passage_seuil) ?? nd}</td>
             <td style={td}>{dmy(r.date_limite_commande) ?? nd}</td><td style={td}>{num(r.marge_j, n1)}</td><td style={td}>{dmy(r.date_rupture) ?? nd}</td>
             <td style={{ ...td, fontWeight: 700 }}>{r.quantite_a_commander_l === null ? <span title="Cuve non renseignée" style={{ color: FT.textSub }}>n.d.</span> : n0.format(r.quantite_a_commander_l)}</td>
-            <td style={td}><Prio p={r.priorite} /></td><td style={td}><Badge v={r.mesure} /></td>
+            <td style={{ ...td, ...(r.priorite && TON_PRIO[r.priorite[0]] ? remplir(TON_PRIO[r.priorite[0]], true) : {}) }}>{r.priorite ?? nd}</td>
+            <td style={{ ...td, ...(r.mesure && TON_MESURE[r.mesure] ? remplir(TON_MESURE[r.mesure], true) : {}) }}>{r.mesure ?? nd}</td>
             {(r.projection as (number | null)[]).map((v, i) => (
-              <td key={i} style={{ ...td, ...(v !== null && r.seuil_l !== null && v < r.seuil_l ? { background: v <= 0 ? FT.redL : FT.orangeL, color: v <= 0 ? FT.red : FT.orange } : {}) }}>{v === null ? "·" : n0.format(v)}</td>
+              <td key={i} style={{ ...td, ...tonProjection(v, r.seuil_l) }}>{v === null ? "·" : n0.format(v)}</td>
             ))}
           </tr>
         ))}
@@ -805,14 +851,15 @@ function LivraisonsTable({ d }: { d: StockProjectionDetail }) {
           <tr key={r.site_id}>
             <Ident r={r} />
             <td style={td}>{dmy(r.ancre_date) ?? nd}</td><td style={td}>{num(r.ancre_stock_l)}</td><td style={{ ...td, textAlign: "left" }}>{r.ancre_source ?? nd}</td>
-            <td style={td}>{num(r.livre_eydon_l)}</td><td style={td}>{num(r.livre_total_l)}</td><td style={td}>{num(r.ponctions_l)}</td><td style={td}>{r.jours_avec_livraison}</td>
+            <td style={{ ...td, ...tonLivraison(r.livre_eydon_l) }}>{num(r.livre_eydon_l)}</td><td style={{ ...td, ...tonLivraison(r.livre_total_l) }}>{num(r.livre_total_l)}</td>
+            <td style={{ ...td, ...tonLivraison(r.ponctions_l) }}>{num(r.ponctions_l)}</td><td style={td}>{r.jours_avec_livraison}</td>
             <td style={td}>{dmy(r.dernier_passage) ?? nd}</td><td style={td}>{num(r.jours_depuis_passage)}</td>
-            <td style={{ ...td, color: (r.ecart_total_l ?? 0) < 0 ? FT.red : undefined }}>{num(r.ecart_total_l)}</td><td style={td}>{r.nb_ecarts_50}</td>
+            <td style={{ ...td, ...tonLivraison(r.ecart_total_l, true) }}>{num(r.ecart_total_l)}</td><td style={td}>{r.nb_ecarts_50}</td>
             {d.jours.map((j, di) => GRILLE.map(([k], i) => {
               const v = (r[k] as (number | null)[])[di];
               const zero = (k.startsWith("grille_") && k !== "grille_stock" && k !== "grille_ecart" && v === 0);
               return (
-                <td key={j + k} style={{ ...td, ...(i === 0 ? { borderLeft: `2px solid ${FT.borderStrong}` } : {}), color: zero ? FT.border : k === "grille_ecart" && v !== null && v < -50 ? FT.red : k === "grille_stock" ? FT.text : undefined, fontWeight: k === "grille_stock" ? 700 : undefined }}>
+                <td key={j + k} style={{ ...td, ...(i === 0 ? { borderLeft: `2px solid ${FT.borderStrong}` } : {}), color: zero ? FT.border : k === "grille_stock" ? FT.text : undefined, fontWeight: k === "grille_stock" ? 700 : undefined, ...tonLivraison(v, k === "grille_ecart") }}>
                   {v === null ? "·" : zero ? "0" : n0.format(v)}
                 </td>
               );
