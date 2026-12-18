@@ -17,6 +17,7 @@ import { SectionTitle } from "./ConsoOverview";
 import { KpiSynthese } from "./KpiSynthese";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { VueEnsemble } from "./VueEnsemble";
+import { EtatTousSites, OngletAQualifier, OngletCertification, OngletRepartition, SyntheseAnalyses, SyntheseInventaire, VueDirection } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -233,7 +234,9 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   // Refonte Suivis Consommations (17/12/2026) : menu des 4 vues et onglets de la vue Analyste
-  const [onglet, setOnglet] = useState<"ensemble" | "sites" | "boostes">("ensemble");
+  type Onglet = "ensemble" | "certification" | "repartition" | "sites" | "qualifier" | "boostes";
+  const [onglet, setOnglet] = useState<Onglet>("ensemble");
+  const [vue, setVue] = useState<"analyste" | "analyses" | "inventaire" | "direction">("analyste");
 
   const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
@@ -260,6 +263,11 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const retryPending = () => { pendingSince.current = null; setPendingTimedOut(false); void q.refetch(); };
   useEffect(() => { setPage(1); }, [debut, fin]);
   const d = q.data;
+  // Vues de la maquette qui lisent tous les sites (À qualifier, Synthèse analyses, Synthèse inventaire) : même filtre, une page de 1 000
+  const tousParams: ConsoFilters = { ...params, page: 1, page_size: 1000 };
+  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification")) || vue === "analyses" || vue === "inventaire";
+  const tous = useQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), enabled: besoinTous, staleTime: 60_000, retry: 1 });
+  const seuilLib = (s: { code: string; options: Array<{ code: string; libelle: string }> } | undefined) => s?.options.find((o) => o.code === s.code)?.libelle;
   // Page suivante préchargée : le clic sur « Suivant » affiche ses sites sans attente.
   const nextParams: ConsoFilters = { ...params, page: page + 1 };
   const hasNext = !!d && page * pageSize < d.total && pageSize <= 100;   // pas de préchargement des grandes pages (charge serveur)
@@ -364,44 +372,52 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         </div>
       )}
 
-      {/* Menu des 4 vues (maquette) : Analyste disponible, les 3 autres vues arrivent par lots */}
+      {/* Menu des 4 vues (maquette Suivis Consommations v1.1, style de l'application) */}
       <nav aria-label="Vues Suivis Consommations" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         {([["analyste", "Analyste"], ["analyses", "Synthèse analyses"], ["inventaire", "Synthèse inventaire"], ["direction", "Direction"]] as const).map(([key, lib]) => (
-          <button key={key} type="button" aria-current={key === "analyste" ? "page" : undefined} disabled={key !== "analyste"}
-            title={key === "analyste" ? undefined : "Vue en préparation (lot à venir)"}
-            style={{ fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 999, border: `1px solid ${key === "analyste" ? FT.navy : FT.border}`,
-              background: key === "analyste" ? FT.navy : FT.card, color: key === "analyste" ? "#fff" : FT.textSub, cursor: key === "analyste" ? "default" : "not-allowed", opacity: key === "analyste" ? 1 : 0.7 }}>
+          <button key={key} type="button" aria-current={vue === key ? "page" : undefined} onClick={() => setVue(key)}
+            style={{ fontSize: 12.5, fontWeight: 800, padding: "6px 14px", borderRadius: 999, border: `1px solid ${vue === key ? FT.navy : FT.border}`,
+              background: vue === key ? FT.navy : FT.card, color: vue === key ? "#fff" : FT.textMid, cursor: "pointer" }}>
             {lib}
           </button>
         ))}
       </nav>
-      <div role="tablist" aria-label="Vue Analyste" style={{ display: "flex", flexWrap: "wrap", gap: 4, borderBottom: `2px solid ${FT.border}` }}>
+      {vue === "analyste" && <div role="tablist" aria-label="Vue Analyste" style={{ display: "flex", flexWrap: "wrap", gap: 4, borderBottom: `2px solid ${FT.border}` }}>
         {([["ensemble", "Vue d'ensemble", null], ["certification", "Certification", null], ["repartition", "Répartition", null],
            ["sites", "Sites à traiter", d?.total ?? null], ["qualifier", "À qualifier", null], ["boostes", "Sites boostés", null]] as const).map(([key, lib, n]) => {
           const actif = onglet === key;
-          const dispo = key === "ensemble" || key === "sites" || key === "boostes";
           return (
-            <button key={key} type="button" role="tab" aria-selected={actif} disabled={!dispo}
-              title={dispo ? undefined : "Onglet en préparation (lot à venir)"} onClick={() => dispo && setOnglet(key as "ensemble" | "sites" | "boostes")}
+            <button key={key} type="button" role="tab" aria-selected={actif} onClick={() => setOnglet(key)}
               style={{ fontSize: 12.5, fontWeight: 800, padding: "7px 12px", border: "none", marginBottom: -2, background: "transparent",
-                borderBottom: `2px solid ${actif ? FT.blue : "transparent"}`, color: actif ? FT.blue : dispo ? FT.textMid : "#A9B2C3", cursor: dispo ? "pointer" : "not-allowed" }}>
+                borderBottom: `2px solid ${actif ? FT.blue : "transparent"}`, color: actif ? FT.blue : FT.textMid, cursor: "pointer" }}>
               {lib}{n != null && <span style={{ marginLeft: 6, fontSize: 11, padding: "1px 7px", borderRadius: 999, background: FT.blueL, color: FT.navy }}>{n.toLocaleString("fr-FR")}</span>}
             </button>
           );
         })}
-      </div>
+      </div>}
 
-      {onglet === "ensemble" && <>
+      {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={(row) => setDetail({ row, tab: "hub" })} />}
+      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} />}
+      {vue === "direction" && <VueDirection d={d} />}
+      {vue === "analyste" && onglet === "certification" && <OngletCertification vue={d?.vue_ensemble} rows={tous.data?.rows} onSite={(row) => setDetail({ row, tab: "hub" })} />}
+      {vue === "analyste" && onglet === "repartition" && <OngletRepartition vue={d?.vue_ensemble} />}
+      {vue === "analyste" && onglet === "qualifier" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        {tous.data && <OngletAQualifier rows={tous.data.rows} onSite={(row) => setDetail({ row, tab: "hub" })} />}
+      </>}
+
+      {vue === "analyste" && onglet === "ensemble" && <>
         <VueEnsemble data={d?.vue_ensemble} onSites={() => setOnglet("sites")} />
         {/* Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
         <KpiSynthese data={d?.kpis_closing} />
       </>}
 
       {/* Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
-      {onglet === "boostes" && <SitesBoostesSection debut={per?.debut} fin={per?.fin} defaultOpen />}
+      {vue === "analyste" && onglet === "boostes" && <SitesBoostesSection debut={per?.debut} fin={per?.fin} defaultOpen />}
 
       {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
-      {onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
+      {vue === "analyste" && onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
         <div style={{ padding: "10px 12px", display: "grid", gap: 8, borderBottom: `1px solid ${FT.border}` }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             <label style={{ ...box, flex: "0 1 220px", minWidth: 160 }}>
