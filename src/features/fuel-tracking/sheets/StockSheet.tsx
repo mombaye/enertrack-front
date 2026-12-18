@@ -10,7 +10,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronRight, Droplets, Fuel, Gauge, Search, Users, Warehouse } from "lucide-react";
-import type { FuelStockResponse } from "@/services/fuelTracking";
+import type { FuelConsommationSources, FuelStockResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
@@ -166,6 +166,7 @@ export function StockSheet({
   onGeFilterChange,
   page,
   onPageChange,
+  sources,
 }: {
   data: FuelStockResponse | undefined;
   loading: boolean;
@@ -178,6 +179,8 @@ export function StockSheet({
   onPageChange: (p: number) => void;
   /** Conservé pour compatibilité d'appel (la vue simple n'a plus de bandeau collant). */
   stickyTop?: number;
+  /** État Snowflake / ENOC, affiché dans le bandeau « Stocks projetés » (le header de la page est masqué sur Suivis Stock). */
+  sources?: FuelConsommationSources;
 }) {
   const [showTech, setShowTech] = useState(false);
   const [activeComment, setActiveComment] = useState<{ siteId: string; siteName: string | null; text: string } | null>(null);
@@ -187,6 +190,7 @@ export function StockSheet({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <StockRegistrySection
+        sources={sources}
         technical={
           <>
             <button

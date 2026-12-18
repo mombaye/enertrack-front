@@ -12,6 +12,7 @@ import {
   decideStockObservation,
   getStockRegistry,
   getStockWorkQueueCounters,
+  type FuelConsommationSources,
   type RegistryStatut,
   type StockRegistryResponse,
   type StockRegistryRow,
@@ -98,7 +99,7 @@ const ACTION_LABEL: Record<NonNullable<StockRegistryRow["prochaine_action_type"]
 
 /** Suivis Stock en 3 vues : « Stock des sites » (vue simple par défaut), « À traiter », « Imports & paramètres ».
  * Aucune fonctionnalité retirée : la vue détaillée (toutes les colonnes) reste à un clic. */
-export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
+export function StockRegistrySection({ technical, sources }: { technical?: ReactNode; sources?: FuelConsommationSources }) {
   const [view, setView] = useState<View>("DASHBOARD");
   const [history, setHistory] = useState<QueueTarget | null>(null);
   const [mapRequest, setMapRequest] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
         </div>
       )}
 
-      {view === "DASHBOARD" && <StockProjection />}
+      {view === "DASHBOARD" && <StockProjection sources={sources} />}
       {view === "SITES" && <SitesView onOpen={setHistory} onCanValidate={setCanValidate} />}
       {view === "BILAN" && (
         <>

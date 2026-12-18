@@ -138,14 +138,16 @@ export default function FuelTrackingPage() {
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
+  // Suivis Stock n'affiche pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
+  const showHeader = activeTab !== "STOCK";
   useEffect(() => {
     const el = headerRef.current;
-    if (!el) return;
+    if (!el) { setHeaderHeight(0); return; }
     setHeaderHeight(el.getBoundingClientRect().height);
     const ro = new ResizeObserver(() => setHeaderHeight(el.getBoundingClientRect().height));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [showHeader]);
 
   // Pas de `enabled` sur l'onglet actif (ni pour consommationQ ni pour
   // dashboardQ) : le statut des sources (badges du header) et la plage de
@@ -252,7 +254,7 @@ export default function FuelTrackingPage() {
       <style>{GLOBAL_STYLES}</style>
 
       <div className="fuelbook" style={{ display: "flex", flexDirection: "column", gap: 14, background: FT.pageBg, margin: -20, padding: 20 }}>
-        <div
+        {showHeader && <div
           ref={headerRef}
           className="ft-fade"
           style={{ position: "sticky", top: 0, zIndex: 10, background: "#fff", border: `1px solid ${FT.border}`, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "10px 16px" }}
@@ -317,7 +319,7 @@ export default function FuelTrackingPage() {
             </div>
           </div>
 
-        </div>
+        </div>}
 
         <Suspense fallback={<PageLoading />}>
         {activeTab === "DASHBOARD" && (
@@ -379,6 +381,7 @@ export default function FuelTrackingPage() {
               page={stockPage}
               onPageChange={setStockPage}
               stickyTop={headerHeight}
+              sources={sources}
             />
           </div>
         )}

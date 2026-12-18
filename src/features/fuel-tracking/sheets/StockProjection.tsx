@@ -4,12 +4,17 @@
 // 1. DG RunTime Tracker, 4. Fuel Stock Tracker et 3. Fuel Deliveries Tracker (pagination serveur).
 // Écart assumé avec le fichier : un site sans relevé a un stock INCONNU (« n.d. »), jamais 0 L.
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Clock3, Fuel, ListTree, Search, Truck } from "lucide-react";
+import { ArrowLeft, Clock3, Fuel, Info, SlidersHorizontal, X, ListTree, Search, Truck } from "lucide-react";
 import {
   getStockProjection,
   getStockProjectionDetail,
+  getStockProjectionZoom,
+  type FuelConsommationSources,
+  type ProjectionFiltres,
+  type FuelSourceStatus,
+  type ProjectionZoomType,
   type ProjectionDetailRow,
   type ProjectionVue,
   type StockProjectionDashboard,
@@ -17,6 +22,8 @@ import {
 } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { AideProvider, Explicable, Th, useAide } from "./StockProjectionAide";
+import { Evolution, FicheSite } from "./StockProjectionCharts";
 
 const n0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const n1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -53,53 +60,140 @@ const sectionTitle: CSSProperties = { fontSize: 12, fontWeight: 800, color: FT.n
 
 // ─── Feuille Dashboard ──────────────────────────────────────────────────────
 
-export function StockProjection() {
-  const q = useQuery({ queryKey: ["stock-projection"], queryFn: getStockProjection, staleTime: 5 * 60_000 });
+export function StockProjection({ sources }: { sources?: FuelConsommationSources } = {}) {
+  const [filtres, setFiltres] = useState<ProjectionFiltres>({});
+  const q = useQuery({ queryKey: ["stock-projection", filtres], queryFn: () => getStockProjection(filtres), staleTime: 5 * 60_000, placeholderData: (prev) => prev });
   const [detail, setDetail] = useState(false);
+  const [site, setSite] = useState<string | null>(null);
   const [vue, setVue] = useState<ProjectionVue | null>(null);
+  const [zoom, setZoom] = useState<ZoomReq | null>(null);
+  const onZoom = (z: ZoomReq) => setZoom((cur) => (sameZoom(cur, z) ? null : z));
 
   if (q.isLoading) return <div style={{ display: "grid", gap: 12 }}><Skeleton h={110} /><Skeleton h={90} /><Skeleton h={260} /></div>;
   if (q.isError || !q.data) return <ErrorState />;
   const d = q.data;
-  if (!d.kpis.sites_suivis) return <EmptyState icon={<Fuel size={18} />} title="Aucun site à projeter" subtitle="Aucune donnée FMS ni site avec GE pour la fenêtre." />;
+  const vide = !d.kpis.sites_suivis;
+  const zp = { D: d.date_donnees, filtres, onClose: () => setZoom(null) };
+  const changer = (f: ProjectionFiltres) => { setFiltres(f); setZoom(null); };
   if (vue) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <Header d={d} onDetail={() => setDetail(true)} />
-        <DetailPage vue={vue} onVue={setVue} onBack={() => setVue(null)} />
-        {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} />}
-      </div>
+      <AideProvider params={d.parametres}>
+        <SiteCtx.Provider value={setSite}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <style>{CLICK_CSS}</style>
+            <Header d={d} onDetail={() => setDetail(true)} sources={sources} />
+            <DetailPage vue={vue} onVue={setVue} onBack={() => setVue(null)} filtres={filtres} />
+            {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} />}
+            {site && <FicheSite siteId={site} onClose={() => setSite(null)} />}
+          </div>
+        </SiteCtx.Provider>
+      </AideProvider>
     );
   }
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <Header d={d} onDetail={() => setDetail(true)} />
+    <AideProvider params={d.parametres}>
+    <SiteCtx.Provider value={setSite}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, opacity: q.isFetching && q.isPlaceholderData ? 0.6 : 1 }}>
+      <style>{CLICK_CSS}</style>
+      <Header d={d} onDetail={() => setDetail(true)} sources={sources} />
+      <Filtres d={d} filtres={filtres} onChange={changer} />
+      {vide ? <EmptyState icon={<Fuel size={18} />} title="Aucun site pour ces filtres" subtitle="Changer ou réinitialiser les filtres." /> : <>
       <Kpis d={d} />
-      <Heatmap d={d} />
+      <Heatmap d={d} zoom={zoom} onZoom={onZoom} />
+      {zoom?.zone === "heat" && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <PremiersSites d={d} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 14 }}>
-        <ProjectionParc d={d} />
-        <Regions d={d} />
+        <ProjectionParc d={d} zoom={zoom} onZoom={onZoom} />
+        <Regions d={d} zoom={zoom} onZoom={onZoom} />
       </div>
+      {(zoom?.zone === "parc" || zoom?.zone === "regions") && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <Top15 d={d} />
-      <Historique d={d} />
+      <Historique d={d} zoom={zoom} onZoom={onZoom} />
+      {zoom?.zone === "hist" && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <Retenir d={d} />
       <Lecture d={d} />
+      </>}
       {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} />}
+      {site && <FicheSite siteId={site} onClose={() => setSite(null)} />}
+    </div>
+    </SiteCtx.Provider>
+    </AideProvider>
+  );
+}
+
+/** Ouvre la fiche d'un site (courbes 41 j + 30 j) depuis n'importe quel tableau. */
+const SiteCtx = createContext<(id: string) => void>(() => undefined);
+function SiteLien({ id }: { id: string }) {
+  const ouvrir = useContext(SiteCtx);
+  return (
+    <button type="button" onClick={() => ouvrir(id)} title="Voir la fiche et les courbes du site" className="sp-click"
+            style={{ all: "unset", cursor: "pointer", fontWeight: 700, color: FT.navy, textDecoration: "underline dotted", textUnderlineOffset: 3 }}>{id}</button>
+  );
+}
+
+/** Filtres du tableau de bord : tous les indicateurs, graphes et détails sont recomptés côté serveur sur les sites choisis. */
+function Filtres({ d, filtres, onChange }: { d: StockProjectionDashboard; filtres: ProjectionFiltres; onChange: (f: ProjectionFiltres) => void }) {
+  const m = d.filtres;
+  const actifs = !!(filtres.region || filtres.perimetre || filtres.mesure);
+  const sel: CSSProperties = { height: 34, borderRadius: 8, border: `1px solid ${FT.border}`, padding: "0 8px", fontSize: 13, background: FT.card, color: FT.text };
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "10px 14px" }}>
+      <SlidersHorizontal size={15} color={FT.textSub} aria-hidden />
+      <span style={{ fontSize: 12.5, fontWeight: 800, color: FT.textMid }}>Filtres</span>
+      <select aria-label="Région" value={filtres.region ?? ""} onChange={(e) => onChange({ ...filtres, region: e.target.value || undefined })} style={sel}>
+        <option value="">Toutes les régions</option>
+        {(m?.regions ?? []).map((r) => <option key={r} value={r}>{r}</option>)}
+      </select>
+      <select aria-label="Périmètre" value={filtres.perimetre ?? ""} onChange={(e) => onChange({ ...filtres, perimetre: (e.target.value || undefined) as ProjectionFiltres["perimetre"] })} style={sel}>
+        <option value="">Tous les sites</option>
+        {Object.entries(m?.perimetres ?? { ge: "Sites avec GE", sans_ge: "Cuves sans GE" }).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+      <select aria-label="Mesure du stock" value={filtres.mesure ?? ""} onChange={(e) => onChange({ ...filtres, mesure: e.target.value || undefined })} style={sel}>
+        <option value="">Toutes les mesures</option>
+        {(m?.mesures ?? ["Fiable", "À confirmer", "Stock inconnu"]).map((x) => <option key={x} value={x}>{x === "Fiable" ? "Mesure fiable" : x === "À confirmer" ? "Mesure à confirmer" : x}</option>)}
+      </select>
+      {actifs && (
+        <button type="button" onClick={() => onChange({})}
+                style={{ height: 34, padding: "0 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.slateL, color: FT.textMid, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>
+          Réinitialiser
+        </button>
+      )}
+      <span style={{ marginLeft: "auto", fontSize: 12, color: FT.textSub }}>
+        {actifs ? `${n0.format(d.kpis.sites_suivis)} sites sur ${n0.format(m?.sites_parc ?? d.kpis.sites_suivis)} · indicateurs et graphes recalculés sur ces sites` : `${n0.format(d.kpis.sites_suivis)} sites`}
+      </span>
     </div>
   );
 }
 
-function Header({ d, onDetail }: { d: StockProjectionDashboard; onDetail: () => void }) {
+function SourcePill({ label, status, withTime }: { label: string; status: FuelSourceStatus | undefined; withTime?: boolean }) {
+  const ok = !!status?.connected;
+  const data = status?.last_data_date
+    ? new Date(status.last_data_date).toLocaleString("fr-FR", withTime ? { dateStyle: "short", timeStyle: "short" } : { dateStyle: "short" })
+    : null;
+  const title = status === undefined ? `${label} : état en cours de lecture`
+    : status.error ? `${label} : ${status.error}`
+    : `${label} : ${ok ? "actif" : "inactif"} · dernière synchro ${status.last_run_at ? new Date(status.last_run_at).toLocaleString("fr-FR") : "jamais"} · donnée la plus récente ${data ?? "—"}`;
   return (
-    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-      <div style={{ flex: "1 1 420px" }}>
+    <span title={title} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, padding: "6px 11px", borderRadius: 999, cursor: "help",
+                                 background: status === undefined ? "rgba(255,255,255,.14)" : ok ? "rgba(34,197,94,.22)" : "rgba(239,68,68,.28)" }}>
+      <span aria-hidden style={{ width: 7, height: 7, borderRadius: 7, background: status === undefined ? "#cbd5e1" : ok ? "#4ade80" : "#f87171" }} />
+      {label}{status !== undefined && <span style={{ fontWeight: 500, opacity: 0.85 }}>{ok ? " actif" : " inactif"}{data ? ` · ${data}` : ""}</span>}
+    </span>
+  );
+}
+
+function Header({ d, onDetail, sources }: { d: StockProjectionDashboard; onDetail: () => void; sources?: FuelConsommationSources }) {
+  return (
+    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 300px" }}>
         <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-.01em" }}>ESCO SN · Stocks projetés & sites à risque</div>
         <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
           Données du tracker au {dmy(d.date_donnees)} · projection sur 30 jours sans livraison · {n0.format(d.kpis.sites_suivis)} sites (GE déterminé ou stock de fuel)
         </div>
       </div>
       <span style={{ fontSize: 12.5, fontWeight: 700, background: "rgba(255,255,255,.14)", padding: "6px 12px", borderRadius: 999 }}>● Données au {dm(d.date_donnees)}</span>
+      <SourcePill label="Snowflake" status={sources?.snowflake} />
+      <SourcePill label="ENOC" status={sources?.enoc} withTime />
       <button type="button" onClick={onDetail}
               style={{ height: 38, padding: "0 16px", borderRadius: 10, border: "none", background: "#fff", color: FT.navy, fontWeight: 800, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
         <ListTree size={16} /> Plus de détail
@@ -109,8 +203,11 @@ function Header({ d, onDetail }: { d: StockProjectionDashboard; onDetail: () => 
 }
 
 function Kpi({ label, value, sub, tone }: { label: string; value: ReactNode; sub: ReactNode[]; tone?: string }) {
+  const { ouvrir } = useAide();
   return (
-    <div style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "12px 14px" }}>
+    <div {...clickable(() => ouvrir(label, value), `${label} : ${typeof value === "string" ? value : ""} — explication`, false)} title="Cliquer pour l'explication"
+         style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "12px 14px", position: "relative" }}>
+      <Info size={13} aria-hidden style={{ position: "absolute", top: 10, right: 10, color: FT.textSub, opacity: 0.6 }} />
       <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em" }}>{label}</div>
       <div style={{ fontSize: 24, fontWeight: 800, color: tone ?? FT.text, margin: "4px 0 2px" }}>{value}</div>
       {sub.map((s, i) => <div key={i} style={{ fontSize: 11.5, color: FT.textMid }}>{s}</div>)}
@@ -133,7 +230,29 @@ function Kpis({ d }: { d: StockProjectionDashboard }) {
   );
 }
 
-function Heatmap({ d }: { d: StockProjectionDashboard }) {
+// ─── Graphes cliquables : chaque point ouvre son détail juste en dessous du graphe ───
+
+type Zone = "heat" | "parc" | "regions" | "hist";
+type ZoomReq = { zone: Zone; type: ProjectionZoomType; jour?: string; region?: string; label: string };
+const sameZoom = (a: ZoomReq | null, b: ZoomReq) => !!a && a.type === b.type && a.jour === b.jour && a.region === b.region && a.zone === b.zone;
+
+/** Rend un élément de graphe cliquable au clavier comme à la souris (Entrée / Espace). */
+function clickable(onClick: () => void, label: string, selected: boolean) {
+  return {
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-label": label,
+    "aria-pressed": selected,
+    onClick,
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } },
+    className: "sp-click",
+  };
+}
+const CLICK_CSS = `.sp-click{cursor:pointer;transition:filter .12s, outline-color .12s}.sp-click:hover{filter:brightness(.9)}.sp-click:focus-visible{outline:2px solid ${FT.navy};outline-offset:1px}`;
+
+type ZoomProps = { d: StockProjectionDashboard; zoom: ZoomReq | null; onZoom: (z: ZoomReq) => void };
+
+function Heatmap({ d, zoom, onZoom }: ZoomProps) {
   const ambre = 20, rouge = 40;
   const tone = (v: number) => (v >= rouge ? [FT.red, "#fff"] : v >= ambre ? ["#F59E0B", "#111"] : v >= 2 ? ["#FCD9A8", FT.text] : v >= 1 ? ["#FDEFD9", FT.text] : [FT.slateL, FT.textSub]);
   return (
@@ -147,20 +266,256 @@ function Heatmap({ d }: { d: StockProjectionDashboard }) {
             <th scope="col" style={{ padding: "4px 6px", color: FT.textSub }}>Max</th>
           </tr></thead>
           <tbody>
-            {d.heatmap.map((r) => (
-              <tr key={r.region}>
-                <th scope="row" style={{ textAlign: "left", padding: "4px 6px", whiteSpace: "nowrap", fontWeight: r.region === "Parc" ? 800 : 600 }}>{r.region}</th>
-                {r.jours.map((v, i) => { const [bg, fg] = tone(v); return <td key={i} style={{ background: bg, color: fg, textAlign: "center", borderRadius: 4, padding: "4px 0", fontWeight: 600 }}>{v}</td>; })}
-                <td style={{ textAlign: "center", fontWeight: 800 }}>{r.max}</td>
-              </tr>
-            ))}
+            {d.heatmap.map((r) => {
+              const zr: ZoomReq = { zone: "heat", type: "region", region: r.region, label: `${r.region} : sites à ravitailler sous 7 jours` };
+              return (
+                <tr key={r.region}>
+                  <th scope="row" {...clickable(() => onZoom(zr), `Voir les sites à ravitailler sous 7 jours : ${r.region}`, sameZoom(zoom, zr))}
+                      style={{ textAlign: "left", padding: "4px 6px", whiteSpace: "nowrap", fontWeight: r.region === "Parc" ? 800 : 600, textDecoration: "underline dotted", textUnderlineOffset: 3 }}>{r.region}</th>
+                  {r.jours.map((v, i) => {
+                    const [bg, fg] = tone(v);
+                    const z: ZoomReq = { zone: "heat", type: "seuil", jour: d.jours_projection[i], region: r.region, label: `${r.region} · ${dmy(d.jours_projection[i])}` };
+                    const sel = sameZoom(zoom, z);
+                    return (
+                      <td key={i} {...clickable(() => onZoom(z), `${v} sites sous le seuil le ${dmy(d.jours_projection[i])}, ${r.region} : voir le détail`, sel)}
+                          title={`${r.region} · ${dmy(d.jours_projection[i])} : ${v} sites sous le seuil — cliquer pour le détail`}
+                          style={{ background: bg, color: fg, textAlign: "center", borderRadius: 4, padding: "4px 0", fontWeight: 600, outline: sel ? `2px solid ${FT.navy}` : undefined }}>{v}</td>
+                    );
+                  })}
+                  <td style={{ textAlign: "center", fontWeight: 800 }}>{r.max}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
       <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 8 }}>
-        Paliers : 0 · 1 · 2 et plus · ≥ {ambre} (ambre) · ≥ {rouge} (rouge) sites sous le seuil ce jour-là. Ligne « Parc » : total. Seuil par site : tableau « Fuel Stock Tracker ».
+        Paliers : 0 · 1 · 2 et plus · ≥ {ambre} (ambre) · ≥ {rouge} (rouge) sites sous le seuil ce jour-là. Ligne « Parc » : total.
+        <b style={{ color: FT.textMid }}> Cliquer sur une case</b> pour la liste des sites, <b style={{ color: FT.textMid }}>sur une région</b> pour ses sites à ravitailler sous 7 jours.
       </div>
     </Card>
+  );
+}
+
+function ProjectionParc({ d, zoom, onZoom }: ZoomProps) {
+  const v = d.projection_parc_l;
+  const max = Math.max(1, d.kpis.stock_parc_l, ...v);
+  const sous = d.heatmap.find((h) => h.region === "Parc")?.jours ?? [];
+  return (
+    <Card>
+      <div style={sectionTitle}>PROJECTION DU PARC — STOCK [L] ET SITES SOUS LE SEUIL</div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 150 }}>
+        {v.map((x, i) => {
+          const z: ZoomReq = { zone: "parc", type: "seuil", jour: d.jours_projection[i], region: "Parc", label: `Parc · ${dmy(d.jours_projection[i])}` };
+          const sel = sameZoom(zoom, z);
+          return (
+            <div key={i} {...clickable(() => onZoom(z), `${dmy(d.jours_projection[i])} : ${n0.format(x)} L, ${sous[i] ?? 0} sites sous le seuil — voir le détail`, sel)}
+                 title={`${dmy(d.jours_projection[i])} : ${n0.format(x)} L · ${sous[i] ?? 0} sites sous le seuil — cliquer pour le détail`}
+                 style={{ flex: 1, height: "100%", display: "flex", alignItems: "flex-end" }}>
+              <div style={{ width: "100%", height: `${(x / max) * 100}%`, background: sel ? FT.navy : FT.blue, borderRadius: "3px 3px 0 0", minHeight: 2 }} />
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: FT.textSub, marginTop: 4 }}>
+        <span>{dm(d.jours_projection[0])} · {n0.format(v[0] ?? 0)} L</span><span>{dm(d.jours_projection[v.length - 1])} · {n0.format(v[v.length - 1] ?? 0)} L · {sous[sous.length - 1] ?? 0} sites sous le seuil</span>
+      </div>
+      <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Cliquer sur un jour : sites sous leur seuil ce jour-là, dont ceux à sec.</div>
+    </Card>
+  );
+}
+
+function Regions({ d, zoom, onZoom }: ZoomProps) {
+  const max = Math.max(1, ...d.regions.map((r) => r.total_7j));
+  return (
+    <Card>
+      <div style={sectionTitle}>SITES À RAVITAILLER SOUS 7 JOURS PAR RÉGION</div>
+      <div style={{ display: "grid", gap: 4 }}>
+        {d.regions.map((r) => {
+          const z: ZoomReq = { zone: "regions", type: "region", region: r.region, label: `${r.region} : sites à ravitailler sous 7 jours` };
+          const sel = sameZoom(zoom, z);
+          return (
+            <div key={r.region} {...clickable(() => onZoom(z), `${r.region} : ${r.total_7j} sites à ravitailler sous 7 jours — voir le détail`, sel)}
+                 style={{ display: "grid", gridTemplateColumns: "120px 1fr 40px", gap: 8, alignItems: "center", fontSize: 12, padding: "3px 4px", borderRadius: 6, background: sel ? FT.blueL : undefined }}>
+              <span style={{ fontWeight: 600 }}>{r.region}</span>
+              <div style={{ display: "flex", height: 14, background: FT.slateL, borderRadius: 4, overflow: "hidden" }}>
+                <div title={`Immédiat : ${r.immediat}`} style={{ width: `${(r.immediat / max) * 100}%`, background: FT.red }} />
+                <div title={`Sous 3 j : ${r.sous_3j}`} style={{ width: `${(r.sous_3j / max) * 100}%`, background: FT.orange }} />
+                <div title={`Sous 7 j : ${r.sous_7j}`} style={{ width: `${(r.sous_7j / max) * 100}%`, background: "#F5C26B" }} />
+              </div>
+              <b style={{ textAlign: "right" }}>{r.total_7j}</b>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", gap: 14, fontSize: 11.5, color: FT.textMid, marginTop: 10, flexWrap: "wrap" }}>
+        <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.red, borderRadius: 2 }} /> Immédiat</span>
+        <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.orange, borderRadius: 2 }} /> Sous 3 j</span>
+        <span><i style={{ display: "inline-block", width: 10, height: 10, background: "#F5C26B", borderRadius: 2 }} /> Sous 7 j</span>
+        <span style={{ color: FT.textSub }}>· cliquer sur une région pour ses sites</span>
+      </div>
+    </Card>
+  );
+}
+
+function Historique({ d, zoom, onZoom }: ZoomProps) {
+  const h = d.historique;
+  const max = Math.max(1, ...h.map((x) => Math.max(x.conso_parc_l, x.livraisons_l)));
+  const rhMax = Math.max(1, ...h.map((x) => x.rh_moyen ?? 0));
+  return (
+    <Card>
+      <div style={sectionTitle}>HISTORIQUE DE LA FENÊTRE DU TRACKER ({h.length} JOURS) — LIVRAISONS, CONSOMMATION, TEMPS DE MARCHE</div>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 140 }}>
+        {h.map((x) => {
+          const z: ZoomReq = { zone: "hist", type: "jour", jour: x.date, region: "Parc", label: `Mouvements du ${dmy(x.date)}` };
+          const sel = sameZoom(zoom, z);
+          return (
+            <div key={x.date} {...clickable(() => onZoom(z), `${dmy(x.date)} : conso ${n0.format(x.conso_parc_l)} L, livraisons ${n0.format(x.livraisons_l)} L — voir les mouvements`, sel)}
+                 title={`${dmy(x.date)} · conso ${n0.format(x.conso_parc_l)} L · livraisons ${n0.format(x.livraisons_l)} L · Rh moyen ${x.rh_moyen === null ? "n.d." : n2.format(x.rh_moyen) + " h"} — cliquer pour les mouvements`}
+                 style={{ flex: 1, display: "flex", alignItems: "flex-end", gap: 1, height: "100%", position: "relative", borderRadius: 3, background: sel ? FT.blueL : undefined }}>
+              <div style={{ flex: 1, height: `${(x.conso_parc_l / max) * 100}%`, background: FT.blue, borderRadius: "2px 2px 0 0" }} />
+              <div style={{ flex: 1, height: `${(x.livraisons_l / max) * 100}%`, background: FT.green, borderRadius: "2px 2px 0 0" }} />
+              {x.rh_moyen !== null && <div style={{ position: "absolute", left: "35%", bottom: `${(x.rh_moyen / rhMax) * 100}%`, width: 5, height: 5, borderRadius: 5, background: FT.orange }} />}
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: FT.textSub, marginTop: 4, gap: 8, flexWrap: "wrap" }}>
+        <span>{dmy(h[0]?.date)}</span>
+        <span style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.blue, borderRadius: 2 }} /> Conso du parc [L/j]</span>
+          <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.green, borderRadius: 2 }} /> Livraisons [L/j]</span>
+          <span><i style={{ display: "inline-block", width: 8, height: 8, background: FT.orange, borderRadius: 8 }} /> Rh moyen par GE [h/j]</span>
+          <span>· cliquer sur un jour pour ses mouvements par site</span>
+        </span>
+        <span>{dmy(h[h.length - 1]?.date)}</span>
+      </div>
+    </Card>
+  );
+}
+
+function Chip({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
+  return (
+    <div style={{ background: FT.slateL, borderRadius: 10, padding: "8px 12px", minWidth: 110 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".03em" }}><Explicable label={label} valeur={value} /></div>
+      <div style={{ fontSize: 16, fontWeight: 800, color: tone ?? FT.text }}>{value}</div>
+    </div>
+  );
+}
+
+const limiteCell = (r: Record<string, any>, D: string) =>
+  r.date_limite_commande ? (r.date_limite_commande < D ? <b style={{ color: FT.red }}>dépassée</b> : dmy(r.date_limite_commande)) : nd;
+const qteCell = (v: number | null) => (v === null || v === undefined ? <span title="Cuve non renseignée" style={{ color: FT.textSub }}>n.d.</span> : n0.format(v));
+
+/** Détail d'un point cliqué, affiché sur la page juste sous le graphe (pagination serveur). */
+function ZoomPanel({ z, D, onClose, filtres }: { z: ZoomReq; D: string; onClose: () => void; filtres: ProjectionFiltres }) {
+  const region = z.region === "Parc" && filtres.region ? filtres.region : z.region;
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
+  const [tous, setTous] = useState(false);
+  const q = useQuery({
+    queryKey: ["stock-projection-zoom", z.type, z.jour, region, tous, page, limit, filtres.perimetre, filtres.mesure],
+    queryFn: () => getStockProjectionZoom({ type: z.type, jour: z.jour, region, tous, page, limit, perimetre: filtres.perimetre || undefined, mesure: filtres.mesure }),
+    placeholderData: (prev) => prev,
+  });
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [z]);
+  const d = q.data;
+  const s = d?.resume ?? {};
+  return (
+    <div ref={ref} role="region" aria-label={`Détail : ${z.label}`}
+         style={{ background: FT.card, border: `2px solid ${FT.navy}`, borderRadius: FT.radius, padding: 16, boxShadow: FT.shadow }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 14.5, fontWeight: 800, color: FT.text }}>{d?.titre ?? z.label}</div>
+        {z.type === "jour" && (
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: FT.textMid, marginLeft: 8 }}>
+            <input type="checkbox" checked={tous} onChange={(e) => { setTous(e.target.checked); setPage(1); }} />
+            Afficher tous les sites (pas seulement ceux avec un mouvement ou un écart)
+          </label>
+        )}
+        <button type="button" onClick={onClose} aria-label="Fermer le détail"
+                style={{ marginLeft: "auto", border: `1px solid ${FT.border}`, background: FT.card, borderRadius: 8, height: 30, padding: "0 10px", cursor: "pointer", color: FT.textMid, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
+          <X size={14} /> Fermer
+        </button>
+      </div>
+      {q.isError ? <ErrorState /> : !d ? <Skeleton h={220} /> : (
+        <>
+          {d.evolution && <Evolution e={d.evolution} jour={z.jour} portee={region && region !== "Parc" ? region : "tout le parc"} />}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            {z.type === "seuil" && <>
+              <Chip label="SITES SOUS LE SEUIL" value={n0.format(s.sites ?? 0)} tone={FT.orange} />
+              <Chip label="DONT À SEC" value={n0.format(s.a_sec ?? 0)} tone={FT.red} />
+              <Chip label="STOCK CE JOUR (PORTÉE)" value={L(s.stock_jour_l)} />
+              <Chip label="SITES PROJETÉS" value={n0.format(s.sites_projetes ?? 0)} />
+              <Chip label="À COMMANDER (CES SITES)" value={L(s.quantite_a_commander_l)} />
+            </>}
+            {z.type === "region" && <>
+              <Chip label="À RAVITAILLER SOUS 7 J" value={n0.format(s.sites ?? 0)} tone={FT.orange} />
+              <Chip label="IMMÉDIAT" value={n0.format(s.immediat ?? 0)} tone={FT.red} />
+              <Chip label="SOUS 3 J" value={n0.format(s.sous_3j ?? 0)} />
+              <Chip label="SOUS 7 J" value={n0.format(s.sous_7j ?? 0)} />
+              <Chip label="À COMMANDER" value={L(s.quantite_a_commander_l)} />
+              <Chip label="MESURE À CONFIRMER" value={n0.format(s.a_confirmer ?? 0)} />
+            </>}
+            {z.type === "jour" && <>
+              <Chip label="LIVRÉ EYDON" value={L(s.eydon_l)} tone={FT.green} />
+              <Chip label="LIVRÉ TOTAL" value={L(s.total_l)} tone={FT.green} />
+              <Chip label="PONCTIONS" value={L(s.ponctions_l)} />
+              <Chip label="CONSO DU PARC" value={L(s.conso_l)} tone={FT.blue} />
+              <Chip label="RH MOYEN PAR GE" value={s.rh_moyen === null || s.rh_moyen === undefined ? nd : `${n2.format(s.rh_moyen)} h`} />
+              <Chip label="SITES LIVRÉS" value={n0.format(s.sites_livres ?? 0)} />
+              <Chip label="ÉCARTS < −50 L" value={n0.format(s.ecarts_50 ?? 0)} tone={(s.ecarts_50 ?? 0) > 0 ? FT.red : undefined} />
+            </>}
+          </div>
+          {!d.results.length ? (
+            <EmptyState icon={<Search size={18} />} title="Aucun site" subtitle={z.type === "jour" ? "Aucun mouvement ni écart ce jour-là. Cocher « Afficher tous les sites » pour la conso par site." : "Aucun site concerné."} />
+          ) : (
+            <div style={{ overflow: "auto", maxHeight: "55vh", border: `1px solid ${FT.border}`, borderRadius: 10, opacity: q.isFetching ? 0.6 : 1 }}>
+              <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "100%" }}>
+                <thead><tr>
+                  {(z.type === "jour"
+                    ? ["Site", "Nom", "Région", "Rh [h]", "Conso [L]", "Livré EYDON [L]", "Livré TOTAL [L]", "Ponction [L]", "Stock fin de journée [L]", "Écart fuel/vols [L]"]
+                    : [...(z.type === "region" ? ["Rang"] : []), "Site", "Nom", "Région", ...(z.type === "seuil" ? [`Stock le ${dm(z.jour!)} [L]`] : []), "Stock aujourd'hui [L]", "Seuil [L]",
+                       "Conso [L/j]", "Date limite de commande", "Rupture projetée", "À commander [L]", "Priorité", "Mesure"]
+                  ).map((h) => <Th key={h} label={h} style={th} />)}
+                </tr></thead>
+                <tbody>
+                  {d.results.map((r) => z.type === "jour" ? (
+                    <tr key={r.site_id}>
+                      <td style={td}><SiteLien id={r.site_id} /></td><td style={{ ...td, textAlign: "left" }}>{r.site_name ?? nd}</td><td style={td}>{r.region ?? "Sans région"}</td>
+                      <td style={td} title={r.rh_source ? `source : ${r.rh_source}` : "aucune donnée de marche"}>{num(r.rh, n1)}</td>
+                      <td style={td}>{num(r.conso_l)}</td>
+                      <td style={{ ...td, color: r.eydon_l ? FT.green : FT.textSub, fontWeight: r.eydon_l ? 700 : 400 }}>{n0.format(r.eydon_l)}</td>
+                      <td style={{ ...td, color: r.total_l ? FT.green : FT.textSub, fontWeight: r.total_l ? 700 : 400 }}>{n0.format(r.total_l)}</td>
+                      <td style={{ ...td, color: r.ponction_l ? FT.orange : FT.textSub }}>{n0.format(r.ponction_l)}</td>
+                      <td style={{ ...td, fontWeight: 700 }}>{num(r.stock_fin_l)}</td>
+                      <td style={{ ...td, color: r.ecart_l !== null && r.ecart_l < -50 ? FT.red : undefined, fontWeight: r.ecart_l !== null && r.ecart_l < -50 ? 700 : 400 }}>{num(r.ecart_l)}</td>
+                    </tr>
+                  ) : (
+                    <tr key={r.site_id}>
+                      {z.type === "region" && <td style={td}>{r.rang ?? "—"}</td>}
+                      <td style={td}><SiteLien id={r.site_id} /></td><td style={{ ...td, textAlign: "left" }}>{r.site_name ?? nd}</td><td style={td}>{r.region ?? "Sans région"}</td>
+                      {z.type === "seuil" && <td style={{ ...td, fontWeight: 700, color: r.a_sec ? FT.red : FT.orange }}>{r.a_sec ? "à sec" : n0.format(r.stock_jour_l)}</td>}
+                      <td style={td}>{num(r.stock_l)}</td><td style={td}>{num(r.seuil_l)}</td><td style={td}>{num(r.conso_retenue_l_j, n1)}</td>
+                      <td style={td}>{limiteCell(r, D)}</td>
+                      <td style={td}>{(r.stock_l ?? 1) <= 0 ? <b style={{ color: FT.red }}>à sec</b> : r.date_rupture ? dmy(r.date_rupture) : "> 1 an"}</td>
+                      <td style={{ ...td, fontWeight: 700 }}>{qteCell(r.quantite_a_commander_l)}</td>
+                      <td style={td}><Prio p={r.priorite} /></td><td style={td}><Badge v={r.mesure} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {d.count > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <Pager page={page} totalPages={Math.max(1, Math.ceil(d.count / limit))} hasPrev={page > 1} hasNext={page * limit < d.count}
+                     onPrev={() => setPage(page - 1)} onNext={() => setPage(page + 1)} pageSize={limit} onPageSizeChange={(n) => { setLimit(n); setPage(1); }} pageSizeOptions={[15, 25, 50, 100]} />
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -177,53 +532,6 @@ function PremiersSites({ d }: { d: StockProjectionDashboard }) {
   );
 }
 
-function ProjectionParc({ d }: { d: StockProjectionDashboard }) {
-  const v = d.projection_parc_l;
-  const max = Math.max(1, d.kpis.stock_parc_l, ...v);
-  const sous = d.heatmap.find((h) => h.region === "Parc")?.jours ?? [];
-  return (
-    <Card>
-      <div style={sectionTitle}>PROJECTION DU PARC — STOCK [L] ET SITES SOUS LE SEUIL</div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 150 }}>
-        {v.map((x, i) => (
-          <div key={i} title={`${dmy(d.jours_projection[i])} : ${n0.format(x)} L · ${sous[i] ?? 0} sites sous le seuil`}
-               style={{ flex: 1, height: `${(x / max) * 100}%`, background: FT.blue, borderRadius: "3px 3px 0 0", minHeight: 2 }} />
-        ))}
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: FT.textSub, marginTop: 4 }}>
-        <span>{dm(d.jours_projection[0])} · {n0.format(v[0] ?? 0)} L</span><span>{dm(d.jours_projection[v.length - 1])} · {n0.format(v[v.length - 1] ?? 0)} L · {sous[sous.length - 1] ?? 0} sites sous le seuil</span>
-      </div>
-    </Card>
-  );
-}
-
-function Regions({ d }: { d: StockProjectionDashboard }) {
-  const max = Math.max(1, ...d.regions.map((r) => r.total_7j));
-  return (
-    <Card>
-      <div style={sectionTitle}>SITES À RAVITAILLER SOUS 7 JOURS PAR RÉGION</div>
-      <div style={{ display: "grid", gap: 8 }}>
-        {d.regions.map((r) => (
-          <div key={r.region} style={{ display: "grid", gridTemplateColumns: "120px 1fr 40px", gap: 8, alignItems: "center", fontSize: 12 }}>
-            <span style={{ fontWeight: 600 }}>{r.region}</span>
-            <div style={{ display: "flex", height: 14, background: FT.slateL, borderRadius: 4, overflow: "hidden" }}>
-              <div title={`Immédiat : ${r.immediat}`} style={{ width: `${(r.immediat / max) * 100}%`, background: FT.red }} />
-              <div title={`Sous 3 j : ${r.sous_3j}`} style={{ width: `${(r.sous_3j / max) * 100}%`, background: FT.orange }} />
-              <div title={`Sous 7 j : ${r.sous_7j}`} style={{ width: `${(r.sous_7j / max) * 100}%`, background: "#F5C26B" }} />
-            </div>
-            <b style={{ textAlign: "right" }}>{r.total_7j}</b>
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 14, fontSize: 11.5, color: FT.textMid, marginTop: 10 }}>
-        <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.red, borderRadius: 2 }} /> Immédiat</span>
-        <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.orange, borderRadius: 2 }} /> Sous 3 j</span>
-        <span><i style={{ display: "inline-block", width: 10, height: 10, background: "#F5C26B", borderRadius: 2 }} /> Sous 7 j</span>
-      </div>
-    </Card>
-  );
-}
-
 const th: CSSProperties = { position: "sticky", top: 0, zIndex: 1, background: FT.slateL, color: FT.text, fontSize: 10.5, fontWeight: 800, textAlign: "center", padding: "8px 8px", borderBottom: `1px solid ${FT.borderStrong}`, whiteSpace: "nowrap" };
 const td: CSSProperties = { padding: "7px 8px", borderBottom: `1px solid ${FT.border}`, fontSize: 12, textAlign: "center", whiteSpace: "nowrap" };
 
@@ -233,11 +541,11 @@ function Top15({ d }: { d: StockProjectionDashboard }) {
       <div style={sectionTitle}>LES 15 SITES À RAVITAILLER EN PRIORITÉ — classés par marge avant la date limite de commande</div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
-          <thead><tr>{["Rang", "Site", "Nom", "Région", "Stock [L]", "Seuil [L]", "Auton. [j]", "Date limite de commande", "Rupture projetée", "À commander [L]", "Priorité", "Mes."].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Rang", "Site", "Nom", "Région", "Stock [L]", "Seuil [L]", "Auton. [j]", "Date limite de commande", "Rupture projetée", "À commander [L]", "Priorité", "Mes."].map((h) => <Th key={h} label={h} style={th} />)}</tr></thead>
           <tbody>
             {d.top.map((r) => (
               <tr key={r.site_id}>
-                <td style={td}>{r.rang}</td><td style={{ ...td, fontWeight: 700 }}>{r.site_id}</td><td style={{ ...td, textAlign: "left" }}>{r.site_name ?? nd}</td>
+                <td style={td}>{r.rang}</td><td style={td}><SiteLien id={r.site_id} /></td><td style={{ ...td, textAlign: "left" }}>{r.site_name ?? nd}</td>
                 <td style={td}>{r.region ?? "Sans région"}</td><td style={td}>{num(r.stock_l)}</td><td style={td}>{num(r.seuil_l)}</td><td style={td}>{num(r.autonomie_j, n1)}</td>
                 <td style={td}>{r.date_limite_commande ? (r.date_limite_commande < d.date_donnees ? <b style={{ color: FT.red }}>dépassée</b> : dmy(r.date_limite_commande)) : nd}</td>
                 <td style={td}>{(r.stock_l ?? 1) <= 0 ? <b style={{ color: FT.red }}>à sec</b> : r.date_rupture ? dmy(r.date_rupture) : "> 1 an"}</td>
@@ -250,36 +558,6 @@ function Top15({ d }: { d: StockProjectionDashboard }) {
         </table>
       </div>
       <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 8 }}>● mesure fiable · ○ mesure à confirmer</div>
-    </Card>
-  );
-}
-
-function Historique({ d }: { d: StockProjectionDashboard }) {
-  const h = d.historique;
-  const max = Math.max(1, ...h.map((x) => Math.max(x.conso_parc_l, x.livraisons_l)));
-  const rhMax = Math.max(1, ...h.map((x) => x.rh_moyen ?? 0));
-  return (
-    <Card>
-      <div style={sectionTitle}>HISTORIQUE DE LA FENÊTRE DU TRACKER ({h.length} JOURS) — LIVRAISONS, CONSOMMATION, TEMPS DE MARCHE</div>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 140 }}>
-        {h.map((x) => (
-          <div key={x.date} title={`${dmy(x.date)} · conso ${n0.format(x.conso_parc_l)} L · livraisons ${n0.format(x.livraisons_l)} L · Rh moyen ${x.rh_moyen === null ? "n.d." : n2.format(x.rh_moyen) + " h"}`}
-               style={{ flex: 1, display: "flex", alignItems: "flex-end", gap: 1, height: "100%", position: "relative" }}>
-            <div style={{ flex: 1, height: `${(x.conso_parc_l / max) * 100}%`, background: FT.blue, borderRadius: "2px 2px 0 0" }} />
-            <div style={{ flex: 1, height: `${(x.livraisons_l / max) * 100}%`, background: FT.green, borderRadius: "2px 2px 0 0" }} />
-            {x.rh_moyen !== null && <div style={{ position: "absolute", left: "35%", bottom: `${(x.rh_moyen / rhMax) * 100}%`, width: 5, height: 5, borderRadius: 5, background: FT.orange }} />}
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: FT.textSub, marginTop: 4 }}>
-        <span>{dmy(h[0]?.date)}</span>
-        <span style={{ display: "flex", gap: 12 }}>
-          <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.blue, borderRadius: 2 }} /> Conso du parc [L/j]</span>
-          <span><i style={{ display: "inline-block", width: 10, height: 10, background: FT.green, borderRadius: 2 }} /> Livraisons [L/j]</span>
-          <span><i style={{ display: "inline-block", width: 8, height: 8, background: FT.orange, borderRadius: 8 }} /> Rh moyen par GE [h/j]</span>
-        </span>
-        <span>{dmy(h[h.length - 1]?.date)}</span>
-      </div>
     </Card>
   );
 }
@@ -338,7 +616,7 @@ function DetailModal({ onClose, onPick }: { onClose: () => void; onPick: (v: Pro
 }
 
 /** Tracker choisi, affiché directement sur la page (à la place du tableau de bord), avec retour au tableau de bord. */
-function DetailPage({ vue, onVue, onBack }: { vue: ProjectionVue; onVue: (v: ProjectionVue) => void; onBack: () => void }) {
+function DetailPage({ vue, onVue, onBack, filtres }: { vue: ProjectionVue; onVue: (v: ProjectionVue) => void; onBack: () => void; filtres?: ProjectionFiltres }) {
   const cur = VUES.find((v) => v.key === vue)!;
   return (
     <Card>
@@ -358,7 +636,7 @@ function DetailPage({ vue, onVue, onBack }: { vue: ProjectionVue; onVue: (v: Pro
           ))}
         </div>
       </div>
-      <DetailTable vue={vue} key={vue} />
+      <DetailTable vue={vue} key={vue} initial={filtres} />
     </Card>
   );
 }
@@ -372,12 +650,12 @@ const FILTRES: Record<ProjectionVue, { champ: "statut" | "priorite" | "mesure"; 
   livraisons: [],
 };
 
-function DetailTable({ vue }: { vue: ProjectionVue }) {
+function DetailTable({ vue, initial }: { vue: ProjectionVue; initial?: ProjectionFiltres }) {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
   const [search, setSearch] = useState("");
-  const [region, setRegion] = useState("");
-  const [f, setF] = useState<Record<string, string>>({});
+  const [region, setRegion] = useState(initial?.region ?? "");
+  const [f, setF] = useState<Record<string, string>>(vue === "stock" && initial?.mesure && initial.mesure !== "Stock inconnu" ? { mesure: initial.mesure } : {});
   const q = useQuery({
     queryKey: ["stock-projection-detail", vue, page, limit, search, region, f],
     queryFn: () => getStockProjectionDetail({ vue, page, limit, search, region, ...f }),
@@ -425,7 +703,7 @@ function DetailTable({ vue }: { vue: ProjectionVue }) {
 const stickyId: CSSProperties = { position: "sticky", left: 0, background: FT.card, zIndex: 2, fontWeight: 700 };
 const Ident = ({ r }: { r: ProjectionDetailRow }) => (
   <>
-    <td style={{ ...td, ...stickyId }}>{r.site_id}</td>
+    <td style={{ ...td, ...stickyId }}><SiteLien id={r.site_id} /></td>
     <td style={{ ...td, textAlign: "left", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis" }} title={r.site_name ?? ""}>{r.site_name ?? nd}</td>
     <td style={td}>{r.region ?? "Sans région"}</td>
   </>
@@ -447,7 +725,7 @@ function RuntimeTable({ d }: { d: StockProjectionDetail }) {
     <table style={{ borderCollapse: "separate", borderSpacing: 0 }}>
       <thead><tr>
         <HeadIdent />
-        {["Type de GE", "Fuel target [L/mois]", `Jours avec donnée FMS (sur ${d.jours.length})`, "Rh moyen de la fenêtre [h/j]", "Statut fonctionnement GE", "Rh moyen 7 derniers jours [h/j]", "Tendance 7 j vs fenêtre", "Target Rh [h/j]"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
+        {["Type de GE", "Fuel target [L/mois]", `Jours avec donnée FMS (sur ${d.jours.length})`, "Rh moyen de la fenêtre [h/j]", "Statut fonctionnement GE", "Rh moyen 7 derniers jours [h/j]", "Tendance 7 j vs fenêtre", "Target Rh [h/j]"].map((h) => <Th key={h} label={h} style={th} />)}
         {d.jours.map((j) => <th key={j} scope="col" style={th}>{dm(j)}</th>)}
       </tr></thead>
       <tbody>
@@ -475,7 +753,7 @@ function StockTable({ d }: { d: StockProjectionDetail }) {
         {["Rang", "Cuve [L]", "Stock retenu [L]", "Date de la dernière mesure", "Source de la mesure", "Statut d'actualisation", "Alerte autonomie", "Seuil de ravitaillement [L]",
           "CPH [L/h]", "Rh retenu moyen [h/j]", "Conso journalière retenue [L/j]", "Origine de la conso", "Statut consommation", `Autonomie au ${dm(d.date_donnees)} [j]`,
           "Jours avant le seuil", "Date de passage sous le seuil", "Date limite de commande", "Marge avant commande [j]", "Date de rupture projetée",
-          "Quantité à commander [L]", "Priorité de ravitaillement", "Mesure du stock"].map((h) => <th key={h} scope="col" style={th}>{h}</th>)}
+          "Quantité à commander [L]", "Priorité de ravitaillement", "Mesure du stock"].map((h) => <Th key={h} label={h} style={th} />)}
         {d.jours_projection.map((j) => <th key={j} scope="col" style={th}>{dm(j)}</th>)}
       </tr></thead>
       <tbody>
@@ -515,7 +793,7 @@ function LivraisonsTable({ d }: { d: StockProjectionDetail }) {
         <tr>
           <HeadIdent top={33} />
           {["Date du stock de départ", "Stock de départ [L]", "Source", "Livré EYDON (fenêtre) [L]", "Livré TOTAL (fenêtre) [L]", "Ponctions (fenêtre) [L]", "Jours avec livraison",
-            "Date du dernier passage", "Jours depuis le dernier passage", "Total écart fuel/vols [L]", "Nb d'écarts < −50 L"].map((h) => <th key={h} scope="col" style={{ ...th, top: 33 }}>{h}</th>)}
+            "Date du dernier passage", "Jours depuis le dernier passage", "Total écart fuel/vols [L]", "Nb d'écarts < −50 L"].map((h) => <Th key={h} label={h} style={{ ...th, top: 33 }} />)}
           {d.jours.map((j) => GRILLE.map(([k, h], i) => <th key={j + k} scope="col" style={{ ...th, top: 33, fontWeight: 700, ...(i === 0 ? { borderLeft: `2px solid ${FT.borderStrong}` } : {}) }}>{h}</th>))}
         </tr>
       </thead>

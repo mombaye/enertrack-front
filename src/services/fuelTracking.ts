@@ -2817,6 +2817,7 @@ export type StockProjectionDashboard = {
   top: ProjectionTopRow[]; projection_parc_l: number[];
   historique: { date: string; rh_moyen: number | null; conso_parc_l: number; livraisons_l: number }[];
   retenir: string[];
+  filtres?: { region: string | null; perimetre: string | null; mesure: string | null; regions: string[]; perimetres: Record<string, string>; mesures: string[]; sites_parc: number };
 };
 export type ProjectionVue = "runtime" | "stock" | "livraisons";
 export type ProjectionDetailRow = Record<string, any> & { site_id: string; site_name: string | null; region: string | null };
@@ -2825,12 +2826,40 @@ export type StockProjectionDetail = {
   regions: string[]; count: number; page: number; limit: number; results: ProjectionDetailRow[];
 };
 
-export async function getStockProjection() {
-  const { data } = await api.get<StockProjectionDashboard>(`${BASE}/stock/projection/`);
+export type ProjectionFiltres = { region?: string; perimetre?: "" | "ge" | "sans_ge"; mesure?: string };
+export async function getStockProjection(filtres: ProjectionFiltres = {}) {
+  const { data } = await api.get<StockProjectionDashboard>(`${BASE}/stock/projection/`, { params: cleanParams(filtres) });
   return data;
 }
 
 export async function getStockProjectionDetail(params: { vue: ProjectionVue; page?: number; limit?: number; search?: string; region?: string; statut?: string; priorite?: string; mesure?: string }) {
   const { data } = await api.get<StockProjectionDetail>(`${BASE}/stock/projection/detail/`, { params: cleanParams(params) });
+  return data;
+}
+
+export type ProjectionZoomType = "seuil" | "region" | "jour";
+export type ProjectionZoom = {
+  type: ProjectionZoomType; jour?: string; region: string; titre: string; resume: Record<string, number | null>;
+  count: number; page: number; limit: number; results: Record<string, any>[];
+  evolution?: ProjectionEvolution;
+};
+export type ProjectionEvolution = {
+  historique: { date: string; stock_l: number | null; sites_stock: number; conso_l: number; eydon_l: number; total_l: number; ponctions_l: number; rh_moyen: number | null }[];
+  projection: { date: string; stock_l: number; sous_seuil: number; a_sec: number }[];
+  sites: number; sites_projetes: number;
+};
+export type ProjectionFicheSite = Record<string, any> & {
+  site_id: string; date_donnees: string; parametres: ProjectionParametres;
+  historique: { date: string; rh: number | null; rh_source: string | null; conso_l: number | null; eydon_l: number; total_l: number; ponction_l: number; stock_l: number | null; ecart_l: number | null }[];
+  projection: { date: string; stock_l: number | null }[];
+};
+export async function getStockProjectionSite(siteId: string) {
+  const { data } = await api.get<ProjectionFicheSite>(`${BASE}/stock/projection/site/${encodeURIComponent(siteId)}/`);
+  return data;
+}
+/** Détail derrière un point des graphes du tableau de bord « Stocks projetés » (clic). */
+export async function getStockProjectionZoom(params: { type: ProjectionZoomType; jour?: string; region?: string; tous?: boolean; page?: number; limit?: number; perimetre?: string; mesure?: string }) {
+  const { tous, ...rest } = params;
+  const { data } = await api.get<ProjectionZoom>(`${BASE}/stock/projection/zoom/`, { params: cleanParams({ ...rest, tous: tous ? "1" : undefined }) });
   return data;
 }
