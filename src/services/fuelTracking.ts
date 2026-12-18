@@ -2793,3 +2793,44 @@ export async function getSourcesFuel() {
   const { data } = await api.get<SourcesFuel>(`${BASE}/sources/`);
   return data;
 }
+
+// ─── Suivis Stock — projection et sites à risque (process du classeur « Projection Stock & Sites a risque v5 ») ───
+export type ProjectionParametres = {
+  seuil_jours: number; seuil_min_l: number; delai_j: number; commande_max_j: number; fraicheur_j: number;
+  tolerance_target: number; jours_fms_min: number; jours_derive: number;
+};
+export type ProjectionKpis = {
+  sites_suivis: number; sites_ge: number; sites_sans_ge: number; stocks_a_confirmer: number; stocks_inconnus: number;
+  stock_parc_l: number; valeur_parc_fcfa: number | null; immediat: number; immediat_qte_l: number; immediat_stock_nul: number;
+  sous_7j: number; sous_7j_qte_l: number; sous_3j: number; a_sec_7j: number; a_sec_14j: number;
+  a_confirmer_prioritaires: number; prioritaires: number; stock_j30_l: number; evolution_j30: number | null; conso_parc_l_j: number;
+};
+export type ProjectionTopRow = {
+  rang: number; site_id: string; site_name: string | null; region: string | null; stock_l: number | null; seuil_l: number | null;
+  autonomie_j: number | null; date_limite_commande: string | null; date_rupture: string | null; quantite_a_commander_l: number | null;
+  priorite: string | null; mesure: string | null; capacite_l: number | null;
+};
+export type StockProjectionDashboard = {
+  date_donnees: string; parametres: ProjectionParametres; prix_litre: number | null; kpis: ProjectionKpis;
+  jours_projection: string[]; heatmap: { region: string; jours: number[]; max: number }[];
+  regions: { region: string; immediat: number; sous_3j: number; sous_7j: number; total_7j: number }[];
+  top: ProjectionTopRow[]; projection_parc_l: number[];
+  historique: { date: string; rh_moyen: number | null; conso_parc_l: number; livraisons_l: number }[];
+  retenir: string[];
+};
+export type ProjectionVue = "runtime" | "stock" | "livraisons";
+export type ProjectionDetailRow = Record<string, any> & { site_id: string; site_name: string | null; region: string | null };
+export type StockProjectionDetail = {
+  vue: ProjectionVue; date_donnees: string; jours: string[]; jours_projection: string[]; parametres: ProjectionParametres;
+  regions: string[]; count: number; page: number; limit: number; results: ProjectionDetailRow[];
+};
+
+export async function getStockProjection() {
+  const { data } = await api.get<StockProjectionDashboard>(`${BASE}/stock/projection/`);
+  return data;
+}
+
+export async function getStockProjectionDetail(params: { vue: ProjectionVue; page?: number; limit?: number; search?: string; region?: string; statut?: string; priorite?: string; mesure?: string }) {
+  const { data } = await api.get<StockProjectionDetail>(`${BASE}/stock/projection/detail/`, { params: cleanParams(params) });
+  return data;
+}

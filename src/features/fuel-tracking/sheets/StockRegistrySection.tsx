@@ -7,7 +7,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderInput, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
+import { FolderInput, LayoutDashboard, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
 import {
   decideStockObservation,
   getStockRegistry,
@@ -19,6 +19,7 @@ import {
 import { Card, EmptyState, Pager, SegmentedTabs, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
+import { StockProjection } from "./StockProjection";
 import { fmt, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING } from "../helpers";
 import {
   actionBtn,
@@ -84,7 +85,7 @@ function Profile({ v }: { v: string }) {
 }
 
 type Decision = { row: StockRegistryRow; decision: "valider" | "rejeter" } | null;
-type View = "SITES" | "BILAN" | "READINGS" | "TANKS" | "PRIORITIES" | "QUEUE" | "ENOC" | "IMPORTS" | "SETTINGS";
+type View = "DASHBOARD" | "SITES" | "BILAN" | "READINGS" | "TANKS" | "PRIORITIES" | "QUEUE" | "ENOC" | "IMPORTS" | "SETTINGS";
 type Quick = "TOUS" | "ACTION" | "RETENU" | "AUCUNE_DONNEE";
 
 const ACTION_LABEL: Record<NonNullable<StockRegistryRow["prochaine_action_type"]>, string> = {
@@ -98,7 +99,7 @@ const ACTION_LABEL: Record<NonNullable<StockRegistryRow["prochaine_action_type"]
 /** Suivis Stock en 3 vues : « Stock des sites » (vue simple par défaut), « À traiter », « Imports & paramètres ».
  * Aucune fonctionnalité retirée : la vue détaillée (toutes les colonnes) reste à un clic. */
 export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
-  const [view, setView] = useState<View>("SITES");
+  const [view, setView] = useState<View>("DASHBOARD");
   const [history, setHistory] = useState<QueueTarget | null>(null);
   const [mapRequest, setMapRequest] = useState<string | null>(null);
   const [enocOpen, setEnocOpen] = useState<number | null>(null);
@@ -115,6 +116,7 @@ export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
           value={view}
           onChange={setView}
           options={[
+            { key: "DASHBOARD", label: "Stocks projetés", icon: <LayoutDashboard size={14} /> },
             { key: "SITES", label: "Stock des sites", icon: <Warehouse size={14} /> },
             { key: "BILAN", label: "Bilan de stock", icon: <Scale size={14} /> },
             { key: "READINGS", label: "Relevés de stock", icon: <Table2 size={14} /> },
@@ -127,6 +129,7 @@ export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
           ]}
         />
         <span style={{ fontSize: 12, color: FT.textSub }}>
+          {view === "DASHBOARD" && "Projection sur 30 jours et sites à risque, même process que le fichier de projection ESCO."}
           {view === "SITES" && "1 ligne = 1 site. Cliquer sur une ligne pour voir tout son historique."}
           {view === "BILAN" && "1 ligne = 1 site sur la période exacte choisie. Cliquer pour voir mouvements, relevés candidats et certification."}
           {view === "READINGS" && "Mesures brutes : litres directs, calculés et estimés séparés ; cm sans cuve = aucun litre."}
@@ -146,6 +149,7 @@ export function StockRegistrySection({ technical }: { technical?: ReactNode }) {
         </div>
       )}
 
+      {view === "DASHBOARD" && <StockProjection />}
       {view === "SITES" && <SitesView onOpen={setHistory} onCanValidate={setCanValidate} />}
       {view === "BILAN" && (
         <>
