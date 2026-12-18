@@ -329,7 +329,23 @@ export type FuelCommandeKpis = {
   nb_sites_stock_negatif: number;
 };
 
+/** Lot R4 § 4.3 : total du fichier = sites + lignes sans site (plafond cartes, rattrapage) ; CHECK = 0. */
+export type FuelCommandeTotaux = {
+  total_fichier_l: number | null;
+  total_fichier_label: string | null;
+  sites_l: number;
+  nb_sites: number;
+  sans_site: { label: string; total_l: number; motif: string }[];
+  sans_site_l: number;
+  check_l: number | null;
+  statut: "BOUCLE" | "NON_BOUCLE" | "NON_CALCULABLE";
+  motif: string | null;
+  total_sites_fichier_l: number | null;
+  ecart_total_sites_l: number | null;
+};
+
 export type FuelCommandeResponse = {
+  totaux?: FuelCommandeTotaux | null;
   perimetre_ge?: PerimetreGe;
   month_year: string | null;
   prev_month_year: string | null;

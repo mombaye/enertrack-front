@@ -34,6 +34,7 @@ import { Calculator, Droplets, Fuel, Gauge, LayoutGrid, TrendingUp, Warehouse } 
 import type { FuelCommandeEstimationResponse, FuelCommandeResponse, FuelConsommationDashboard, FuelStockResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
+import { TotauxCommande } from "./TotauxCommande";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
 import { DETECTION_LABELS } from "./ConsommationSheet";
@@ -336,6 +337,7 @@ function CommandeSection({ data, loading }: { data: FuelCommandeResponse | undef
           )}
         </div>
       )}
+      {data.totaux && <div style={{ padding: "0 18px" }}><TotauxCommande t={data.totaux} /></div>}
       {totalCategorie && (
         <div style={{ padding: "0 18px 16px", fontSize: 11.5, color: FT.textSub }}>
           {totalCategorie.label} : {fmt.format(totalCategorie.total_l)} L (vs {fmt.format(totalCategorie.total_prev_l)} L le mois précédent, écart {totalCategorie.ecart_qte_l >= 0 ? "+" : ""}{fmt.format(totalCategorie.ecart_qte_l)} L) — détail complet sur l'onglet Commandes.
@@ -470,9 +472,9 @@ function OverviewCircles({
         <RingStat
           title={commandeData?.month_year ? `Commandes — ${monthLabel(commandeData.month_year)}` : "Commandes"}
           pct={pctSitesCommande ?? 0}
-          centerValue={commandeKpis?.total_commande_avec_marge_l != null ? `${n(commandeKpis.total_commande_avec_marge_l)} L` : "—"}
+          centerValue={commandeData?.totaux?.total_fichier_l != null ? `${n(commandeData.totaux.total_fichier_l)} L` : commandeKpis?.total_commande_avec_marge_l != null ? `${n(commandeKpis.total_commande_avec_marge_l)} L` : "—"}
           centerSub={pctTxt(pctSitesCommande, "des sites")}
-          caption={`${n(commandeKpis?.nb_sites_commande_positive)} / ${n(commandeKpis?.total_sites)} sites avec commande`}
+          caption={`${n(commandeKpis?.nb_sites_commande_positive)} / ${n(commandeKpis?.total_sites)} sites avec commande${commandeData?.totaux?.total_fichier_l != null ? ` · dont ${n(commandeData.totaux.sites_l)} L sur les sites, ${n(commandeData.totaux.sans_site_l)} L sans site` : ""}`}
           color={FT.gold}
           icon={<Fuel size={15} />}
           onClick={onNavigateTab ? () => onNavigateTab("COMMANDE") : undefined}
