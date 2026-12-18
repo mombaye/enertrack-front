@@ -7,7 +7,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderInput, LayoutDashboard, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
+import { ArrowLeft, FolderInput, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
 import {
   decideStockObservation,
   getStockRegistry,
@@ -17,10 +17,10 @@ import {
   type StockRegistryResponse,
   type StockRegistryRow,
 } from "@/services/fuelTracking";
-import { Card, EmptyState, Pager, SegmentedTabs, Skeleton } from "../ui";
+import { Card, EmptyState, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
-import { StockProjection } from "./StockProjection";
+import { StockProjection, type StockVue } from "./StockProjection";
 import { fmt, STOCK_FILL_CRITICAL, STOCK_FILL_WARNING } from "../helpers";
 import {
   actionBtn,
@@ -109,39 +109,35 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
   // Backend plus ancien que le frontend (routes absentes → 404) : le dire clairement plutôt qu'afficher des écrans vides.
   const backendOutdated = (counters.error as { response?: { status?: number } } | null)?.response?.status === 404;
   const [canValidate, setCanValidate] = useState(false);
+  const vues: StockVue[] = [
+    { key: "SITES", label: "Stock des sites", icon: <Warehouse size={15} />, sub: "1 ligne = 1 site. Cliquer sur une ligne pour voir tout son historique." },
+    { key: "BILAN", label: "Bilan de stock", icon: <Scale size={15} />, sub: "1 ligne = 1 site sur la période exacte choisie. Cliquer pour voir mouvements, relevés candidats et certification." },
+    { key: "READINGS", label: "Relevés de stock", icon: <Table2 size={15} />, sub: "Mesures brutes : litres directs, calculés et estimés séparés ; cm sans cuve = aucun litre." },
+    { key: "TANKS", label: "Cuves à traiter", icon: <Warehouse size={15} />, sub: "Cuves validées / proposées / sans plaque / incohérentes, classées par impact sur les bilans." },
+    { key: "PRIORITIES", label: "Priorités", icon: <ListOrdered size={15} />, sub: "Actions de fiabilisation classées par impact en litres." },
+    { key: "QUEUE", label: `À traiter${counters.data ? ` (${fmt.format(toTreat)})` : ""}`, icon: <ListChecks size={15} />, sub: "Choisir une catégorie : chaque ligne dit quoi corriger et comment." },
+    { key: "ENOC", label: "Mouvements ENOC", icon: <Truck size={15} />, sub: "Demandes, ravitaillements déclarés, éligibles et certifiés sont comptés séparément." },
+    { key: "IMPORTS", label: "Imports stock", icon: <FolderInput size={15} />, sub: "Lots reçus, rapport téléchargeable, analyse d'un fichier avant import." },
+    { key: "SETTINGS", label: "Imports & paramètres", icon: <Settings2 size={15} />, sub: "Fichiers reçus, modèles de cuves, types ENOC et sources techniques." },
+  ];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <SegmentedTabs<View>
-          value={view}
-          onChange={setView}
-          options={[
-            { key: "DASHBOARD", label: "Stocks projetés", icon: <LayoutDashboard size={14} /> },
-            { key: "SITES", label: "Stock des sites", icon: <Warehouse size={14} /> },
-            { key: "BILAN", label: "Bilan de stock", icon: <Scale size={14} /> },
-            { key: "READINGS", label: "Relevés de stock", icon: <Table2 size={14} /> },
-            { key: "TANKS", label: "Cuves à traiter", icon: <Warehouse size={14} /> },
-            { key: "PRIORITIES", label: "Priorités", icon: <ListOrdered size={14} /> },
-            { key: "QUEUE", label: `À traiter${counters.data ? ` (${fmt.format(toTreat)})` : ""}`, icon: <ListChecks size={14} /> },
-            { key: "ENOC", label: "Mouvements ENOC", icon: <Truck size={14} /> },
-            { key: "IMPORTS", label: "Imports stock", icon: <FolderInput size={14} /> },
-            { key: "SETTINGS", label: "Imports & paramètres", icon: <Settings2 size={14} /> },
-          ]}
-        />
-        <span style={{ fontSize: 12, color: FT.textSub }}>
-          {view === "DASHBOARD" && "Projection sur 30 jours et sites à risque, même process que le fichier de projection ESCO."}
-          {view === "SITES" && "1 ligne = 1 site. Cliquer sur une ligne pour voir tout son historique."}
-          {view === "BILAN" && "1 ligne = 1 site sur la période exacte choisie. Cliquer pour voir mouvements, relevés candidats et certification."}
-          {view === "READINGS" && "Mesures brutes : litres directs, calculés et estimés séparés ; cm sans cuve = aucun litre."}
-          {view === "TANKS" && "Cuves validées / proposées / sans plaque / incohérentes, classées par impact sur les bilans."}
-          {view === "PRIORITIES" && "Actions de fiabilisation classées par impact en litres."}
-          {view === "IMPORTS" && "Lots reçus, rapport téléchargeable, analyse d'un fichier avant import."}
-          {view === "QUEUE" && "Choisir une catégorie : chaque ligne dit quoi corriger et comment."}
-          {view === "ENOC" && "Demandes, ravitaillements déclarés, éligibles et certifiés sont comptés séparément."}
-          {view === "SETTINGS" && "Fichiers reçus, modèles de cuves, types ENOC et sources techniques."}
-        </span>
-      </div>
+      {/* 18/12/2026 : plus de barre d'onglets en haut (demande utilisateur). « Stocks projetés » est l'écran d'entrée ;
+          les autres écrans s'ouvrent depuis son bouton « Plus de détail », avec un retour vers « Stocks projetés ». */}
+      {view !== "DASHBOARD" && (() => {
+        const v = vues.find((x) => x.key === view)!;
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <button type="button" onClick={() => setView("DASHBOARD")}
+                    style={{ height: 34, padding: "0 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.navy, fontWeight: 700, fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <ArrowLeft size={14} /> Stocks projetés
+            </button>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 15, fontWeight: 800, color: FT.text }}>{v.icon}{v.label}</span>
+            <span style={{ fontSize: 12, color: FT.textSub }}>{v.sub}</span>
+          </div>
+        );
+      })()}
 
       {backendOutdated && (
         <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: FT.orangeL, color: FT.text, fontSize: 12.5, border: `1px solid ${FT.orange}` }}>
@@ -150,7 +146,7 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
         </div>
       )}
 
-      {view === "DASHBOARD" && <StockProjection sources={sources} />}
+      {view === "DASHBOARD" && <StockProjection sources={sources} autresVues={vues} onVue={(k) => setView(k as View)} />}
       {view === "SITES" && <SitesView onOpen={setHistory} onCanValidate={setCanValidate} />}
       {view === "BILAN" && (
         <>

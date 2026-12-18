@@ -4,9 +4,9 @@
 // 1. DG RunTime Tracker, 4. Fuel Stock Tracker et 3. Fuel Deliveries Tracker (pagination serveur).
 // Écart assumé avec le fichier : un site sans relevé a un stock INCONNU (« n.d. »), jamais 0 L.
 
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Clock3, Fuel, Info, SlidersHorizontal, X, ListTree, Search, Truck } from "lucide-react";
+import { ArrowLeft, Clock3, Fuel, Info, SlidersHorizontal, ListTree, Search, Truck } from "lucide-react";
 import {
   getStockProjection,
   getStockProjectionDetail,
@@ -60,7 +60,10 @@ const sectionTitle: CSSProperties = { fontSize: 12, fontWeight: 800, color: FT.n
 
 // ─── Feuille Dashboard ──────────────────────────────────────────────────────
 
-export function StockProjection({ sources }: { sources?: FuelConsommationSources } = {}) {
+/** Autre écran de Suivis Stock, ouvert depuis « Plus de détail » (la barre d'onglets du haut a été retirée). */
+export type StockVue = { key: string; label: string; icon: ReactNode; sub: string };
+
+export function StockProjection({ sources, autresVues = [], onVue }: { sources?: FuelConsommationSources; autresVues?: StockVue[]; onVue?: (key: string) => void } = {}) {
   const [filtres, setFiltres] = useState<ProjectionFiltres>({});
   const q = useQuery({ queryKey: ["stock-projection", filtres], queryFn: () => getStockProjection(filtres), staleTime: 5 * 60_000, placeholderData: (prev) => prev });
   const [detail, setDetail] = useState(false);
@@ -83,7 +86,7 @@ export function StockProjection({ sources }: { sources?: FuelConsommationSources
             <style>{CLICK_CSS}</style>
             <Header d={d} onDetail={() => setDetail(true)} sources={sources} />
             <DetailPage vue={vue} onVue={setVue} onBack={() => setVue(null)} filtres={filtres} />
-            {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} />}
+            {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} autresVues={autresVues} onVue={onVue} />}
             {site && <FicheSite siteId={site} onClose={() => setSite(null)} />}
           </div>
         </SiteCtx.Provider>
@@ -100,20 +103,18 @@ export function StockProjection({ sources }: { sources?: FuelConsommationSources
       {vide ? <EmptyState icon={<Fuel size={18} />} title="Aucun site pour ces filtres" subtitle="Changer ou réinitialiser les filtres." /> : <>
       <Kpis d={d} />
       <Heatmap d={d} zoom={zoom} onZoom={onZoom} />
-      {zoom?.zone === "heat" && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <PremiersSites d={d} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 14 }}>
         <ProjectionParc d={d} zoom={zoom} onZoom={onZoom} />
         <Regions d={d} zoom={zoom} onZoom={onZoom} />
       </div>
-      {(zoom?.zone === "parc" || zoom?.zone === "regions") && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <Top15 d={d} />
       <Historique d={d} zoom={zoom} onZoom={onZoom} />
-      {zoom?.zone === "hist" && <ZoomPanel key={zoom.label + zoom.type} z={zoom} {...zp} />}
       <Retenir d={d} />
       <Lecture d={d} />
       </>}
-      {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} />}
+      {zoom && <ZoomPanel key={zoom.zone + zoom.label + zoom.type} z={zoom} {...zp} />}
+      {detail && <DetailModal onClose={() => setDetail(false)} onPick={(v) => { setVue(v); setDetail(false); }} autresVues={autresVues} onVue={onVue} />}
       {site && <FicheSite siteId={site} onClose={() => setSite(null)} />}
     </div>
     </SiteCtx.Provider>
@@ -407,7 +408,7 @@ const limiteCell = (r: Record<string, any>, D: string) =>
   r.date_limite_commande ? (r.date_limite_commande < D ? <b style={{ color: FT.red }}>dépassée</b> : dmy(r.date_limite_commande)) : nd;
 const qteCell = (v: number | null) => (v === null || v === undefined ? <span title="Cuve non renseignée" style={{ color: FT.textSub }}>n.d.</span> : n0.format(v));
 
-/** Détail d'un point cliqué, affiché sur la page juste sous le graphe (pagination serveur). */
+/** Détail d'un point cliqué, affiché dans un modal (pagination serveur). */
 function ZoomPanel({ z, D, onClose, filtres }: { z: ZoomReq; D: string; onClose: () => void; filtres: ProjectionFiltres }) {
   const region = z.region === "Parc" && filtres.region ? filtres.region : z.region;
   const [page, setPage] = useState(1);
@@ -418,26 +419,16 @@ function ZoomPanel({ z, D, onClose, filtres }: { z: ZoomReq; D: string; onClose:
     queryFn: () => getStockProjectionZoom({ type: z.type, jour: z.jour, region, tous, page, limit, perimetre: filtres.perimetre || undefined, mesure: filtres.mesure }),
     placeholderData: (prev) => prev,
   });
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [z]);
   const d = q.data;
   const s = d?.resume ?? {};
   return (
-    <div ref={ref} role="region" aria-label={`Détail : ${z.label}`}
-         style={{ background: FT.card, border: `2px solid ${FT.navy}`, borderRadius: FT.radius, padding: 16, boxShadow: FT.shadow }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 14.5, fontWeight: 800, color: FT.text }}>{d?.titre ?? z.label}</div>
-        {z.type === "jour" && (
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: FT.textMid, marginLeft: 8 }}>
-            <input type="checkbox" checked={tous} onChange={(e) => { setTous(e.target.checked); setPage(1); }} />
-            Afficher tous les sites (pas seulement ceux avec un mouvement ou un écart)
-          </label>
-        )}
-        <button type="button" onClick={onClose} aria-label="Fermer le détail"
-                style={{ marginLeft: "auto", border: `1px solid ${FT.border}`, background: FT.card, borderRadius: 8, height: 30, padding: "0 10px", cursor: "pointer", color: FT.textMid, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
-          <X size={14} /> Fermer
-        </button>
-      </div>
+    <Modal title={d?.titre ?? z.label} onClose={onClose} maxWidth={1240}>
+      {z.type === "jour" && (
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: FT.textMid, marginBottom: 12 }}>
+          <input type="checkbox" checked={tous} onChange={(e) => { setTous(e.target.checked); setPage(1); }} />
+          Afficher tous les sites (pas seulement ceux avec un mouvement ou un écart)
+        </label>
+      )}
       {q.isError ? <ErrorState /> : !d ? <Skeleton h={220} /> : (
         <>
           {d.evolution && <Evolution e={d.evolution} jour={z.jour} portee={region && region !== "Parc" ? region : "tout le parc"} />}
@@ -515,7 +506,7 @@ function ZoomPanel({ z, D, onClose, filtres }: { z: ZoomReq; D: string; onClose:
           )}
         </>
       )}
-    </div>
+    </Modal>
   );
 }
 
@@ -599,9 +590,10 @@ const VUES: { key: ProjectionVue; label: string; sub: string; icon: ReactNode }[
   { key: "livraisons", label: "Fuel Deliveries Tracker", sub: "Livraisons, conso et stock jour par jour", icon: <Truck size={20} /> },
 ];
 
-function DetailModal({ onClose, onPick }: { onClose: () => void; onPick: (v: ProjectionVue) => void }) {
+function DetailModal({ onClose, onPick, autresVues = [], onVue }: { onClose: () => void; onPick: (v: ProjectionVue) => void; autresVues?: StockVue[]; onVue?: (key: string) => void }) {
   return (
-    <Modal title="Plus de détail" onClose={onClose} maxWidth={560}>
+    <Modal title="Plus de détail" onClose={onClose} maxWidth={640}>
+      <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", marginBottom: 8 }}>TABLEAUX DU FICHIER DE PROJECTION</div>
       <div style={{ display: "grid", gap: 10 }}>
         {VUES.map((v) => (
           <button key={v.key} type="button" onClick={() => onPick(v.key)}
@@ -611,6 +603,17 @@ function DetailModal({ onClose, onPick }: { onClose: () => void; onPick: (v: Pro
           </button>
         ))}
       </div>
+      {onVue && autresVues.length > 0 && <>
+        <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", margin: "18px 0 8px" }}>AUTRES ÉCRANS DE SUIVIS STOCK</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 }}>
+          {autresVues.map((v) => (
+            <button key={v.key} type="button" title={v.sub} onClick={() => { onVue(v.key); onClose(); }}
+                    style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 10, border: `1px solid ${FT.border}`, background: FT.card, cursor: "pointer", textAlign: "left", fontSize: 13, fontWeight: 700, color: FT.text }}>
+              <span style={{ color: FT.blue, display: "inline-flex" }}>{v.icon}</span>{v.label}
+            </button>
+          ))}
+        </div>
+      </>}
     </Modal>
   );
 }
