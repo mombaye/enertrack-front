@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import {
   AlertTriangle, BarChart2, Database, BookOpen, BrainCircuit, Building2, Calculator, ClipboardList, Coins, CreditCard, Cpu,
-  DollarSign, FileCheck, FileSearch, FileText, FileX, Fuel, Home, LayoutDashboard, Leaf, ListChecks, MapPin, Receipt,
+  DollarSign, FileCheck, Gauge, FileSearch, FileText, FileX, Fuel, Home, LayoutDashboard, Leaf, ListChecks, MapPin, Receipt,
   Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
 
@@ -14,6 +14,7 @@ export type NavDomaine = { id: "GRID" | "FUEL"; titre: string; sousTitre: string
 
 export const ACCUEIL: NavLien[] = [
   { to: "/dashboard", icon: <Home />, label: "Dashboard", end: true },
+  { to: "/pilotage-esco", icon: <Gauge />, label: "Pilotage ESCO" },
 ];
 
 export const DOMAINES: NavDomaine[] = [

@@ -5,8 +5,12 @@ import { PageLoading } from "@/routes/lazyPage";
 import { RouteErrorBoundary } from "@/components/ErrorBoundary";
 import { UpdateWatcher } from "@/components/UpdateWatcher";
 import Sidebar from "@/layouts/Sidebar";
+import { BasculeFocus } from "@/layouts/focus";
+import { useAuth } from "@/auth/AuthContext";
 
 export default function MainLayout() {
+  const { user } = useAuth();
+  const pilotage = user?.role && user.role !== "bo";
   return (
     <div style={{ minHeight: "100vh", background: "#f6f8fa" }}>
       {/* Fonts used across the app */}
@@ -57,6 +61,11 @@ export default function MainLayout() {
       <Sidebar />
 
       <div className="main-area">
+        {pilotage && (
+          <div className="flex justify-end border-b border-slate-200 bg-white/80 px-7 py-2 backdrop-blur max-md:pl-16" style={{ position: "sticky", top: 0, zIndex: 20 }}>
+            <BasculeFocus />
+          </div>
+        )}
         <main className="page-content">
           <RouteErrorBoundary><Suspense fallback={<PageLoading />}><Outlet /></Suspense></RouteErrorBoundary>
           <UpdateWatcher />

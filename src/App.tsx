@@ -23,6 +23,7 @@ import { lazyPage, PageLoading } from "./routes/lazyPage";
 
 // Un fichier par écran : seul le code de l'écran ouvert est téléchargé (voir routes/lazyPage.tsx).
 const DashboardPage = lazyPage(() => import("@/pages/DashboardPage"));
+const PilotageEscoPage = lazyPage(() => import("./features/pilotage-esco/PilotageEscoPage"));
 const InvoicesPage = lazyPage(() => import("@/pages/InvoicesPage"));
 const SonatelBillingPage = lazyPage(() => import("@/pages/SonatelBillingPage"));
 const SonatelConfigPage = lazyPage(() => import("@/features/sonatelBilling/admin/SonatelConfigPage"));
@@ -67,6 +68,9 @@ export default function App() {
 
                 <Route path="/dashboard" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
                   <Route index element={<DashboardPage />} />
+                </Route>
+                <Route path="/pilotage-esco" element={<RouteGuard allowedRoles={["admin", "manager", "analyst"]} />}>
+                  <Route index element={<PilotageEscoPage />} />
                 </Route>
 
                 {/* 14/12/2026 : l'ancienne page /sites plantait (API paginée lue comme un tableau, champs obsolètes) :
