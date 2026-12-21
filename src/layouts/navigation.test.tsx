@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACCUEIL, ADMINISTRATION, BO_LIENS, DOMAINES, domaineCourant } from "./navigation";
+import { ACCUEIL, ADMINISTRATION, BO_LIENS, DOMAINES, domaineCourant, lienActif } from "./navigation";
+import { FUSIONS, fusionDe } from "./fusions";
 
 const tous = [...ACCUEIL, ...ADMINISTRATION, ...BO_LIENS, ...DOMAINES.flatMap((d) => d.rubriques.flatMap((r) => r.liens))];
 
@@ -30,5 +31,18 @@ describe("menu GRID / FUEL", () => {
     expect(domaineCourant("/dossier-grid-v11/synthese")).toBe("GRID");
     expect(domaineCourant("/dashboard")).toBeNull();
     expect(domaineCourant("/billing/sonatel/config")).toBeNull();   // administration, pas « Base Factures »
+  });
+
+  it("pages fusionnées (retours CG) : une entrée de menu, allumée sur chacun de ses onglets", () => {
+    const liens = DOMAINES.flatMap((d) => d.rubriques.flatMap((r) => r.liens));
+    for (const f of FUSIONS) {
+      for (const o of f.onglets) {
+        expect(fusionDe(o.to)?.id).toBe(f.id);
+        expect(liens.filter((l) => lienActif(l, o.to)).length).toBe(1);   // un seul lien allumé, jamais deux
+      }
+    }
+    expect(domaineCourant("/pilotage-grid/changements-de-tarif")).toBe("GRID");
+    expect(domaineCourant("/modules/suivi-carburant/estimation-commande")).toBe("FUEL");
+    expect(liens.some((l) => l.label === "Suivis Stock" || l.label === "Estimation commande" || l.label === "Suivi Pénalités")).toBe(false);
   });
 });

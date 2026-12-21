@@ -6,6 +6,7 @@ import { RouteErrorBoundary } from "@/components/ErrorBoundary";
 import { UpdateWatcher } from "@/components/UpdateWatcher";
 import Sidebar from "@/layouts/Sidebar";
 import { BasculeFocus } from "@/layouts/focus";
+import { OngletsFusion } from "@/layouts/fusions";
 import { useAuth } from "@/auth/AuthContext";
 
 export default function MainLayout() {
@@ -67,6 +68,7 @@ export default function MainLayout() {
           </div>
         )}
         <main className="page-content">
+          <OngletsFusion />
           <RouteErrorBoundary><Suspense fallback={<PageLoading />}><Outlet /></Suspense></RouteErrorBoundary>
           <UpdateWatcher />
         </main>

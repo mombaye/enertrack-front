@@ -8,7 +8,8 @@ import {
   Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
 
-export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean };
+/** `aussi` : autres adresses de la même page fusionnée (onglets), qui allument aussi ce lien. */
+export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean; aussi?: string[] };
 export type NavRubrique = { titre: string; liens: NavLien[] };
 export type NavDomaine = { id: "GRID" | "FUEL"; titre: string; sousTitre: string; icon: ReactNode; couleur: string; rubriques: NavRubrique[] };
 
@@ -35,8 +36,9 @@ export const DOMAINES: NavDomaine[] = [
       { titre: "Coûts & optimisation", liens: [
         { to: "/modules/evaluation-financiere", icon: <DollarSign />, label: "Évaluation Financière" },
         { to: "/modules/dashboard-marge", icon: <TrendingDown />, label: "Dashboard Marge" },
-        { to: "/modules/optimisation", icon: <Zap />, label: "Optim. Puissance & Tarif", end: true },
-        { to: "/modules/suivi-penalites", icon: <AlertTriangle />, label: "Suivi Pénalités", end: true },
+        // Page fusionnée (retours CG, lot 1) : optimisation + pénalités + changements de tarif, en onglets.
+        { to: "/modules/optimisation", icon: <Zap />, label: "Tarifs, puissance & pénalités", end: true,
+          aussi: ["/modules/suivi-penalites", "/pilotage-grid/changements-de-tarif"] },
       ] },
       { titre: "Pilotage GRID", liens: [
         { to: "/pilotage-grid/synthese", icon: <LayoutDashboard />, label: "Synthèse" },
@@ -48,7 +50,6 @@ export const DOMAINES: NavDomaine[] = [
         { to: "/pilotage-grid/efficacite-energetique", icon: <Leaf />, label: "Efficacité énergétique" },
         { to: "/pilotage-grid/config-nouvelle-baie", icon: <Cpu />, label: "Config Nouvelle Baie" },
         { to: "/pilotage-grid/redevance", icon: <Coins />, label: "Redevance" },
-        { to: "/pilotage-grid/changements-de-tarif", icon: <Repeat />, label: "Changements de tarif" },
         { to: "/pilotage-grid/contrats-et-controles", icon: <FileCheck />, label: "Contrats et contrôles" },
       ] },
     ],
@@ -58,16 +59,18 @@ export const DOMAINES: NavDomaine[] = [
     rubriques: [
       { titre: "Suivi", liens: [
         { to: "/modules/suivi-carburant/dashboard", icon: <LayoutDashboard />, label: "Dashboard" },
-        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Suivis Consommations" },
-        { to: "/modules/suivi-carburant/stock", icon: <ClipboardList />, label: "Suivis Stock" },
+        // Page fusionnée (retours CG, lot 1) : consommations + stock, en onglets.
+        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Stock & bilan carburant",
+          aussi: ["/modules/suivi-carburant/stock"] },
       ] },
       { titre: "Contrôles", liens: [
         { to: "/modules/suivi-carburant/controle-cph", icon: <Cpu />, label: "Contrôle CPH" },
         { to: "/modules/suivi-carburant/validation-conso", icon: <ShieldCheck />, label: "Validation conso" },
       ] },
       { titre: "Approvisionnement", liens: [
-        { to: "/modules/suivi-carburant/commandes", icon: <Receipt />, label: "Commandes" },
-        { to: "/modules/suivi-carburant/estimation-commande", icon: <Calculator />, label: "Estimation commande" },
+        // Page fusionnée (retours CG, lot 1) : cycle de commande en 5 étapes + estimation des besoins (étape 1).
+        { to: "/modules/suivi-carburant/commandes", icon: <Receipt />, label: "Commandes carburant",
+          aussi: ["/modules/suivi-carburant/estimation-commande"] },
       ] },
       { titre: "Référentiel", liens: [
         { to: "/modules/suivi-carburant/configuration", icon: <Settings2 />, label: "Configuration" },
@@ -91,6 +94,7 @@ export const BO_LIENS: NavLien[] = [
 
 /** Le lien correspond-il à l'adresse courante (même règle que NavLink) ? */
 export function lienActif(lien: NavLien, pathname: string): boolean {
+  if (lien.aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return true;
   return lien.end ? pathname === lien.to : pathname === lien.to || pathname.startsWith(`${lien.to}/`);
 }
 

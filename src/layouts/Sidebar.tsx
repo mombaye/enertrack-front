@@ -65,7 +65,7 @@ function Liste({ liens, collapsed }: { liens: NavLien[]; collapsed: boolean }) {
   return (
     <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
       {liens.map((l) => (
-        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} />
+        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} />
       ))}
     </ul>
   );
@@ -144,11 +144,14 @@ function DomaineMenu({ domaine, collapsed, ouvert, basculer }: {
 }
 
 // ─── Single nav link ───────────────────────────────────────────────────────────
-function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon }: {
+function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi }: {
   to: string; icon: React.ReactNode; label: string;
-  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean;
+  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean; aussi?: string[];
 }) {
   const [hov, setHov] = useState(false);
+  // Page fusionnée : le lien reste allumé sur ses autres onglets (adresses `aussi`).
+  const { pathname } = useLocation();
+  const surOnglet = !!aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`));
 
   return (
     <li style={{ listStyle: "none", position: "relative" }}>
@@ -156,7 +159,7 @@ function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon }: {
         to={to} end={end}
         onMouseEnter={() => setHov(true)}
         onMouseLeave={() => setHov(false)}
-        style={({ isActive }) => ({
+        style={({ isActive: actifRoute }) => { const isActive = actifRoute || surOnglet; return ({
           display: "flex",
           alignItems: "center",
           gap: 10,
@@ -171,10 +174,11 @@ function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon }: {
             : hov ? "rgba(255,255,255,.07)" : "transparent",
           boxShadow: isActive ? "0 4px 20px rgba(0,0,0,.2)" : "none",
           opacity: comingSoon ? 0.7 : 1,
-        })}
+        }); }}
       >
-        {({ isActive }) => (
+        {({ isActive: actifRoute }) => { const isActive = actifRoute || surOnglet; return (
           <>
+            {surOnglet && <span className="sr-only">(page en cours, autre onglet)</span>}
             {/* Left bar when active */}
             <span style={{
               position: "absolute",
@@ -236,7 +240,7 @@ function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon }: {
 
             {collapsed && <Tip label={label} show={hov} />}
           </>
-        )}
+        ); }}
       </NavLink>
     </li>
   );
