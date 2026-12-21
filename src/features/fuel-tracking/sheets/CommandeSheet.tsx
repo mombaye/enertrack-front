@@ -11,7 +11,7 @@
 
 import type { CSSProperties } from "react";
 import { AlertTriangle, Fuel, Search, TrendingUp, Warehouse } from "lucide-react";
-import type { FuelCommandeResponse, FuelCommandeSyntheseRow } from "@/services/fuelTracking";
+import type { CommandeSyntheseLigne, FuelCommandeResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, KpiCard, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { TotauxCommande } from "./TotauxCommande";
@@ -58,7 +58,7 @@ function EcartCell({ value }: { value: number }) {
 /** Tableau Synthèse (par catégorie ou par typologie) — mois courant vs
  * précédent + écart, tel que déjà calculé dans le fichier source (import
  * brut, aucun recalcul ici). */
-function SyntheseTable({ title, rows, currentLabel, prevLabel }: { title: string; rows: FuelCommandeSyntheseRow[]; currentLabel: string; prevLabel: string }) {
+export function SyntheseTable({ title, rows, currentLabel, prevLabel }: { title: string; rows: CommandeSyntheseLigne[]; currentLabel: string; prevLabel: string }) {
   return (
     <Card padded={false}>
       <div style={{ padding: "14px 16px 10px", fontSize: 13, fontWeight: 800, color: FT.text }}>{title}</div>

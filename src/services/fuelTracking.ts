@@ -2731,7 +2731,13 @@ export type CommandeLigne = {
   commande_m1_l: number | null; quantite_validee_l: number | null; controles: CommandeControle[]; justification: string | null;
   justifie_par: string | null; justifie_le: string | null; bloquant: boolean; livre_l: number | null;
   ecart_l: number | null; ecart_pct: number | null; ticket: boolean;
+  // colonnes du fichier du Fuel Manager (Suivis commande)
+  batch: string | null; mois_ref: string | null; conso_mois_ref_l: number | null; conso_fin_mois_l: number | null; non_livre_l: number | null;
+  stock_debut_l: number | null; besoin_rationnel_l: number | null; commande_sans_marge_l: number | null; marge_prevue_l: number | null;
+  capacite_exploitable_l: number | null; plafonne_cuve: boolean;
 };
+/** Ligne de synthèse (par catégorie / typologie) : mois vs M-1, même forme que la synthèse du fichier importé. */
+export type CommandeSyntheseLigne = Pick<FuelCommandeSyntheseRow, "label" | "is_total_row" | "nb_sites" | "total_l" | "nb_sites_prev" | "total_prev_l" | "ecart_sites" | "ecart_qte_l">;
 export type CommandeCycle = {
   mois: string; mois_disponibles: string[]; existe: boolean; gelee?: boolean; etapes: CommandeEtape[];
   droits: { calculer: boolean; valider: boolean; geler: boolean; cloturer: boolean };
@@ -2740,9 +2746,11 @@ export type CommandeCycle = {
   kpis?: {
     sites: number; par_statut: Record<string, number>; par_controle: Record<string, number>; bloquants: number; besoin_total_l: number;
     ref_ops_total_l: number; quantite_validee_total_l: number; bouclage_l: number; livre_total_l: number | null; tickets_rapprochement: number;
+    sans_marge_total_l?: number; non_livre_total_l?: number; stock_debut_total_l?: number; stock_final_total_l?: number; plafonnes_cuve?: number;
     bascule: { ecart_pct: number | null; sites_compares: number; seuil_pct: number; mois_requis: number; conforme: boolean | null };
   };
   controles_typologie?: Array<{ typologie: string; quantite_l: number; m1_l: number; ecart_pct: number; justification: string | null }>;
+  synthese?: { mois_prev: string; source_prev: string; categorie: CommandeSyntheseLigne[]; typologie: CommandeSyntheseLigne[] };
   total?: number; lignes?: CommandeLigne[]; page?: number; limit?: number;
 };
 export async function getCommandeCycle(params: { mois?: string; statut?: string; controle?: string; ticket?: boolean; search?: string; page?: number; limit?: number }) {
