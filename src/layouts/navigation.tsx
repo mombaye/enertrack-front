@@ -59,9 +59,8 @@ export const DOMAINES: NavDomaine[] = [
     rubriques: [
       { titre: "Suivi", liens: [
         { to: "/modules/suivi-carburant/dashboard", icon: <LayoutDashboard />, label: "Dashboard" },
-        // Page fusionnée (retours CG, lot 1) : consommations + stock, en onglets.
-        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Stock & bilan carburant",
-          aussi: ["/modules/suivi-carburant/stock"] },
+        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Suivis Consommations" },
+        { to: "/modules/suivi-carburant/stock", icon: <ClipboardList />, label: "Suivis Stock" },
       ] },
       { titre: "Contrôles", liens: [
         { to: "/modules/suivi-carburant/controle-cph", icon: <Cpu />, label: "Contrôle CPH" },

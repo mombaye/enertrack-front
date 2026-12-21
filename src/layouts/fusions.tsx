@@ -1,6 +1,7 @@
 // Pages fusionnées (retours CG, lot 1 MVP0, 21/12/2026) : plusieurs écrans existants regroupés sous une seule entrée du menu,
 // avec une barre d'onglets commune. Aucun écran n'est supprimé : chaque onglet garde son adresse (les liens existants
 // continuent de fonctionner). Le retrait des anciennes entrées se décidera au lot 5, après validation des utilisateurs.
+// Suivis Consommations et Suivis Stock restent deux écrans séparés, sans changement (demande du 21/12/2026).
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 
@@ -14,13 +15,6 @@ export const FUSIONS: Fusion[] = [
       { to: "/modules/optimisation", label: "Optimisation puissance & tarif", roles: ["admin", "analyst"] },
       { to: "/modules/suivi-penalites", label: "Pénalités", roles: ["admin", "analyst"] },
       { to: "/pilotage-grid/changements-de-tarif", label: "Changements de tarif", roles: ["admin", "analyst", "manager"] },
-    ],
-  },
-  {
-    id: "carburant-stock-bilan", titre: "Carburant — stock & bilan", sousTitre: "Consommations et stock en cuve des sites GE",
-    onglets: [
-      { to: "/modules/suivi-carburant/consommations", label: "Consommations" },
-      { to: "/modules/suivi-carburant/stock", label: "Stock" },
     ],
   },
   {
