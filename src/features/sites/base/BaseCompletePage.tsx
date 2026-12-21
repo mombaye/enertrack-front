@@ -12,7 +12,7 @@ import { exporterBase, fetchBaseSites, fetchBaseSynthese, fetchFicheSite, type F
 import ImportDialog from "./ImportDialog";
 import { useAuth } from "@/auth/AuthContext";
 
-const PAGE_SIZE = 50;
+const TAILLES = [25, 50, 100, 200, 500];   // lignes par page au choix (le serveur plafonne à 500)
 const nf = (v: number | null | undefined, d = 0) =>
   v === null || v === undefined ? null : v.toLocaleString("fr-FR", { maximumFractionDigits: d });
 const dateFr = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("fr-FR") : null);
@@ -30,46 +30,107 @@ const SCOPE: Record<string, string> = { IN_SCOPE: "In scope", OUT_OF_SCOPE: "Out
 const SENSOR: Record<string, string> = { OUI: "Oui", NON: "Non", NON_INSTALLE: "Non installé" };
 
 // Parties du tableau (mêmes parties que l'export Excel), chacune avec sa couleur, comme dans Suivi Conso.
-const PARTIES = ["Identification", "Inventaire", "Facturation & contrat", "GE & énergie", "Cuves & carburant", "Pilotage GRID"] as const;
+const PARTIES = ["Identification", "Inventaire (Base GE)", "Gestion des sites", "Facturation & contrat", "GE & énergie",
+  "Cuves & carburant", "Pilotage GRID"] as const;
 type Partie = (typeof PARTIES)[number];
 const COULEUR: Record<Partie, string> = {
-  Identification: "bg-blue-900", Inventaire: "bg-teal-700", "Facturation & contrat": "bg-blue-700",
-  "GE & énergie": "bg-amber-700", "Cuves & carburant": "bg-orange-800", "Pilotage GRID": "bg-emerald-700",
+  Identification: "bg-blue-900", "Inventaire (Base GE)": "bg-teal-700", "Gestion des sites": "bg-slate-700",
+  "Facturation & contrat": "bg-blue-700", "GE & énergie": "bg-amber-700", "Cuves & carburant": "bg-orange-800", "Pilotage GRID": "bg-emerald-700",
 };
 const PASTILLE: Record<Partie, string> = {
-  Identification: "border-blue-300 bg-blue-50 text-blue-900", Inventaire: "border-teal-300 bg-teal-50 text-teal-900",
+  Identification: "border-blue-300 bg-blue-50 text-blue-900", "Inventaire (Base GE)": "border-teal-300 bg-teal-50 text-teal-900",
+  "Gestion des sites": "border-slate-300 bg-slate-100 text-slate-800",
   "Facturation & contrat": "border-blue-300 bg-blue-50 text-blue-800", "GE & énergie": "border-amber-300 bg-amber-50 text-amber-900",
   "Cuves & carburant": "border-orange-300 bg-orange-50 text-orange-900", "Pilotage GRID": "border-emerald-300 bg-emerald-50 text-emerald-900",
 };
 
 type Col = { key: keyof SiteBase; label: string; partie: Partie; tri?: boolean; num?: boolean; rendu?: (s: SiteBase) => React.ReactNode };
+const ouiNon = (v: boolean | null) => (v === null || v === undefined ? <Vide /> : v ? "Oui" : "Non");
+const I = "Inventaire (Base GE)" as const;
+const inv = (key: keyof SiteBase, label: string): Col => ({
+  key, label, partie: I,
+  rendu: (s) => {
+    const v = s[key] as string | number | null;
+    if (v === null || v === undefined || v === "") return <Vide />;
+    return <span title={s.base_ge_fichier ? `Source : fichier Base GE (${s.base_ge_fichier})` : undefined}>{typeof v === "number" ? v.toLocaleString("fr-FR") : v}</span>;
+  },
+});
 
 const COLONNES: Col[] = [
   { key: "name", label: "Nom", partie: "Identification", tri: true },
   { key: "zone", label: "Zone", partie: "Identification", tri: true },
-  { key: "billing_typology", label: "Typologie facturée", partie: "Inventaire", tri: true },
-  { key: "installed_typology", label: "Typologie installée", partie: "Inventaire", tri: true },
-  { key: "ordered_typology", label: "Typologie contractuelle", partie: "Inventaire", tri: true },
-  { key: "site_type", label: "Type", partie: "Inventaire", tri: true },
-  { key: "configuration", label: "Configuration", partie: "Inventaire", tri: true },
-  { key: "load_band", label: "Bande de load", partie: "Inventaire", tri: true },
+  // Bloc INVENTAIRE du Suivi Conso (dernier fichier Base GE de la Configuration Fuel)
+  inv("inv_statut_facturation", "Statut Facturation"),
+  inv("inv_batch_operationnel", "Batch opérationnel"),
+  inv("inv_ville", "Ville"),
+  inv("inv_zone_urbain_rural", "Zone (Urbain / Rural)"),
+  inv("inv_type_site", "Type de site (Greenfield / Rooftop)"),
+  inv("inv_region", "Région O&M"),
+  inv("inv_typologie_reelle", "Typologie réelle"),
+  inv("inv_typo_simple", "Typo simple"),
+  inv("inv_typologie_facturee", "Typologie Facturée"),
+  inv("inv_typologie_facturee_standard", "Typologie facturée standard"),
+  inv("inv_details_typologie_facturee_standard", "Détails Typologie facturée standard"),
+  inv("inv_statut_facture_ge", "Statut Site facturé avec ou sans GE"),
+  inv("inv_typologie_cible", "Typologie Cible Contractuelle"),
+  inv("inv_puissance_contractuelle", "Puissance contractuelle"),
+  inv("inv_indoor_outdoor", "Indoor / Outdoor"),
+  inv("inv_on_grid", "On-Grid / Off-Grid"),
+  inv("inv_priorite", "Priorité"),
+  inv("inv_categorie", "Catégorie"),
+  inv("inv_site_class", "Site class"),
+  inv("fuel_sensor_fiable", "Données Fuel Sensor fiables (Fuel Manager)"),
+  // Gestion des sites
+  { key: "billing_typology", label: "Typologie facturée", partie: "Gestion des sites", tri: true },
+  { key: "installed_typology", label: "Typologie installée", partie: "Gestion des sites", tri: true },
+  { key: "ordered_typology", label: "Typologie contractuelle", partie: "Gestion des sites", tri: true },
+  { key: "site_type", label: "Type", partie: "Gestion des sites", tri: true },
+  { key: "installed_site_type", label: "Type installé", partie: "Gestion des sites", tri: true },
+  { key: "ordered_site_type", label: "Type contractuel", partie: "Gestion des sites", tri: true },
+  { key: "configuration", label: "Configuration", partie: "Gestion des sites", tri: true },
+  { key: "load_band", label: "Bande de load", partie: "Gestion des sites", tri: true },
+  { key: "analysis_load", label: "Load d'analyse (W)", partie: "Gestion des sites", tri: true, num: true, rendu: (s) => <V v={nf(s.analysis_load)} /> },
+  { key: "batch_operational", label: "Batch opérationnel", partie: "Gestion des sites", tri: true },
+  { key: "modernized", label: "Modernisé", partie: "Gestion des sites", tri: true, rendu: (s) => ouiNon(s.modernized) },
+  { key: "transformer_capacity", label: "Capacité transfo", partie: "Gestion des sites", tri: true, num: true, rendu: (s) => <V v={nf(s.transformer_capacity)} /> },
+  { key: "indoor_billed_outdoor", label: "Indoor facturé Outdoor", partie: "Gestion des sites", rendu: (s) => ouiNon(s.indoor_billed_outdoor) },
+  { key: "not_yet_solarized", label: "Pas encore solarisé", partie: "Gestion des sites", rendu: (s) => ouiNon(s.not_yet_solarized) },
+  { key: "solarization_date", label: "Date de solarisation", partie: "Gestion des sites", tri: true, rendu: (s) => <V v={dateFr(s.solarization_date)} /> },
+  { key: "target_mapping_key", label: "Clé de target", partie: "Gestion des sites", tri: true },
+  { key: "load_comment_category", label: "Catégorie commentaire load", partie: "Gestion des sites", tri: true },
+  { key: "energy_desk_comment", label: "Commentaire Energy Desk", partie: "Gestion des sites",
+    rendu: (s) => (s.energy_desk_comment ? <span className="block max-w-[260px] truncate" title={s.energy_desk_comment}>{s.energy_desk_comment}</span> : <Vide />) },
+  // Facturation & contrat
   { key: "contract_number", label: "Contrat", partie: "Facturation & contrat", tri: true },
   { key: "meter_number", label: "Compteur", partie: "Facturation & contrat", tri: true },
+  { key: "meter_status", label: "Statut compteur", partie: "Facturation & contrat", tri: true },
   { key: "invoice_payment", label: "Paiement facture", partie: "Facturation & contrat" },
-  { key: "grid_fee", label: "Redevance Grid", partie: "Facturation & contrat", rendu: (s) => (s.grid_fee === null ? <Vide /> : s.grid_fee ? "Oui" : "Non") },
+  { key: "grid_fee", label: "Redevance Grid", partie: "Facturation & contrat", rendu: (s) => ouiNon(s.grid_fee) },
   { key: "scope_status", label: "Scope", partie: "Facturation & contrat", tri: true, rendu: (s) => (s.scope_status ? SCOPE[s.scope_status] : <Vide />) },
+  // GE & énergie
   { key: "statut_ge", label: "Statut GE", partie: "GE & énergie", tri: true, rendu: (s) => <StatutGeBadge statut={s.statut_ge} nb={s.nb_ge} /> },
+  { key: "ge_type", label: "Type de GE", partie: "GE & énergie" },
+  { key: "ge_fabricant", label: "Fabricant GE", partie: "GE & énergie" },
+  { key: "ge_puissance_kva", label: "Puissance GE (kVA)", partie: "GE & énergie", num: true, rendu: (s) => <V v={nf(s.ge_puissance_kva, 1)} /> },
+  { key: "batterie_ah", label: "Batterie (Ah)", partie: "GE & énergie", num: true, rendu: (s) => <V v={nf(s.batterie_ah)} /> },
   { key: "raccordement_grid", label: "Raccordement réseau", partie: "GE & énergie", tri: true },
+  // Cuves & carburant
   { key: "nb_cuves", label: "Cuves", partie: "Cuves & carburant", tri: true, num: true },
   { key: "capacite_cuves_l", label: "Capacité (L)", partie: "Cuves & carburant", tri: true, num: true, rendu: (s) => <V v={nf(s.capacite_cuves_l)} /> },
   { key: "fuel_sensor", label: "Fuel Sensor", partie: "Cuves & carburant", rendu: (s) => <V v={SENSOR[s.fuel_sensor] ?? s.fuel_sensor} /> },
   { key: "gardiennage", label: "Gardiennage", partie: "Cuves & carburant", tri: true },
+  // Pilotage GRID
   { key: "tarif_senelec", label: "Tarif", partie: "Pilotage GRID", tri: true },
   { key: "tension", label: "Tension", partie: "Pilotage GRID", tri: true },
   { key: "puissance_souscrite_kw", label: "Puissance (kW)", partie: "Pilotage GRID", tri: true, num: true, rendu: (s) => <V v={nf(s.puissance_souscrite_kw, 1)} /> },
   { key: "porteur_facture", label: "Porteur", partie: "Pilotage GRID", tri: true },
+  { key: "pg_region", label: "Région", partie: "Pilotage GRID", tri: true },
+  { key: "pg_contrat", label: "Contrat (Pilotage)", partie: "Pilotage GRID", tri: true },
+  { key: "pg_changement_contrat", label: "Changement de contrat", partie: "Pilotage GRID", rendu: (s) => ouiNon(s.pg_changement_contrat) },
   { key: "pg_derniere_facture", label: "Dernière facture", partie: "Pilotage GRID", tri: true, rendu: (s) => <V v={dateFr(s.pg_derniere_facture)} /> },
   { key: "pg_mois_complet", label: "Dernier mois complet", partie: "Pilotage GRID", tri: true },
+  { key: "pg_kwh_dernier_mois", label: "kWh de ce mois", partie: "Pilotage GRID", tri: true, num: true, rendu: (s) => <V v={nf(s.pg_kwh_dernier_mois)} /> },
+  { key: "pg_ht_dernier_mois", label: "HT de ce mois (F)", partie: "Pilotage GRID", tri: true, num: true, rendu: (s) => <V v={nf(s.pg_ht_dernier_mois)} /> },
   { key: "pg_ttc_dernier_mois", label: "TTC de ce mois (F)", partie: "Pilotage GRID", tri: true, num: true, rendu: (s) => <V v={nf(s.pg_ttc_dernier_mois)} /> },
   { key: "pg_ttc_moyen_12m", label: "TTC moyen 12 mois (F)", partie: "Pilotage GRID", tri: true, num: true, rendu: (s) => <V v={nf(s.pg_ttc_moyen_12m)} /> },
 ];
@@ -83,10 +144,10 @@ function Bloc({ titre, data, filtre, actif, onFiltre, libelle }: {
   if (!lignes.length) return null;
   const max = Math.max(...lignes.map(([, n]) => n));
   return (
-    <div>
-      <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{titre}</p>
-      <ul className="space-y-1">
-        {lignes.slice(0, 8).map(([k, n]) => {
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{titre}</p>
+      <ul className="max-h-[132px] space-y-0.5 overflow-y-auto">
+        {lignes.map(([k, n]) => {
           const val = k === "Non renseigné" ? "none" : k;
           const on = actif === val;
           return (
@@ -175,6 +236,23 @@ function FicheDialog({ siteId, onClose }: { siteId: string | null; onClose: () =
               </section>
             </div>
 
+            <section>
+              <h3 className="mb-1 text-sm font-bold text-teal-900">
+                Inventaire (fichier Base GE{f.base_ge_fichier ? ` : ${f.base_ge_fichier}` : ""}) et GE
+              </h3>
+              {!f.base_ge_fichier ? <p className="text-sm text-slate-500">Site absent du dernier fichier Base GE (Configuration Fuel).</p> : (
+                <div className="grid gap-x-6 md:grid-cols-3">
+                  {COLONNES.filter((c) => c.partie === I).map((c) => (
+                    <Ligne key={String(c.key)} label={c.label} v={c.rendu ? c.rendu(f) : (f[c.key] as string)} />
+                  ))}
+                  <Ligne label="Type de GE" v={f.ge_type} />
+                  <Ligne label="Fabricant GE" v={f.ge_fabricant} />
+                  <Ligne label="Puissance GE (kVA)" v={nf(f.ge_puissance_kva, 1)} />
+                  <Ligne label="Batterie (Ah)" v={nf(f.batterie_ah)} />
+                </div>
+              )}
+            </section>
+
             {f.contrats.length > 0 && (
               <section>
                 <h3 className="mb-1 text-sm font-bold text-slate-800">Contrats liés (facturation)</h3>
@@ -227,6 +305,8 @@ export default function BaseCompletePage() {
   const [filtres, setFiltres] = useState<Filtres>({});
   const [page, setPage] = useState(1);
   const [ordering, setOrdering] = useState("site_id");
+  const [taille, setTaille] = useState(50);
+  const [repartitions, setRepartitions] = useState(false);
   const [fiche, setFiche] = useState<string | null>(null);
   const [masquees, setMasquees] = useState<Partie[]>([]);
   const [export_, setExport] = useState<{ enCours: boolean; erreur: string | null }>({ enCours: false, erreur: null });
@@ -242,7 +322,7 @@ export default function BaseCompletePage() {
     return () => clearTimeout(t);
   }, [recherche]);
   const f = useMemo(() => ({ ...filtres, search }), [filtres, search]);
-  useEffect(() => setPage(1), [f, ordering]);
+  useEffect(() => setPage(1), [f, ordering, taille]);
   const exporter = async () => {
     setExport({ enCours: true, erreur: null });
     try {
@@ -254,11 +334,11 @@ export default function BaseCompletePage() {
   };
 
   const synthQ = useQuery({ queryKey: ["base-complete", "synthese", f], queryFn: () => fetchBaseSynthese(f), placeholderData: keepPreviousData, staleTime: 30_000 });
-  const pageQ = useQuery({ queryKey: ["base-complete", "sites", f, page, ordering], placeholderData: keepPreviousData, staleTime: 30_000,
-    queryFn: () => fetchBaseSites({ ...f, page, page_size: PAGE_SIZE, ordering }) });
+  const pageQ = useQuery({ queryKey: ["base-complete", "sites", f, page, ordering, taille], placeholderData: keepPreviousData, staleTime: 30_000,
+    queryFn: () => fetchBaseSites({ ...f, page, page_size: taille, ordering }) });
   const s = synthQ.data;
   const total = pageQ.data?.count ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / taille));
   const filtrer = (k: string, v: string) => setFiltres((x) => ({ ...x, [k]: v }));
   const nbFiltres = Object.values(filtres).filter((v) => v && v !== "all").length + (search ? 1 : 0);
   const trier = (k: string) => setOrdering((o) => (o === k ? `-${k}` : k));
@@ -274,62 +354,75 @@ export default function BaseCompletePage() {
 
   return (
     <div className="min-h-full bg-slate-50">
-      <div className="mx-auto max-w-[1800px] space-y-5 px-4 py-6 md:px-6">
-        <div className="rounded-[28px] bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 p-6 text-white shadow-xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-blue-100">
-            <Database className="h-4 w-4" /> Administration
-          </div>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Base complète</h1>
-          <p className="mt-1 max-w-4xl text-sm text-blue-100/85">
-            Base de sites unique GRID + Carburant : Gestion des sites, complétée chaque nuit par la Configuration Fuel (GE, cuves,
-            Fuel Sensor, gardiennage, raccordement) et le Pilotage GRID (tarif, tension, puissance, porteur, factures). Export Excel par partie ; import du fichier modifié en mise à jour seule.
-            {s?.derniere_synchro && <> Dernière synchro : {new Date(s.derniere_synchro.cree_le).toLocaleString("fr-FR")}.</>}
+      <div className="mx-auto max-w-[2400px] space-y-4 px-4 py-4 md:px-6">
+        {/* En-tête réduit */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 px-5 py-3 text-white shadow-lg">
+          <Database className="h-5 w-5 text-blue-200" aria-hidden />
+          <h1 className="text-xl font-extrabold tracking-tight">Base complète</h1>
+          <p className="min-w-0 flex-1 text-xs text-blue-100/85">
+            Base de sites unique GRID + Carburant : Gestion des sites + Configuration Fuel + Pilotage GRID, mise à jour chaque nuit.
           </p>
+          {s?.derniere_synchro && (
+            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-blue-100">
+              Dernière synchro : {new Date(s.derniere_synchro.cree_le).toLocaleString("fr-FR")}
+            </span>
+          )}
         </div>
 
-        <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-          {/* Synthèse (gauche) */}
-          <aside className="space-y-4 self-start rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-4" aria-label="Synthèse de la base">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Synthèse</h2>
-              {synthQ.isFetching && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
-            </div>
-            {synthQ.isError && <p className="text-sm text-rose-700">{errMsg(synthQ.error)}</p>}
-            {s && (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    ["Sites", s.total, null],
-                    ["À valider", s.a_valider, "a_valider"],
-                    ["Avec cuves", s.avec_cuves, "avec_cuves"],
-                    ["Avec données Pilotage", s.avec_pilotage, "avec_pilotage"],
-                  ].map(([l, n, k]) => (
-                    <button key={l as string} type="button" disabled={!k} aria-pressed={!!k && filtres[k as string] === "1"}
-                      onClick={() => k && filtrer(k as string, filtres[k as string] === "1" ? "all" : "1")}
-                      className={`rounded-xl border p-2 text-left transition ${k && filtres[k as string] === "1" ? "border-blue-500 bg-blue-50" : "border-slate-200 hover:bg-slate-50"} disabled:cursor-default`}>
+        {/* KPIs de synthèse (cliquables = filtres) */}
+        <section aria-label="Synthèse de la base" className="space-y-3">
+          {synthQ.isError && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errMsg(synthQ.error)}</p>}
+          {!s && synthQ.isLoading && <p className="text-sm text-slate-500"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Chargement de la synthèse…</p>}
+          {s && (
+            <>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                {([
+                  ["Sites", s.total.toLocaleString("fr-FR"), null, ""],
+                  ["À valider", s.a_valider.toLocaleString("fr-FR"), "a_valider", s.a_valider > 0 ? "text-amber-700" : ""],
+                  ["Avec cuves", s.avec_cuves.toLocaleString("fr-FR"), "avec_cuves", ""],
+                  ["Capacité totale des cuves", s.capacite_totale_l === null ? "—" : `${nf(s.capacite_totale_l)} L`, null, ""],
+                  ["Avec données Pilotage", s.avec_pilotage.toLocaleString("fr-FR"), "avec_pilotage", ""],
+                  ["Avec contrat", s.avec_contrat.toLocaleString("fr-FR"), null, ""],
+                ] as [string, string, string | null, string][]).map(([l, v, k, c]) => {
+                  const on = !!k && filtres[k] === "1";
+                  return (
+                    <button key={l} type="button" disabled={!k} aria-pressed={k ? on : undefined}
+                      onClick={() => k && filtrer(k, on ? "all" : "1")}
+                      className={`rounded-2xl border bg-white p-3 text-left shadow-sm transition ${on ? "border-blue-500 ring-2 ring-blue-200" : "border-slate-200 enabled:hover:border-blue-300"} disabled:cursor-default`}>
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</p>
-                      <p className={`text-xl font-bold tabular-nums ${l === "À valider" && (n as number) > 0 ? "text-amber-700" : "text-slate-900"}`}>{(n as number).toLocaleString("fr-FR")}</p>
+                      <p className={`mt-0.5 text-2xl font-bold tabular-nums ${c || "text-slate-900"}`}>{v}</p>
+                      {k && <p className="text-[10px] text-slate-400">{on ? "Filtre actif · cliquer pour retirer" : "Cliquer pour filtrer"}</p>}
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setRepartitions((x) => !x)} aria-expanded={repartitions}
+                  className="text-xs font-semibold text-blue-700 hover:underline">
+                  {repartitions ? "Masquer les répartitions" : "Afficher les répartitions (GE, raccordement, tarif, porteur…)"}
+                </button>
+                {synthQ.isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+              </div>
+              {repartitions && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <Bloc titre="Statut GE" data={s.par_statut_ge} filtre="statut_ge" actif={filtres.statut_ge ?? "all"} onFiltre={filtrer}
+                    libelle={(k) => STATUT_GE_LABELS[k as StatutGe] ?? k} />
+                  <Bloc titre="Raccordement réseau" data={s.par_raccordement} filtre="raccordement" actif={filtres.raccordement ?? "all"} onFiltre={filtrer} />
+                  <Bloc titre="Tarif Senelec" data={s.par_tarif} filtre="tarif" actif={filtres.tarif ?? "all"} onFiltre={filtrer} />
+                  <Bloc titre="Porteur de la facture" data={s.par_porteur} filtre="porteur" actif={filtres.porteur ?? "all"} onFiltre={filtrer} />
+                  <Bloc titre="Fuel Sensor" data={s.par_fuel_sensor} filtre="fuel_sensor" actif={filtres.fuel_sensor ?? "all"} onFiltre={filtrer}
+                    libelle={(k) => SENSOR[k] ?? k} />
+                  <Bloc titre="Gardiennage" data={s.par_gardiennage} filtre="gardiennage" actif={filtres.gardiennage ?? "all"} onFiltre={filtrer} />
+                  <Bloc titre="Scope" data={s.par_scope} filtre="scope" actif={filtres.scope ?? "all"} onFiltre={filtrer} libelle={(k) => SCOPE[k] ?? k} />
+                  <Bloc titre="Origine" data={s.par_origine} filtre="origine" actif={filtres.origine ?? "all"} onFiltre={filtrer}
+                    libelle={(k) => (k === "Gestion des sites" ? k : ORIGINE[k] ?? k)} />
                 </div>
-                <p className="text-xs text-slate-500">Capacité totale des cuves : <strong>{s.capacite_totale_l === null ? "—" : `${nf(s.capacite_totale_l)} L`}</strong></p>
-                <Bloc titre="Statut GE" data={s.par_statut_ge} filtre="statut_ge" actif={filtres.statut_ge ?? "all"} onFiltre={filtrer}
-                  libelle={(k) => STATUT_GE_LABELS[k as StatutGe] ?? k} />
-                <Bloc titre="Raccordement réseau" data={s.par_raccordement} filtre="raccordement" actif={filtres.raccordement ?? "all"} onFiltre={filtrer} />
-                <Bloc titre="Tarif Senelec" data={s.par_tarif} filtre="tarif" actif={filtres.tarif ?? "all"} onFiltre={filtrer} />
-                <Bloc titre="Porteur de la facture" data={s.par_porteur} filtre="porteur" actif={filtres.porteur ?? "all"} onFiltre={filtrer} />
-                <Bloc titre="Fuel Sensor" data={s.par_fuel_sensor} filtre="fuel_sensor" actif={filtres.fuel_sensor ?? "all"} onFiltre={filtrer}
-                  libelle={(k) => SENSOR[k] ?? k} />
-                <Bloc titre="Gardiennage" data={s.par_gardiennage} filtre="gardiennage" actif={filtres.gardiennage ?? "all"} onFiltre={filtrer} />
-                <Bloc titre="Scope" data={s.par_scope} filtre="scope" actif={filtres.scope ?? "all"} onFiltre={filtrer} libelle={(k) => SCOPE[k] ?? k} />
-                <Bloc titre="Origine" data={s.par_origine} filtre="origine" actif={filtres.origine ?? "all"} onFiltre={filtrer}
-                  libelle={(k) => (k === "Gestion des sites" ? k : ORIGINE[k] ?? k)} />
-              </>
-            )}
-            {!s && synthQ.isLoading && <p className="text-sm text-slate-500"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Chargement…</p>}
-          </aside>
+              )}
+            </>
+          )}
+        </section>
 
-          {/* Tableau (droite) */}
+        {/* Tableau pleine largeur */}
           <section className="min-w-0 space-y-3 rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm" aria-label="Liste des sites">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[240px] flex-1">
@@ -388,7 +481,7 @@ export default function BaseCompletePage() {
             {pageQ.data && total === 0 && <p className="p-6 text-center text-sm text-slate-500">Aucun site ne correspond aux filtres.</p>}
 
             {pageQ.data && total > 0 && (
-              <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200">
+              <div className="max-h-[calc(100vh-150px)] min-h-[420px] overflow-auto rounded-xl border border-slate-200">
                 <table className="min-w-max text-xs">
                   <thead className="sticky top-0 z-10">
                     <tr>
@@ -442,17 +535,30 @@ export default function BaseCompletePage() {
               </div>
             )}
 
-            {pageQ.data && total > PAGE_SIZE && (
-              <nav className="flex items-center justify-end gap-2 text-sm" aria-label="Pagination">
+            {pageQ.data && total > 0 && (
+              <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label="Pagination">
+                <label className="mr-auto flex items-center gap-2 text-slate-600">
+                  Lignes par page
+                  <select value={taille} onChange={(e) => setTaille(Number(e.target.value))}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-2 outline-none focus:ring-4 focus:ring-blue-100">
+                    {TAILLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                  <span className="text-slate-400">
+                    {((page - 1) * taille + 1).toLocaleString("fr-FR")}–{Math.min(page * taille, total).toLocaleString("fr-FR")} sur {total.toLocaleString("fr-FR")}
+                  </span>
+                </label>
+                <button type="button" disabled={page <= 1} onClick={() => setPage(1)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 disabled:opacity-40" aria-label="Première page">«</button>
                 <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Précédent</button>
                 <span className="text-slate-600">Page {page} / {pages}</span>
                 <button type="button" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Suivant</button>
+                <button type="button" disabled={page >= pages} onClick={() => setPage(pages)}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 disabled:opacity-40" aria-label="Dernière page">»</button>
               </nav>
             )}
           </section>
-        </div>
       </div>
       <FicheDialog siteId={fiche} onClose={() => setFiche(null)} />
       {importOuvert && <ImportDialog onClose={() => setImportOuvert(false)} />}

@@ -42,6 +42,51 @@ export interface SiteBase {
   pg_ttc_moyen_12m: number | null;
   pg_mois: string | null;
   pg_mois_complet: string | null;
+  pg_ht_dernier_mois: number | null;
+  pg_kwh_dernier_mois: number | null;
+  pg_region: string | null;
+  pg_changement_contrat: boolean | null;
+  /** Autres champs de Gestion des sites. */
+  ordered_site_type: string | null;
+  installed_site_type: string | null;
+  analysis_load: number | null;
+  batch_operational: string | null;
+  modernized: boolean | null;
+  transformer_capacity: number | null;
+  indoor_billed_outdoor: boolean | null;
+  not_yet_solarized: boolean | null;
+  solarization_date: string | null;
+  target_mapping_key: string | null;
+  load_comment_category: string | null;
+  energy_desk_comment: string | null;
+  meter_status: string | null;
+  /** Lu en direct dans la Configuration Fuel (comme le Suivi Conso) : bloc INVENTAIRE et GE du dernier fichier Base GE,
+   *  statut de fiabilité du Fuel Sensor (fichier « Fiabilité capteurs »). Ni tri ni filtre sur ces colonnes. */
+  inv_statut_facturation: string | number | null;
+  inv_batch_operationnel: string | number | null;
+  inv_ville: string | number | null;
+  inv_zone_urbain_rural: string | number | null;
+  inv_type_site: string | number | null;
+  inv_region: string | number | null;
+  inv_typologie_reelle: string | number | null;
+  inv_typo_simple: string | number | null;
+  inv_typologie_facturee: string | number | null;
+  inv_typologie_facturee_standard: string | number | null;
+  inv_details_typologie_facturee_standard: string | number | null;
+  inv_statut_facture_ge: string | number | null;
+  inv_typologie_cible: string | number | null;
+  inv_puissance_contractuelle: string | number | null;
+  inv_indoor_outdoor: string | number | null;
+  inv_on_grid: string | number | null;
+  inv_priorite: string | number | null;
+  inv_categorie: string | number | null;
+  inv_site_class: string | number | null;
+  fuel_sensor_fiable: string | null;
+  ge_type: string | null;
+  ge_fabricant: string | null;
+  ge_puissance_kva: number | null;
+  batterie_ah: number | null;
+  base_ge_fichier: string | null;
 }
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
@@ -73,8 +118,6 @@ export interface Synthese {
 export interface FicheSite extends SiteBase {
   sources: Record<string, { source: string; date: string }>;
   champs_manuels: string[];
-  analysis_load: number | null;
-  energy_desk_comment: string | null;
   statut_ge_source: string;
   statut_ge_motif: string;
   contrats: { numero_compte_contrat: string; first_seen_at: string; last_seen_at: string; source_filename: string | null }[];
