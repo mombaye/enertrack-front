@@ -3,7 +3,7 @@
 // chacun découpé en rubriques. Le Sidebar ne fait qu'afficher cette structure.
 import type { ReactNode } from "react";
 import {
-  AlertTriangle, BarChart2, BookOpen, BrainCircuit, Building2, Calculator, ClipboardList, Coins, CreditCard, Cpu,
+  AlertTriangle, BarChart2, Database, BookOpen, BrainCircuit, Building2, Calculator, ClipboardList, Coins, CreditCard, Cpu,
   DollarSign, FileCheck, FileSearch, FileText, FileX, Fuel, Home, LayoutDashboard, Leaf, ListChecks, MapPin, Receipt,
   Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
@@ -80,6 +80,7 @@ export const ADMINISTRATION: NavLien[] = [
   { to: "/users", icon: <User />, label: "Utilisateurs", adminOnly: true },
   { to: "/billing/sonatel/config", icon: <Settings2 />, label: "Config Sonatel", adminOnly: true },
   { to: "/admin/sites", icon: <Building2 />, label: "Gestion des sites", adminOnly: true },
+  { to: "/admin/base-complete", icon: <Database />, label: "Base complète", adminOnly: true },
 ];
 
 /** Menu réduit du rôle Back Office : pas d'accès aux modules financiers ni à la certification. */
