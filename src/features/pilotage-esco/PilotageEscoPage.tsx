@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CircleCheck, CircleHelp, Clock, Gauge, Loader2, Search } from "lucide-react";
-import { useFocus } from "@/layouts/focus";
+import { BasculeFocus, useFocus } from "@/layouts/focus";
 import { fetchAccueil, fetchTickets, type Accueil, type FiltresTickets, type NonDispo, type SourceFraicheur, type Ticket } from "./api";
 import TicketDialog from "./TicketDialog";
 
@@ -226,7 +226,10 @@ export default function PilotageEscoPage() {
           </h1>
           <p className="text-sm text-slate-500">MVP0 : chiffres déjà calculés par la plateforme, sans nouveau calcul. « non disponible » = pas encore de source.</p>
         </div>
-        {d && <span className="text-xs text-slate-400">Mis à jour le {new Date(d.genere_le).toLocaleString("fr-FR")}</span>}
+        <div className="flex flex-col items-end gap-1">
+          <BasculeFocus />
+          {d && <span className="text-xs text-slate-400">Mis à jour le {new Date(d.genere_le).toLocaleString("fr-FR")}</span>}
+        </div>
       </header>
 
       {q.isError && (

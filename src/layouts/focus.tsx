@@ -1,6 +1,6 @@
 // Bascule globale GRID / Fuel (MVP0 Pilotage ESCO, 21/12/2026) : met au premier plan le pilotage GRID ou Fuel.
-// Mémorisée par utilisateur sur ce navigateur ; « Tout » = vue complète (défaut). Le menu n'affiche que le domaine choisi,
-// mais l'écran ouvert reste toujours visible ; l'accueil Pilotage ESCO filtre ses blocs.
+// Mémorisée par utilisateur sur ce navigateur ; « Tout » = vue complète (défaut). Placée dans l'en-tête de la page
+// Pilotage ESCO seulement (21/12/2026 : pas de bandeau sur les autres pages, menu inchangé) ; elle filtre les blocs de cette page.
 import { useSyncExternalStore } from "react";
 import { Fuel, Layers, Zap } from "lucide-react";
 

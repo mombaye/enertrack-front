@@ -6,7 +6,6 @@ import camusatLogo from "@/assets/images/camusat-logo.png";
 import { useAuth } from "@/auth/AuthContext";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
-import { useFocus } from "./focus";
 import { ACCUEIL, ADMINISTRATION, BO_LIENS, DOMAINES, domaineCourant, type NavDomaine, type NavLien } from "./navigation";
 
 const W  = 272;
@@ -262,7 +261,6 @@ function Inner({
   const isBo = role === "bo";
   const admin = useMemo(() => ADMINISTRATION.filter((l) => !l.adminOnly || role === "admin"), [role]);
   const domaines = useDomainesOuverts();
-  const focus = useFocus();
   // Le lien de l'écran ouvert reste visible dans le menu (ex. une page FUEL sous les 22 liens GRID).
   const navRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
@@ -360,7 +358,7 @@ function Inner({
         ) : (
           <>
             <Bloc liens={ACCUEIL} collapsed={isCol} />
-            {DOMAINES.filter((d) => focus === "TOUT" || d.id === focus || d.id === domaineCourant(pathname)).map((d) => (
+            {DOMAINES.map((d) => (
               <DomaineMenu key={d.id} domaine={d} collapsed={isCol} ouvert={domaines.ouvert(d.id)} basculer={() => domaines.basculer(d.id)} />
             ))}
             {admin.length > 0 && <Bloc titre="Administration" liens={admin} collapsed={isCol} />}
