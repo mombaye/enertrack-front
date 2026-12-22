@@ -5,10 +5,10 @@
 // à la demande, l'audit de détection GE Snowflake / ENOC. L'ancien tableau mensuel
 // « Consommation par site » (filtres, pagination et compteurs propres) est supprimé.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Droplets, Fuel, Gauge, PieChart as PieChartIcon, Users } from "lucide-react";
-import { type FuelConsommationResponse, type FuelGeDetectionFilter } from "@/services/fuelTracking";
+import { type FuelConsommationResponse, type FuelConsommationSources, type FuelGeDetectionFilter } from "@/services/fuelTracking";
 import { KpiCard, Modal, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { ConsoComparaisonSection } from "./ConsoComparaisonSection";
@@ -292,8 +292,13 @@ export function ConsommationSheet({
   data,
   loading,
   stickyTop = 0,
+  periodPicker,
+  sources,
 }: {
   period: ConsoPeriod;
+  /** Sélecteur de période et état des sources, affichés dans le bandeau de l'écran (22/12/2026). */
+  periodPicker?: ReactNode;
+  sources?: FuelConsommationSources;
   data: FuelConsommationResponse | undefined;
   loading: boolean;
   stickyTop?: number;
@@ -306,7 +311,7 @@ export function ConsommationSheet({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
 
-      <ConsoComparaisonSection period={period} />
+      <ConsoComparaisonSection period={period} periodPicker={periodPicker} sources={sources} />
     </div>
   );
 }

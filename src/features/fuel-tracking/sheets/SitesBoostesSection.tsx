@@ -8,8 +8,6 @@ import { FT } from "../theme";
 
 const VIOLET = "#6B3FC2";
 const L = (v: number | null | undefined) => (v === null || v === undefined ? "n.d." : `${Math.round(v).toLocaleString("fr-FR")} L`);
-const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-const mois = (m: string) => { const [y, n] = m.split("-").map(Number); return `${MOIS[n - 1]} ${y}`; };
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -21,8 +19,10 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
   );
 }
 
-export function SitesBoostesSection({ debut, fin }: { debut?: string; fin?: string }) {
-  const [open, setOpen] = useState(false);
+/** `fixe` (onglet « Sites boostés », 22/12/2026) : contenu affiché directement, titre simple sans repli. */
+export function SitesBoostesSection({ debut, fin, defaultOpen = false, fixe = false }: { debut?: string; fin?: string; defaultOpen?: boolean; fixe?: boolean }) {
+  const [ouvert, setOpen] = useState(defaultOpen || fixe);
+  const open = fixe || ouvert;
   const [tous, setTous] = useState(false);
   const q = useQuery({
     queryKey: ["fuel", "sites-boostes", debut, fin],
@@ -33,18 +33,24 @@ export function SitesBoostesSection({ debut, fin }: { debut?: string; fin?: stri
   const d = q.data;
   const th = { padding: "4px 8px", fontSize: 11, fontWeight: 800, color: FT.textMid, textAlign: "right" as const, borderBottom: `2px solid ${FT.border}`, whiteSpace: "nowrap" as const };
   const td = { padding: "3px 8px", fontSize: 12, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
+  // Tableau des sites : en-têtes bleu nuit et contenu centré, comme le tableau détaillé (22/12/2026).
+  const thT = { padding: "9px 10px", fontSize: 11, fontWeight: 700, color: "#fff", background: "#1F3864", border: "1px solid #8EA9DB", textAlign: "center" as const, verticalAlign: "middle" as const, lineHeight: 1.25 };
+  const tdT = { padding: "8px 10px", fontSize: 12.5, textAlign: "center" as const, verticalAlign: "middle" as const, fontVariantNumeric: "tabular-nums" as const, borderBottom: `1px solid ${FT.border}` };
+  const n0 = (v: number) => Math.round(v).toLocaleString("fr-FR");
   const nd = <span style={{ color: FT.textSub }} title="Suivi des boosts (SUIVI_BOOST) non fourni">n.d.</span>;
   const lignes: SiteBoosteLigne[] = d ? (tous ? d.rows : d.top10) : [];
   const maxReg = Math.max(1, ...(d?.regions.map((r) => r.conso_boost_l) ?? [1]));
 
   return (
     <section aria-label="Sites boostés (GE mobiles)" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, padding: "10px 14px" }}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+      {fixe ? (
+        <div style={{ fontSize: 14, fontWeight: 800, color: FT.navy }}>Sites boostés par GE mobile — pertes d'exploitation des sites solaires défaillants</div>
+      ) : <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", background: "transparent", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}>
         <span aria-hidden style={{ fontSize: 12, color: VIOLET }}>{open ? "▾" : "▸"}</span>
         <span style={{ fontSize: 14, fontWeight: 800, color: FT.text }}>Sites boostés (GE mobiles)</span>
         <span style={{ fontSize: 11.5, color: FT.textSub }}>sites sans GE fixe qui ont reçu du carburant · perte d'exploitation — sites solaires défaillants</span>
-      </button>
+      </button>}
       {open && (
         <div style={{ marginTop: 10, display: "grid", gap: 12 }}>
           {q.isLoading && <div role="status" style={{ fontSize: 12, color: FT.textSub }}>Chargement des sites boostés…</div>}
@@ -80,20 +86,13 @@ export function SitesBoostesSection({ debut, fin }: { debut?: string; fin?: stri
                   </table>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, fontWeight: 800, color: FT.text, marginBottom: 4 }}>Tendance sur 6 mois (carburant reçu, ENOC)</div>
-                  <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                    <thead><tr><th style={{ ...th, textAlign: "left" }}>Mois</th><th style={th}>Sites</th><th style={th}>Carburant reçu</th></tr></thead>
-                    <tbody>
-                      {d.tendance.map((t) => (
-                        <tr key={t.mois}><td style={{ ...td, textAlign: "left" }}>{mois(t.mois)}</td><td style={td}>{t.sites ?? "n.d."}</td><td style={td}>{L(t.carburant_recu_l)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {d.anomalies.length > 0 && (
-                    <div style={{ marginTop: 8, fontSize: 12 }}>
-                      <div style={{ fontWeight: 800, color: FT.text }}>Anomalies</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 800, color: FT.text, marginBottom: 4 }}>Anomalies à corriger</div>
+                  {d.anomalies.length === 0 ? <div style={{ fontSize: 12, color: FT.textSub }}>Aucune anomalie sur la période.</div> : (
+                    <div style={{ display: "grid", gap: 6 }}>
                       {d.anomalies.map((a) => (
-                        <div key={a.type} style={{ color: FT.textMid }}><b style={{ color: "#B7791F" }}>{a.type}</b> ({a.sites.length}) : {a.sites.join(", ")}</div>
+                        <div key={a.type} style={{ fontSize: 12, color: FT.textMid, padding: "8px 10px", borderRadius: 10, background: FT.slateL }}>
+                          <b style={{ color: "#B7791F" }}>{a.type}</b> ({a.sites.length}) : {a.sites.join(", ")}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -111,34 +110,38 @@ export function SitesBoostesSection({ debut, fin }: { debut?: string; fin?: stri
                   )}
                 </div>
                 <div style={{ overflowX: "auto" }}>
-                  <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 980 }}>
+                  <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 820 }}>
                     <thead>
-                      <tr>
-                        <th style={{ ...th, textAlign: "left" }}>Site</th><th style={{ ...th, textAlign: "left" }}>Région</th><th style={{ ...th, textAlign: "left" }}>Type</th>
-                        <th style={th}>Apports ENOC</th><th style={th}>Boosts</th><th style={th}>GE mobile(s)</th>
-                        <th style={th}>Carburant entré</th><th style={th}>Carburant laissé</th><th style={th}>Conso boost</th>
-                        <th style={th}>Heures</th><th style={th}>kWh</th><th style={th}>L/kWh</th><th style={th}>Théorique</th>
-                        <th style={{ ...th, textAlign: "left" }}>Statut</th><th style={{ ...th, textAlign: "left" }}>Anomalies</th>
-                      </tr>
+                      <tr>{["Site", "Région", "Carburant entré (L)", "Laissé dans le GE mobile (L)", "Conso boost (L)", "GE mobile", "Contrôle boost"].map((h) => <th key={h} style={thT}>{h}</th>)}</tr>
                     </thead>
                     <tbody>
-                      {lignes.map((r) => (
-                        <tr key={r.site_id}>
-                          <td style={{ ...td, textAlign: "left", fontWeight: 700 }} title={r.tickets.join(", ")}>{r.site_id}{r.site_name ? <span style={{ color: FT.textSub, fontWeight: 400 }}> · {r.site_name}</span> : null}</td>
-                          <td style={{ ...td, textAlign: "left" }}>{r.region ?? <span style={{ color: FT.textSub }}>—</span>}</td>
-                          <td style={{ ...td, textAlign: "left" }}>{r.sous_palier}</td>
-                          <td style={td} title={`livré ${L(r.livre_l)} · ajouts ${L(r.ajout_l)} · retraits ${L(r.retrait_l)}`}>{r.nb_apports}</td>
-                          <td style={td}>{r.nb_boosts ?? nd}</td><td style={td}>{r.ge_mobiles ?? nd}</td>
-                          <td style={td}>{L(r.fuel_entre_l)}</td>
-                          <td style={td}>{r.fuel_laisse_l == null ? <span style={{ color: FT.textSub }} title="Non renseigné (pas de suivi des boosts) : compté 0">n.d.</span> : L(r.fuel_laisse_l)}</td>
-                          <td style={{ ...td, fontWeight: 800, color: VIOLET }}>{L(r.conso_boost_l)}</td>
-                          <td style={td}>{r.heures ?? nd}</td><td style={td}>{r.kwh ?? nd}</td><td style={td}>{r.l_par_kwh ?? nd}</td><td style={td}>{r.theorique_l ?? nd}</td>
-                          <td style={{ ...td, textAlign: "left", fontSize: 11, color: FT.textSub }}>{r.statut}</td>
-                          <td style={{ ...td, textAlign: "left", fontSize: 11, color: "#B7791F" }}>{r.anomalies.join(", ") || "—"}</td>
-                        </tr>
-                      ))}
+                      {lignes.map((r, k) => {
+                        const controlable = r.heures != null && r.theorique_l != null;
+                        return (
+                          <tr key={r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
+                            <td style={{ ...tdT, fontWeight: 700 }} title={r.tickets.join(", ")}>{r.site_id}{r.site_name ? <div style={{ color: FT.textSub, fontWeight: 400, fontSize: 11.5 }}>{r.site_name}</div> : null}</td>
+                            <td style={tdT}>{r.region ?? <span style={{ color: FT.textSub }}>—</span>}</td>
+                            <td style={tdT} title={`livré ${L(r.livre_l)} · ajouts ${L(r.ajout_l)} · retraits ${L(r.retrait_l)}`}>{n0(r.fuel_entre_l)}</td>
+                            <td style={tdT}>{r.fuel_laisse_l == null ? <span style={{ color: FT.textSub }}>à renseigner</span> : n0(r.fuel_laisse_l)}</td>
+                            <td style={{ ...tdT, fontWeight: 800, color: VIOLET }}>{n0(r.conso_boost_l)}</td>
+                            <td style={{ ...tdT, whiteSpace: "nowrap" }}>{r.ge_mobiles ?? <span style={{ color: FT.textSub }}>à renseigner</span>}</td>
+                            <td style={{ ...tdT, whiteSpace: "nowrap", color: controlable ? FT.text : FT.textSub }}>{controlable ? r.statut : "Non contrôlable — suivi boost absent"}</td>
+                          </tr>
+                        );
+                      })}
+                      <tr>
+                        <td colSpan={2} style={{ ...tdT, fontWeight: 800, background: "#FFF2CC" }}>Total · {d.rows.length.toLocaleString("fr-FR")} sites</td>
+                        <td style={{ ...tdT, fontWeight: 800, background: "#FFF2CC" }}>{n0(d.rows.reduce((t, r) => t + r.fuel_entre_l, 0))}</td>
+                        <td style={{ ...tdT, fontWeight: 800, background: "#FFF2CC" }}>{d.rows.some((r) => r.fuel_laisse_l != null) ? n0(d.rows.reduce((t, r) => t + (r.fuel_laisse_l ?? 0), 0)) : ""}</td>
+                        <td style={{ ...tdT, fontWeight: 800, background: "#FFF2CC", color: VIOLET }}>{d.kpis.conso_boost_l == null ? "n.d." : n0(d.kpis.conso_boost_l)}</td>
+                        <td colSpan={2} style={{ ...tdT, background: "#FFF2CC" }} />
+                      </tr>
                     </tbody>
                   </table>
+                </div>
+                <div style={{ fontSize: 12, color: FT.textMid, marginTop: 8, lineHeight: 1.45 }}>
+                  Quand le suivi des boosts sera importé (ID du GE mobile, kVA, compteurs, carburant trouvé / introduit / laissé), la colonne « Contrôle boost » comparera le carburant brûlé
+                  au théorique F0 × kVA × cos φ × h + F1 × kWh (tolérance −30 % / +15 %). Cible : le GE mobile suivi comme une cuve mobile.
                 </div>
               </div>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: FT.textSub, lineHeight: 1.5 }}>

@@ -139,7 +139,7 @@ export default function FuelTrackingPage() {
   const [headerHeight, setHeaderHeight] = useState(0);
 
   // Suivis Stock et Commande Fuel (22/12/2026) n'affichent pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
-  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE";
+  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE" && activeTab !== "CONSOMMATION";
   useEffect(() => {
     const el = headerRef.current;
     if (!el) { setHeaderHeight(0); return; }
@@ -276,13 +276,6 @@ export default function FuelTrackingPage() {
             <div style={{ flex: 1 }} />
 
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {activeTab === "CONSOMMATION" && <ConsoPeriodPicker value={consoPeriod} onChange={setConsoPeriod} />}
-              {activeTab === "CONSOMMATION" && (
-                <button type="button" onClick={() => { void qc.invalidateQueries({ queryKey: ["consommations"] }); void qc.invalidateQueries({ queryKey: ["conso-periods"] }); void qc.invalidateQueries({ queryKey: ["conso-sante"] }); }}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 800, padding: "7px 12px", borderRadius: 9, border: "none", background: "#1D5FE0", color: "#fff", cursor: "pointer" }}>
-                  <RefreshCw size={14} aria-hidden className={consoFetching ? "ft-spin" : ""} /> Actualiser
-                </button>
-              )}
               {activeTab === "DASHBOARD" && (
                 <div title="Mois des indicateurs mensuels (tendance du Dashboard, couverture GE)" style={{ display: "flex", alignItems: "center", gap: 7, border: `1px solid ${FT.border}`, background: FT.slateL, borderRadius: 9, padding: "5px 10px" }}>
                   <Calendar size={14} color={FT.textSub} aria-hidden />
@@ -306,7 +299,7 @@ export default function FuelTrackingPage() {
                   />
                 </div>
               )}
-              {activeTab !== "CONSOMMATION" && <button
+              {<button
                 type="button"
                 onClick={() => { consommationQ.refetch(); qc.invalidateQueries(); }}
                 title="Rafraîchir toutes les données"
@@ -342,6 +335,8 @@ export default function FuelTrackingPage() {
           <div className="ft-fade">
             <ConsommationSheet
               period={consoPeriod}
+              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={setConsoPeriod} />}
+              sources={consommationQ.data?.sources}
               data={consommationQ.data}
               loading={consommationQ.isLoading}
               stickyTop={headerHeight}

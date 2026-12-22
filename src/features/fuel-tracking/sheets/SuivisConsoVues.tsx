@@ -1,0 +1,1393 @@
+// Maquette « Suivis Consommations » (dossier SPEC_EnerTrack_Addendum, v1.1 du 17/12/2026), demandes du 18/12/2026 :
+// même structure, mêmes blocs et mêmes KPI que la maquette ; seul le design (couleurs, polices) est celui de l'application.
+// Aucune règle de calcul ici : chaque chiffre est une valeur de l'API, ou un comptage / une somme / une différence de ces
+// valeurs. Une valeur absente s'affiche « n.d. », jamais 0. Ce que la maquette montre sans source dans EnerTrack (actions,
+// circuit des pertes, gel J+3, prix du litre…) est affiché avec la mention « non disponible ».
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import type { ConsoResponse, ConsoRow, DroitsFuel, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
+import { FT } from "../theme";
+import { Fleche } from "./VueEnsemble";
+
+type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefined;
+
+// ─────────────────────────────── utilitaires d'affichage ───────────────────────────────
+export const fr = (v: number | null | undefined, unite = "L", dec = 0) =>
+  v === null || v === undefined || !Number.isFinite(v) ? "n.d."
+    : `${v.toLocaleString("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec })}${unite ? ` ${unite}` : ""}`;
+const signe = (v: number | null | undefined, unite = "L", dec = 0) => (v == null || !Number.isFinite(v) ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fr(Math.abs(v), unite, dec)}`);
+const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)} %` : "n.d.");
+const pct1 = (n: number, d: number) => (d ? `${((100 * n) / d).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : "n.d.");
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+export const moisLib = (m: string | null | undefined) => (m && /^\d{4}-\d{2}/.test(m) ? `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}` : null);
+const dateFr = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "n.d.");
+
+export const card: CSSProperties = { border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, padding: "12px 14px" };
+const th: CSSProperties = { textAlign: "left", fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, whiteSpace: "nowrap" };
+const td: CSSProperties = { fontSize: 12.5, padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, color: FT.text, verticalAlign: "top" };
+const num: CSSProperties = { ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+const lien: CSSProperties = { fontWeight: 800, color: FT.blue, background: "none", border: "none", cursor: "pointer", padding: 0, fontSize: 12.5 };
+const grid = (min = 200): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 10 });
+const pill = (actif: boolean): CSSProperties => ({ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999, border: `1px solid ${actif ? FT.navy : FT.border}`, background: actif ? FT.navy : FT.card, color: actif ? "#fff" : FT.textMid, cursor: "pointer" });
+const bouton = (actif: boolean, principal = false): CSSProperties => ({ flex: "1 1 140px", minHeight: 40, borderRadius: 10, fontWeight: 700, fontSize: 13,
+  border: actif ? (principal ? "none" : `1px solid ${FT.navy}`) : `1px solid ${FT.border}`, background: actif ? (principal ? FT.navy : FT.card) : FT.cardAlt,
+  color: actif ? (principal ? "#fff" : FT.navy) : FT.textSub, cursor: actif ? "pointer" : "not-allowed" });
+
+function Titre({ children, sub, right }: { children: ReactNode; sub?: ReactNode; right?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap" }}>
+      <div>
+        <div style={{ fontSize: 14, fontWeight: 800, color: FT.text }}>{children}</div>
+        {sub && <div style={{ fontSize: 12, color: FT.textSub, marginTop: 2 }}>{sub}</div>}
+      </div>
+      {right}
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub, tone = FT.navy }: { label: string; value: string; sub?: ReactNode; tone?: string }) {
+  return (
+    <div style={{ ...card, minWidth: 0 }}>
+      <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 800, color: tone, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+      {sub && <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Note({ children, tone = FT.blueL }: { children: ReactNode; tone?: string }) {
+  return <div role="note" style={{ ...card, boxShadow: "none", background: tone, fontSize: 12.5, color: FT.textMid }}>{children}</div>;
+}
+
+function Badge({ statut }: { statut: string | null | undefined }) {
+  const s = statut === "CERTIFIE" ? { t: "Certifié", c: FT.green, b: FT.greenL } : statut === "NON_CERTIFIE" ? { t: "Non certifié", c: FT.red, b: FT.redL }
+    : { t: "Non calculable", c: FT.textMid, b: FT.cardAlt };
+  return <span style={{ padding: "1px 8px", borderRadius: 999, background: s.b, color: s.c, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{s.t}</span>;
+}
+
+/** Valeurs d'un site lues dans la ligne de l'API (aucun calcul de règle). */
+export function valeursSite(r: ConsoRow) {
+  const av = r.analyse_variation, rv = r.ravitaillement, et = r.estimation_theorique;
+  const theo = av?.conso_theorique_retenue_l ?? null;
+  const retenue = av?.variation_l ?? null;                                        // conso retenue (pertes qualifiées déduites)
+  const pertesQ = rv && (rv.vole_retenu_l != null || rv.vidange_retenu_l != null) ? (rv.vole_retenu_l ?? 0) + (rv.vidange_retenu_l ?? 0) : null;
+  const brute = retenue == null ? null : retenue + (pertesQ ?? 0);                 // variation avant déduction des pertes
+  const pertesP = rv && (rv.vole_l != null || rv.fuite_l != null) ? (rv.vole_l ?? 0) + (rv.fuite_l ?? 0) : null;   // vols / fuites ENOC
+  return {
+    theo, retenue, brute, pertesQ, pertesP, ecart: av?.certification?.ecart_l ?? (theo != null && retenue != null ? theo - retenue : null),
+    seuil: av?.certification?.seuil_l ?? av?.tolerance_l ?? null, statut: av?.certification?.statut ?? null, motif: av?.certification?.motif ?? av?.alerte_motif ?? null,
+    region: r.inventaire?.region ?? r.zone ?? null, typeGe: et?.type_ge ?? r.modele_ge ?? null, kw: et?.prp_kw?.[0] ?? null,
+    heures: et?.tm_retenu_h ?? r.cph?.runtime_h ?? null, srcH: et?.tm_source ?? r.cph?.runtime_source ?? null, cph: et?.cph_l_h ?? r.cph?.cph_l_h ?? null,
+  };
+}
+
+function csv(nom: string, entetes: string[], lignes: Array<Array<string | number | null | undefined>>) {
+  const esc = (x: string | number | null | undefined) => { const t = x == null ? "" : String(x); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const blob = new Blob(["﻿" + [entetes, ...lignes].map((l) => l.map(esc).join(";")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ─────────────────────────────── En-tête, bandeau « tous les sites » ───────────────────────────────
+export type VueConso = "analyste" | "analyses" | "inventaire" | "direction";
+export type OngletConso = "ensemble" | "certification" | "repartition" | "sites" | "qualifier" | "boostes";
+// Direction en premier (demande du 22/12/2026), puis les vues de travail.
+const VUES: Array<[VueConso, string]> = [["direction", "Direction"], ["analyste", "Analyste"], ["analyses", "Synthèse analyses"], ["inventaire", "Synthèse inventaire"]];
+const TITRES: Record<VueConso, string> = { analyste: "Suivi Conso Fuel", analyses: "Synthèse des 3 analyses", inventaire: "Synthèse par rubrique d'inventaire", direction: "Clôture carburant" };
+
+function SourcePill({ label, status }: { label: string; status: FuelSourceStatus | undefined }) {
+  const ok = !!status?.connected;
+  const date = status?.last_data_date ? new Date(status.last_data_date).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : null;
+  return (
+    <span title={status?.error ? `${label} : ${status.error}` : `${label} : donnée la plus récente ${date ?? "n.d."}`}
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, padding: "6px 11px", borderRadius: 999,
+               background: status === undefined ? "rgba(255,255,255,.14)" : ok ? "rgba(34,197,94,.22)" : "rgba(239,68,68,.28)" }}>
+      <span aria-hidden style={{ width: 7, height: 7, borderRadius: 7, background: status === undefined ? "#cbd5e1" : ok ? "#4ade80" : "#f87171" }} />
+      {label}{date && <span style={{ fontWeight: 500, opacity: 0.85 }}>{date}</span>}
+    </span>
+  );
+}
+
+/** Bandeau de l'écran, au design de Suivi Stock (22/12/2026) : titre du mois, période, sources, actions et vues ; puis la
+ *  barre des onglets de la vue Analyste avec leur nombre de sites. Pas de glossaire ni de texte d'aide. */
+export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onActualiser, onExport, exportBusy, periodPicker, sources, actualisation }: {
+  d: ConsoResponse | undefined; vue: VueConso; onVue: (v: VueConso) => void; onglet: OngletConso; onOnglet: (o: OngletConso) => void;
+  onglets: Array<[OngletConso, string, string | number | null]>; onActualiser: () => void; onExport: () => void; exportBusy: boolean;
+  periodPicker?: ReactNode; sources?: FuelConsommationSources; actualisation?: boolean;
+}) {
+  const mois = moisLib(d?.vue_ensemble?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
+  const per = d?.periode;
+  const sites = d?.vue_ensemble?.certification.sites ?? d?.total;
+  const action: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer" };
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <header style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px 0", display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: "1 1 320px" }}>
+            <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-.01em" }}>ESCO SN · {TITRES[vue]} — {mois}</div>
+            <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
+              {per?.personnalisee ? `Relevés du ${dateFr(per.personnalisee.releve_initial)} au ${dateFr(per.personnalisee.releve_final)}` : per ? `Du ${dateFr(per.debut)} au ${dateFr(per.fin)}` : "Période n.d."}
+              {sites != null ? ` · ${sites.toLocaleString("fr-FR")} sites` : ""}
+            </div>
+          </div>
+          {periodPicker && <div style={{ background: "#fff", borderRadius: 10, color: FT.text }}>{periodPicker}</div>}
+          <SourcePill label="Snowflake" status={sources?.snowflake} />
+          <SourcePill label="ENOC" status={sources?.enoc} />
+          <button type="button" onClick={onActualiser} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
+            {actualisation ? "Actualisation…" : "Actualiser"}
+          </button>
+          <button type="button" onClick={onExport} disabled={exportBusy} style={{ ...action, border: "none", background: "#fff", color: FT.navy }}>
+            {exportBusy ? "Export en cours…" : vue === "direction" ? "Exporter le rapport" : "Exporter la clôture"}
+          </button>
+        </div>
+        <nav aria-label="Vues Suivi Conso Fuel" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 4, borderTop: "1px solid rgba(255,255,255,.16)" }}>
+          {VUES.map(([k, lib]) => (
+            <button key={k} type="button" aria-current={vue === k ? "page" : undefined} onClick={() => onVue(k)}
+              style={{ padding: "10px 12px", border: "none", background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: 700,
+                       color: vue === k ? "#fff" : FT.textOnDarkSub, borderBottom: `3px solid ${vue === k ? "#fff" : "transparent"}` }}>
+              {lib}
+            </button>
+          ))}
+        </nav>
+      </header>
+      {vue === "analyste" && (
+        <div role="tablist" aria-label="Vue Analyste"
+          style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 4, padding: 4, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12, boxShadow: FT.shadow }}>
+          {onglets.map(([k, lib, n]) => {
+            const actif = onglet === k;
+            return (
+              <button key={k} type="button" role="tab" aria-selected={actif} onClick={() => onOnglet(k)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 9, cursor: "pointer", fontSize: 13, border: "none",
+                         fontWeight: 800, color: actif ? "#fff" : FT.textMid, background: actif ? FT.navy : "transparent" }}>
+                {lib}
+                {n != null && <span style={{ fontSize: 11.5, fontWeight: 700, padding: "1px 7px", borderRadius: 999, fontVariantNumeric: "tabular-nums",
+                                             background: actif ? "rgba(255,255,255,.2)" : FT.slateL, color: actif ? "#fff" : FT.textMid }}>
+                  {typeof n === "number" ? n.toLocaleString("fr-FR") : n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Bandeau affiché quand la liste de tous les sites n'est pas (encore) là ou qu'elle est tronquée par la borne serveur. */
+export function EtatTousSites({ loading, error, rows, total }: { loading: boolean; error: boolean; rows: ConsoRow[] | undefined; total: number | undefined }) {
+  if (loading && !rows) return <div role="status" style={{ ...card, color: FT.textSub, fontSize: 12.5 }}>Chargement de tous les sites de la période…</div>;
+  if (error && !rows) return <div role="alert" style={{ ...card, color: FT.red, fontSize: 12.5 }}>Liste des sites indisponible : cette partie ne peut pas être affichée.</div>;
+  if (rows && total != null && rows.length < total)
+    return <Note tone={FT.orangeL}>Calcul sur {rows.length.toLocaleString("fr-FR")} sites sur {total.toLocaleString("fr-FR")} (limite de 1 000 sites par lecture) : resserrer les filtres.</Note>;
+  return null;
+}
+
+// ─────────────────────────────── « Sites qui composent le chiffre » (drill) ───────────────────────────────
+export type DrillKey = "cert" | "ecart" | "neg" | "ncalc" | "vole";
+const DRILL_TITRES: Record<DrillKey, string> = { cert: "Certifiés automatiquement", ecart: "Non certifiés · écart hors seuil", neg: "Non certifiés · variation négative",
+  ncalc: "Non calculables", vole: "Quantité probablement volée" };
+
+export function drillSites(rows: ConsoRow[], key: DrillKey) {
+  const out = rows.map((r) => ({ r, v: valeursSite(r) })).filter(({ v, r }) => {
+    if (key === "cert") return v.statut === "CERTIFIE";
+    if (key === "ncalc") return v.statut === "NON_CALCULABLE" || (!v.statut && (v.theo == null || v.retenue == null));
+    if (key === "neg") return v.statut === "NON_CERTIFIE" && v.retenue != null && v.retenue < 0;
+    if (key === "ecart") return v.statut === "NON_CERTIFIE" && !(v.retenue != null && v.retenue < 0);
+    return (r.ravitaillement?.vole_l ?? 0) > 0;
+  }).map(({ r, v }) => ({ r, v, dernier: key === "vole" ? r.ravitaillement?.vole_l ?? null : v.ecart }));
+  return out.sort((a, b) => Math.abs(b.dernier ?? 0) - Math.abs(a.dernier ?? 0));
+}
+
+export function DrillSites({ cle, rows, onClose, onSite }: { cle: DrillKey; rows: ConsoRow[] | undefined; onClose: () => void; onSite: (r: ConsoRow) => void }) {
+  const [q, setQ] = useState("");
+  const [reg, setReg] = useState("");
+  const liste = useMemo(() => (rows ? drillSites(rows, cle) : []), [rows, cle]);
+  const regions = [...new Set(liste.map((x) => x.v.region).filter(Boolean) as string[])].sort();
+  const vis = liste.filter((x) => (!reg || x.v.region === reg) && (!q || `${x.r.site_id} ${x.r.site_name ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+  const dern = cle === "vole" ? "Volé (L)" : "Écart (L)";
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Sites qui composent le chiffre : ${DRILL_TITRES[cle]}`} onClick={onClose}
+      style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 60, display: "grid", placeItems: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ ...card, width: "min(880px, 100%)", maxHeight: "86vh", display: "grid", gridTemplateRows: "auto auto 1fr auto", gap: 8 }}>
+        <Titre sub={rows ? `${liste.length.toLocaleString("fr-FR")} sites` : "Chargement…"} right={<button type="button" onClick={onClose} aria-label="Fermer" style={{ ...lien, fontSize: 18, color: FT.textSub }}>×</button>}>
+          Sites qui composent le chiffre — {DRILL_TITRES[cle]}
+        </Titre>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input aria-label="Rechercher" placeholder="⌕ Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
+          <select aria-label="Région" value={reg} onChange={(e) => setReg(e.target.value)} style={{ fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }}>
+            <option value="">Région ▾</option>{regions.map((x) => <option key={x}>{x}</option>)}
+          </select>
+          <button type="button" style={pill(false)} onClick={() => csv(`sites_${cle}.csv`, ["Site", "Nom", "Région", "Théorique (L)", "Variation (L)", dern],
+            vis.map((x) => [x.r.site_id, x.r.site_name, x.v.region, x.v.theo, x.v.retenue, x.dernier]))}>⤓ Exporter</button>
+        </div>
+        <div style={{ overflow: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={th}>Site</th><th style={th}>Région</th><th style={{ ...th, textAlign: "right" }}>Théorique (L)</th><th style={{ ...th, textAlign: "right" }}>Variation (L)</th><th style={{ ...th, textAlign: "right" }}>{dern}</th></tr></thead>
+            <tbody>
+              {vis.slice(0, 300).map((x) => (
+                <tr key={x.r.site_id}>
+                  <td style={td}><button type="button" style={lien} onClick={() => onSite(x.r)}>{x.r.site_id}</button><div style={{ fontSize: 11.5, color: FT.textSub }}>{x.r.site_name ?? ""}</div></td>
+                  <td style={td}>{x.v.region ?? "—"}</td><td style={num}>{fr(x.v.theo, "", 1)}</td><td style={num}>{fr(x.v.retenue, "", 1)}</td><td style={num}>{fr(x.dernier, "", 1)}</td>
+                </tr>
+              ))}
+              {rows && vis.length === 0 && <tr><td colSpan={5} style={{ ...td, color: FT.textSub }}>Aucun site.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 11.5, color: FT.textSub }}>Triés par impact. Cliquer sur un site ouvre sa fiche.{vis.length > 300 ? " 300 premiers affichés : utiliser la recherche." : ""}</div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────── Onglet « Certification » : règles, simulateur, théorique vs variation ───────────────────────────────
+type Params = { sF: number; sP: number; gOn: boolean; gMin: number; rMin: number; rMax: number };
+const REGLE: Params = { sF: 50, sP: 5, gOn: true, gMin: 100, rMin: 0.5, rMax: 1.5 };
+
+/** Simulation d'affichage seulement : ne change aucun statut enregistré. */
+export function simuler(paires: Array<[number, number]>, p: Params) {
+  let c = 0, e = 0, n = 0;
+  for (const [L, d] of paires) {
+    if (d < 0) { n++; continue; }
+    let ok = L === 0 ? d === 0 : Math.abs(L - d) <= Math.max(p.sF, (p.sP / 100) * L);
+    if (ok && p.gOn && L > 0 && L < p.gMin) { const ratio = d / L; ok = ratio >= p.rMin && ratio <= p.rMax; }
+    if (ok) c++; else e++;
+  }
+  return { c, e, n };
+}
+
+// Codes visuels de la Vue d'ensemble (22/12/2026) : cartes blanches, titres de section en capitales bleu marine, gros chiffres.
+const carte: CSSProperties = { border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "16px 18px" };
+const titreSection: CSSProperties = { fontSize: 12, fontWeight: 800, color: FT.navy, letterSpacing: ".02em", textTransform: "uppercase" };
+const etiquette: CSSProperties = { fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" };
+
+function EnTete({ titre, sub, right }: { titre: string; sub?: ReactNode; right?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+      <div style={titreSection}>{titre}</div>
+      {sub && <div style={{ fontSize: 12, color: FT.textSub }}>{sub}</div>}
+      {right}
+    </div>
+  );
+}
+
+const REGLES: Array<[string, string, string, string]> = [
+  ["Certifié automatiquement", "L'écart entre théorique et variation reste sous max(50 L ; 5 % de la théorique).", FT.green, "contrôle de l'écart"],
+  ["Garde-fou petits sites", "Sous 100 L de théorique, la variation doit rester entre 0,5 et 1,5 fois la théorique.", FT.blue, "contrôle du ratio"],
+  ["Non certifié", "Écart hors seuil, ratio hors bornes ou variation négative. Certification manuelle possible avec justification.", FT.red, "à traiter"],
+  ["Non calculable", "Théorique ou variation absente : donnée manquante, pas un écart.", "#8C97A8", "donnée manquante"],
+];
+
+export function OngletCertification({ d, rows, peutProposer }: { d: ConsoResponse | undefined; rows: ConsoRow[] | undefined; peutProposer: boolean }) {
+  const [p, setP] = useState<Params>(REGLE);
+  const paires = useMemo(() => (rows ?? []).map((r) => valeursSite(r)).filter((v) => v.theo != null && v.retenue != null).map((v) => [v.theo!, v.retenue!] as [number, number]), [rows]);
+  const nx = (rows?.length ?? 0) - paires.length;
+  const base = simuler(paires, REGLE), cur = simuler(paires, p);
+  const total = Math.max(1, rows?.length ?? 0);
+  const moved = Math.abs(cur.c - base.c);
+  const modifie = JSON.stringify(p) !== JSON.stringify(REGLE);
+  const msg = moved === 0 ? `Avec ces paramètres, la règle donne le même résultat que la règle en vigueur : ${cur.c} sites certifiés sur ${rows?.length ?? 0}.`
+    : `${moved} sites ${cur.c < base.c ? "perdent" : "gagnent"} le statut « certifié » par rapport à la règle en vigueur (${base.c} puis ${cur.c}). ${cur.c < base.c ? "Ils rejoindraient la liste des sites à traiter." : "Vérifier qu'on ne certifie pas des écarts réels."}`;
+  const champ = (lib: string, k: keyof Params, unite: string, step: number, min: number, max: number) => {
+    const off = k !== "sF" && k !== "sP" && !p.gOn;
+    return (
+      <label style={{ display: "grid", gap: 6, opacity: off ? 0.45 : 1 }}>
+        <span style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: FT.textMid }}>
+          {lib}<b style={{ color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{String(p[k]).replace(".", ",")}{unite ? ` ${unite}` : ""}</b>
+        </span>
+        <input type="range" min={min} max={max} step={step} value={Number(p[k])} disabled={off} style={{ width: "100%", accentColor: FT.blue }}
+          onChange={(e) => setP((o) => ({ ...o, [k]: Number(e.target.value) }))} />
+      </label>
+    );
+  };
+  const a = d?.kpis_closing?.analyse;
+  const ce = d?.vue_ensemble?.certification;
+  const regle = ce?.regle;
+  // Indicateurs : statuts enregistrés par l'API ; à défaut, ceux de la règle en vigueur sur les sites chargés.
+  const kpis: Array<[string, number | null, string, string]> = ce ? [
+    ["Certifiés", ce.certifies, FT.green, pct(ce.certifies, ce.sites) + " des sites"],
+    ["Non certifiés · écart", ce.non_certifies.ecart, FT.red, pct(ce.non_certifies.ecart, ce.sites) + " des sites"],
+    ["Variation négative", ce.non_certifies.variation_negative, FT.orange, pct(ce.non_certifies.variation_negative, ce.sites) + " des sites"],
+    ["Non calculables", ce.non_calculables.total, FT.textMid, pct(ce.non_calculables.total, ce.sites) + " des sites"],
+  ] : [
+    ["Certifiés", rows ? base.c : null, FT.green, rows ? pct(base.c, total) + " des sites" : ""],
+    ["Non certifiés · écart", rows ? base.e : null, FT.red, rows ? pct(base.e, total) + " des sites" : ""],
+    ["Variation négative", rows ? base.n : null, FT.orange, rows ? pct(base.n, total) + " des sites" : ""],
+    ["Non calculables", rows ? nx : null, FT.textMid, rows ? pct(nx, total) + " des sites" : ""],
+  ];
+  const resultats: Array<[string, number, number, string]> = [
+    ["Certifiés", cur.c, base.c, FT.green], ["Non certifiés · écart", cur.e, base.e, FT.red],
+    ["Variation négative", cur.n, base.n, FT.orange], ["Non calculables", nx, nx, "#C9D1DD"],
+  ];
+  return (
+    <section aria-label="Certification" style={{ display: "grid", gap: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+        {kpis.map(([l, v, c, sub]) => (
+          <div key={l} style={{ ...carte, padding: "12px 14px" }}>
+            <div style={etiquette}>{l}</div>
+            <div style={{ fontSize: 24, fontWeight: 800, color: v == null ? FT.textSub : c === FT.textMid ? FT.text : c, fontVariantNumeric: "tabular-nums", margin: "4px 0 2px" }}>
+              {v == null ? "n.d." : v.toLocaleString("fr-FR")}</div>
+            <div style={{ fontSize: 11.5, color: FT.textMid }}>{sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={carte}>
+        <EnTete titre="Règles de certification de la variation de stock" sub={regle ? `En vigueur : ${regle}` : undefined} />
+        <ol aria-label="Règles de certification" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", alignItems: "stretch",
+                    gridTemplateColumns: REGLES.map((_, k) => (k ? "34px minmax(0,1fr)" : "minmax(0,1fr)")).join(" ") }}>
+          {REGLES.map(([t, x, c, badge], k) => (
+            <Fragment key={t}>
+              {k > 0 && <li aria-hidden style={{ display: "flex" }}><Fleche actif couleur={c} /></li>}
+              <li style={{ display: "grid", gap: 8, alignContent: "start", justifyItems: "center", textAlign: "center", padding: "16px 12px 14px",
+                           borderRadius: 14, border: `1.5px solid ${c}`, background: `color-mix(in srgb, ${c} 6%, white)` }}>
+                <span aria-hidden style={{ width: 40, height: 40, borderRadius: 40, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 15, background: c, color: "#fff" }}>{k + 1}</span>
+                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", padding: "2px 8px", borderRadius: 999,
+                               color: c, background: "#fff", border: `1px solid ${c}` }}>{badge}</span>
+                <span style={{ fontSize: 14, fontWeight: 800, color: FT.text, lineHeight: 1.25 }}>{t}</span>
+                <span style={{ fontSize: 12, color: FT.textSub, lineHeight: 1.4 }}>{x}</span>
+              </li>
+            </Fragment>
+          ))}
+        </ol>
+        <div style={{ fontSize: 12, color: FT.textSub, marginTop: 10 }}>Les litres et statuts sont figés à l'envoi Finance (J+3).</div>
+      </div>
+
+      <div style={carte}>
+        <EnTete titre="Simulateur de seuils" sub="Simulation à l'écran : aucun statut n'est modifié." />
+        {!rows ? <div role="status" style={{ color: FT.textSub, fontSize: 12.5 }}>Chargement des sites…</div> : (
+          <div style={{ display: "grid", gap: 24, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+            <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
+              {champ("Seuil fixe", "sF", "L", 10, 0, 300)}
+              {champ("Seuil en % de la théorique", "sP", "%", 1, 0, 30)}
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: FT.text, paddingTop: 4, borderTop: `1px solid ${FT.border}` }}>
+                <input type="checkbox" checked={p.gOn} onChange={() => setP((o) => ({ ...o, gOn: !o.gOn }))} style={{ accentColor: FT.blue, width: 16, height: 16 }} /> Garde-fou petits sites
+              </label>
+              {champ("Théorique en dessous de", "gMin", "L", 10, 0, 500)}
+              {champ("Ratio variation / théorique minimum", "rMin", "", 0.05, 0, 1)}
+              {champ("Ratio variation / théorique maximum", "rMax", "", 0.05, 1, 3)}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                <button type="button" onClick={() => setP(REGLE)} disabled={!modifie}
+                  style={{ height: 38, padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: modifie ? "pointer" : "default",
+                           border: `1px solid ${FT.border}`, background: FT.card, color: modifie ? FT.text : FT.textSub }}>Revenir à la règle en vigueur</button>
+                <button type="button" disabled title={peutProposer ? "Nouvelle version de la règle : à créer dans l'administration (regle_certification)" : "Réservé à l'Energy Desk"}
+                  style={{ height: 38, padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, border: "none", background: FT.slateL, color: FT.textSub, cursor: "not-allowed" }}>
+                  Proposer cette règle (validation Energy Desk)</button>
+              </div>
+            </div>
+            <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                <span style={{ fontSize: 30, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{pct(cur.c, total)}</span>
+                <span style={{ fontSize: 13, color: FT.textSub }}>certifiés avec ces seuils</span>
+              </div>
+              <div aria-hidden style={{ display: "flex", height: 10, borderRadius: 10, overflow: "hidden", background: FT.slateL }}>
+                {resultats.map(([l, n, , c]) => <div key={l} style={{ width: `${(100 * n) / total}%`, background: c }} />)}
+              </div>
+              <div>
+                {resultats.map(([l, n, b, c]) => (
+                  <div key={l} style={{ display: "grid", gridTemplateColumns: "1fr auto 64px", gap: 10, alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${FT.border}`, fontSize: 13 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: FT.text }}><i style={{ width: 9, height: 9, borderRadius: 9, background: c }} />{l}</span>
+                    <b style={{ fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString("fr-FR")}</b>
+                    <span style={{ textAlign: "right", fontSize: 12, fontWeight: 700, color: n === b ? FT.textSub : FT.blue }}>{n === b ? "inchangé" : `${n > b ? "+" : "−"}${Math.abs(n - b)}`}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ fontSize: 12.5, color: FT.text, lineHeight: 1.45, padding: "10px 12px", borderRadius: 10, background: moved ? "rgba(29,95,224,.07)" : FT.slateL }}>{msg}</div>
+              <div style={{ fontSize: 11.5, color: FT.textSub }}>Simulation sur les {paires.length.toLocaleString("fr-FR")} sites qui ont une théorique et une variation ({rows.length.toLocaleString("fr-FR")} sites au total). Statut enregistré par l'API : {ce?.certifies ?? "n.d."} certifiés.</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div style={carte}>
+        <EnTete titre="Conso théorique face à la variation de stock" sub="Seuil : max(50 L ; 5 % de la théorique) · chaque site compté une seule fois" />
+        {!a ? <div style={{ fontSize: 12.5, color: FT.textSub }}>n.d. pour cette période.</div> : (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={th}>Groupe de sites</th>{["Sites", "Théorique (L)", "Variation (L)", "Écart (L)"].map((h) => <th key={h} style={{ ...th, textAlign: "right" }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {a.groupes.map((g) => (
+                <tr key={g.libelle}><td style={{ ...td, padding: "9px 8px" }}>{g.libelle}</td><td style={num}>{g.sites.toLocaleString("fr-FR")}</td><td style={num}>{fr(g.conso_theorique_l, "")}</td><td style={num}>{fr(g.variation_l, "")}</td>
+                  <td style={{ ...num, color: g.delta_l != null && g.delta_l < 0 ? FT.red : FT.text }}>{signe(g.delta_l, "")}</td></tr>
+              ))}
+              {a.meme_perimetre && (
+                <tr style={{ background: FT.slateL, fontWeight: 800 }}>
+                  <td style={{ ...td, padding: "9px 8px" }}>Même périmètre{a.meme_perimetre.variation_pct_theorique != null ? ` — la variation vaut ${Math.round(a.meme_perimetre.variation_pct_theorique)} % de la théorie` : ""}</td>
+                  <td style={num}>{a.meme_perimetre.sites.toLocaleString("fr-FR")}</td><td style={num}>{fr(a.meme_perimetre.conso_theorique_l, "")}</td><td style={num}>{fr(a.meme_perimetre.variation_l, "")}</td><td style={num}>{signe(a.meme_perimetre.delta_l, "")}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────── Onglet « Répartition » : consommations ventilées par colonne ───────────────────────────────
+type DimRep = { id: string; label: string; get: (r: ConsoRow) => string | null | undefined; filtre?: string };
+const DIMS_REP: DimRep[] = [
+  { id: "region", label: "Région O&M", get: (r) => r.zone, filtre: "zone" },
+  { id: "racc", label: "On-Grid / Off-Grid", get: (r) => r.inventaire?.on_grid },
+  { id: "type", label: "Type de GE", get: (r) => r.estimation_theorique?.type_ge ?? r.modele_ge, filtre: "type_ge" },
+  { id: "src", label: "Source du temps de marche", get: (r) => r.estimation_theorique?.tm_source ?? r.cph?.runtime_source },
+  { id: "cat", label: "Catégorie EnerTrack", get: (r) => r.typologie, filtre: "typologie" },
+  { id: "tfact", label: "Typologie facturée", get: (r) => r.inventaire?.typologie_facturee },
+  { id: "tcible", label: "Typologie cible contractuelle", get: (r) => r.inventaire?.typologie_cible },
+  { id: "io", label: "Indoor / Outdoor", get: (r) => r.inventaire?.indoor_outdoor },
+  { id: "fab", label: "Fabricant GE", get: (r) => r.estimation_theorique?.fabricant_ge, filtre: "fabricant_ge" },
+  { id: "energie", label: "Configuration énergétique", get: (r) => r.typologie_energie, filtre: "typologie_energie" },
+  { id: "zur", label: "Zone (Urbain / Rural)", get: (r) => r.inventaire?.zone_urbain_rural },
+  { id: "tsite", label: "Type de site", get: (r) => r.inventaire?.type_site },
+  { id: "treelle", label: "Typologie réelle", get: (r) => r.inventaire?.typologie_reelle },
+  { id: "tsimple", label: "Typo simple", get: (r) => r.inventaire?.typo_simple },
+  { id: "tfstd", label: "Typologie facturée standard", get: (r) => r.inventaire?.typologie_facturee_standard },
+  { id: "sfge", label: "Statut site facturé avec ou sans GE", get: (r) => r.inventaire?.statut_facture_ge },
+];
+const DIMS_A_BRANCHER: string[] = [];
+
+export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFiltre: (cle: string, valeur: string) => void }) {
+  const [dim, setDim] = useState("region");
+  const D = DIMS_REP.find((x) => x.id === dim) ?? DIMS_REP[0];
+  const { lignes, tot } = useMemo(() => {
+    const m = new Map<string, { n: number; th: number; v: number; neg: number; thR: number; vR: number }>();
+    for (const r of rows) {
+      const k = D.get(r) || "Non renseigné";
+      const e = m.get(k) ?? { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0 };
+      const v = valeursSite(r);
+      e.n++;
+      if (v.retenue != null && v.retenue < 0) e.neg++;
+      else {
+        if (v.theo != null) e.th += v.theo;
+        if (v.retenue != null) e.v += v.retenue;
+        if (v.theo != null && v.retenue != null) { e.thR += v.theo; e.vR += v.retenue; }
+      }
+      m.set(k, e);
+    }
+    const l = [...m.entries()].map(([k, e]) => ({ k, ...e })).sort((x, y) => y.th - x.th);
+    const t = l.reduce((s, e) => ({ n: s.n + e.n, th: s.th + e.th, v: s.v + e.v, neg: s.neg + e.neg, thR: s.thR + e.thR, vR: s.vR + e.vR }), { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0 });
+    return { lignes: l, tot: t };
+  }, [rows, D]);
+  const ratio = (e: { thR: number; vR: number }) => (e.thR > 0 ? `${Math.round((100 * e.vR) / e.thR)} %` : "n.d.");
+  const maxTh = Math.max(1, ...lignes.map((e) => e.th));
+  return (
+    <section aria-label="Répartition" style={card}>
+      <Titre sub="Conso théorique et variation de stock ventilées selon la colonne choisie" right={<span style={{ fontSize: 12, color: FT.textSub }}>{rows.length.toLocaleString("fr-FR")} sites</span>}>Répartition des consommations</Titre>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+        <label style={{ fontSize: 12.5 }}>Répartir par{" "}
+          <select value={dim} onChange={(e) => setDim(e.target.value)} style={{ fontSize: 12.5, padding: "4px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }}>
+            {DIMS_REP.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {DIMS_A_BRANCHER.map((x) => <option key={x} disabled>{x} (à brancher)</option>)}
+          </select>
+        </label>
+        {DIMS_REP.slice(0, 5).map((x) => <button key={x.id} type="button" aria-pressed={dim === x.id} onClick={() => setDim(x.id)} style={pill(dim === x.id)}>{x.label}</button>)}
+      </div>
+      <div style={{ overflow: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th style={th}>{D.label}</th>{["Sites", "Théorique (L)", "Variation (L)", "Écart (L)", "Variation / théo", "Part du théorique"].map((h) => <th key={h} style={{ ...th, textAlign: "right" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {lignes.map((e) => (
+              <tr key={e.k} onClick={D.filtre && e.k !== "Non renseigné" ? () => onFiltre(D.filtre!, e.k) : undefined} style={{ cursor: D.filtre ? "pointer" : "default" }}
+                title={D.filtre ? "Filtrer la liste « Sites à traiter »" : undefined}>
+                <td style={{ ...td, fontWeight: 700 }}>{e.k}</td><td style={num}>{e.n.toLocaleString("fr-FR")}</td><td style={num}>{fr(e.th, "")}</td><td style={num}>{fr(e.v, "")}</td>
+                <td style={num}>{signe(e.th - e.v, "")}</td>
+                <td style={{ ...num, color: e.thR > 0 && (e.vR / e.thR < 0.8 || e.vR / e.thR > 1.2) ? FT.red : FT.text }}>{ratio(e)}</td>
+                <td style={{ ...td, minWidth: 140 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ flex: 1, height: 8, background: FT.cardAlt, borderRadius: 4 }}><div style={{ width: `${(100 * e.th) / maxTh}%`, height: 8, borderRadius: 4, background: FT.blue }} /></div>
+                    <span style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{tot.th ? `${((100 * e.th) / tot.th).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %` : "n.d."}</span>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            <tr style={{ background: FT.cardAlt, fontWeight: 800 }}>
+              <td style={td}>Total</td><td style={num}>{tot.n.toLocaleString("fr-FR")}</td><td style={num}>{fr(tot.th, "")}</td><td style={num}>{fr(tot.v, "")}</td><td style={num}>{signe(tot.th - tot.v, "")}</td><td style={num}>{ratio(tot)}</td><td style={td} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 12, color: FT.textSub, marginTop: 8 }}>
+        {tot.neg.toLocaleString("fr-FR")} variations négatives exclues des sommes.{D.filtre ? " Cliquer sur une ligne pour filtrer les sites à traiter." : ""}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────── Onglet « Sites à traiter » : vue compacte + fiche site ───────────────────────────────
+// Mêmes couleurs d'en-tête que le tableau détaillé (bandeau de groupes coloré, titres gris clair en capitales), contenu centré.
+const GROUPES_COMPACT: Array<[string, number, string]> = [["Identification", 2, FT.navy], ["CPH", 2, "#6D28D9"], ["Comparaisons", 3, "#1A56C4"], ["Certification", 2, "#B45309"]];
+const thGroupe: CSSProperties = { padding: "6px 10px", fontSize: 10.5, fontWeight: 800, color: "#fff", textAlign: "center", letterSpacing: ".03em", textTransform: "uppercase",
+  borderLeft: "1px solid rgba(255,255,255,.25)" };
+// Titres de colonnes : bleu nuit du tableau détaillé (#1F3864, texte blanc, bordure #8EA9DB).
+const thCompact: CSSProperties = { padding: "9px 10px", fontSize: 11, fontWeight: 700, color: "#fff", background: "#1F3864", border: "1px solid #8EA9DB",
+  textAlign: "center", verticalAlign: "middle", lineHeight: 1.25, whiteSpace: "nowrap" };
+const tdCompact: CSSProperties = { padding: "9px 10px", fontSize: 12.5, borderBottom: `1px solid ${FT.border}`, color: FT.text, textAlign: "center", verticalAlign: "middle", fontVariantNumeric: "tabular-nums" };
+
+// Petit espace blanc entre deux groupes de colonnes, comme le tableau détaillé.
+const ESPACE: CSSProperties = { width: 14, minWidth: 14, maxWidth: 14, padding: 0, border: "none", background: "#fff" };
+const Espace = ({ th = false }: { th?: boolean }) => (th ? <th aria-hidden style={ESPACE} /> : <td aria-hidden style={ESPACE} />);
+
+export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total: number; onSite: (r: ConsoRow) => void }) {
+  // Triés par |écart| ; les variations négatives (écart non comparable) puis les non calculables viennent après.
+  const rang = (r: ConsoRow) => { const v = valeursSite(r); return v.retenue != null && v.retenue < 0 ? 1 : v.ecart == null ? 2 : 0; };
+  const tries = [...rows].sort((a, b) => rang(a) - rang(b) || Math.abs(valeursSite(b).ecart ?? 0) - Math.abs(valeursSite(a).ecart ?? 0));
+  const sous = (x: ReactNode) => <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 2 }}>{x}</div>;
+  return (
+    <div style={{ display: "grid", gap: 8, padding: "0 0 10px" }}>
+      <div style={{ overflow: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>{GROUPES_COMPACT.map(([g, n, c], k) => <Fragment key={g}>{k > 0 && <Espace th />}<th colSpan={n} style={{ ...thGroupe, background: c }}>{g}</th></Fragment>)}</tr>
+            <tr>{["Site", "GE", "Heures retenues", "CPH", "Théorique (L)", "Variation (L)", "Écart théorique − variation", "Certification", "Action · responsable · échéance"].map((h, k) => (
+              <Fragment key={h}>{(k === 2 || k === 4 || k === 7) && <Espace th />}<th style={thCompact}>{h}</th></Fragment>))}</tr>
+          </thead>
+          <tbody>
+            {tries.map((r, k) => { const v = valeursSite(r); return (
+              <tr key={r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
+                <td style={{ ...tdCompact, minWidth: 170 }}><button type="button" style={lien} onClick={() => onSite(r)}>{r.site_id}</button>{sous(`${r.site_name ?? ""}${v.region ? ` · ${v.region}` : ""}`)}</td>
+                <td style={{ ...tdCompact, minWidth: 110 }}>{v.typeGe ?? "n.d."}{sous(fr(v.kw, "kW", 0))}</td>
+                <Espace />
+                <td style={tdCompact}>{fr(v.heures, "h", 1)}{v.srcH ? sous(v.srcH) : null}</td>
+                <td style={tdCompact}>{fr(v.cph, "", 2)}</td>
+                <Espace />
+                <td style={tdCompact}>{fr(v.theo, "", 1)}</td><td style={tdCompact}>{fr(v.retenue, "", 1)}</td>
+                <td style={{ ...tdCompact, fontWeight: 800, color: v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
+                <Espace />
+                <td style={tdCompact}><Badge statut={v.statut} />{v.motif ? sous(`motif : ${v.motif}`) : null}</td>
+                <td style={{ ...tdCompact, color: FT.textSub }}>{v.statut === "CERTIFIE" ? "Aucune action · certifié" : r.stock?.action || "n.d."}</td>
+              </tr>); })}
+            {tries.length === 0 && <tr><td colSpan={12} style={{ ...tdCompact, color: FT.textSub }}>Aucun site.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 11.5, color: FT.textSub, padding: "0 12px" }}>{rows.length.toLocaleString("fr-FR")} sites affichés sur {total.toLocaleString("fr-FR")} · triés par écart. Tout le détail : bouton « Tableau détaillé ».</div>
+    </div>
+  );
+}
+
+const MOTIFS = ["Compteur horaire figé ou faux", "Relevé de stock corrigé après vérification", "Livraison saisie en retard dans ENOC", "Site passé sur Grid pendant la période", "Autre (préciser)"];
+
+export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }: {
+  row: ConsoRow; droits: DroitsFuel | undefined; onClose: () => void; onFicheComplete: () => void;
+  onCertifier: (bilanId: number, commentaire: string) => Promise<void>;
+}) {
+  const v = valeursSite(row);
+  const et = row.estimation_theorique, rv = row.ravitaillement, si = row.stock_initial_sources, sf = row.stock_final_sources;
+  const [manuel, setManuel] = useState(false);
+  const [motif, setMotif] = useState("");
+  const [just, setJust] = useState("");
+  const [etat, setEtat] = useState<string | null>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const peutCertifier = !!droits?.actions?.certifier && row.stock?.bilan_id != null;
+  const ok = !!motif && just.trim().length >= 15;
+  const sources: Array<[string, number | null | undefined]> = [["Index compteur FMS", et?.tm_index_fms_h], ["Compteur contrôleur", et?.tm_controleur_h], ["Relevé de terrain", et?.tm_terrain_h],
+    ["Alarme day_dg_on", et?.tm_dg_on_h], ["Redresseur (day_rectifier_on)", et?.tm_rectifier_h]];
+  const livre = rv ? (rv.eydon_l ?? 0) + (rv.carte_total_l ?? 0) + (rv.ajout_l ?? 0) - (rv.retrait_l ?? 0) : null;
+  const ligne = (lib: string, val: string, fort = false) => (
+    <div key={lib} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "4px 0", borderBottom: `1px solid ${FT.border}`, fontSize: 12.5, fontWeight: fort ? 800 : 400 }}><span>{lib}</span><span style={{ fontVariantNumeric: "tabular-nums" }}>{val}</span></div>
+  );
+  const enregistrer = async () => {
+    if (!ok || !peutCertifier) return;
+    setEtat("Enregistrement…");
+    try { await onCertifier(row.stock.bilan_id!, `${motif} — ${just.trim()}`); setEtat("Certification enregistrée."); setManuel(false); }
+    catch { setEtat("Certification refusée par le serveur."); }
+  };
+  const charge = et?.taux_charge;
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 60, display: "grid", placeItems: "center", padding: 16 }}>
+    <aside role="dialog" aria-modal="true" aria-label={`Fiche site ${row.site_id}`} onClick={(e) => e.stopPropagation()}
+      style={{ width: "min(640px, 100%)", maxHeight: "88vh", background: FT.card, borderRadius: FT.radius, boxShadow: "0 24px 60px rgba(15,23,42,.25)", overflow: "auto", padding: 20, display: "grid", gap: 10, alignContent: "start" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub }}>FICHE SITE</div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{row.site_id} · {row.site_name ?? ""}</div>
+          <div style={{ fontSize: 12, color: FT.textSub }}>{[v.region, row.typologie_energie, v.typeGe, v.kw != null ? fr(v.kw, "kW") : null].filter(Boolean).join(" · ")}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Fermer" style={{ ...lien, fontSize: 20, color: FT.textSub }}>✕</button>
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><Badge statut={v.statut} /><span style={{ fontSize: 12, color: FT.textMid }}>{row.analyse_variation?.alerte_detail ?? v.motif ?? ""}</span></div>
+
+      <div style={card}>
+        <Titre>Temps de marche — 5 sources</Titre>
+        {sources.map(([lib, h]) => ligne(lib, fr(h, "h", 1)))}
+        <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>Retenue : <b>{fr(v.heures, "h", 1)}</b> · {v.srcH ?? "source n.d."}</div>
+      </div>
+      <div style={grid(140)}>
+        <Kpi label="Puissance" value={fr(et?.p_retenue_kw, "kW", 2)} sub={charge != null ? `charge ${Math.round(charge <= 1 ? charge * 100 : charge)} %` : undefined} />
+        <Kpi label="CPH" value={fr(v.cph, "L/h", 2)} sub={et?.cph_extrapolation ? "courbe extrapolée" : undefined} />
+        <Kpi label="Seuil" value={fr(v.seuil, "L")} sub="max(50 ; 5 %)" />
+      </div>
+      <div style={card}>
+        <Titre>Stock</Titre>
+        {ligne(`${dateFr(si?.date)} · stock initial (${si?.source ?? "source n.d."})`, fr(si?.retenue_l, "L", 1))}
+        {ligne("Livraisons, ajouts, retraits (ENOC)", fr(livre, "L", 1))}
+        {ligne(`${dateFr(sf?.date)} · stock final (${sf?.source ?? "source n.d."})`, fr(sf?.retenue_l, "L", 1))}
+        {ligne("Variation brute", fr(v.brute, "L", 1), true)}
+        {ligne("− pertes qualifiées (vol, vidange)", fr(v.pertesQ, "L", 1))}
+        {ligne("= Conso retenue", fr(v.retenue, "L", 1), true)}
+        {ligne("Conso théorique", fr(v.theo, "L", 1))}
+        <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>
+          {v.brute != null && v.theo != null && v.seuil != null && v.brute - v.theo > v.seuil ? "« À qualifier » : la cuve s'est vidée plus que le théorique." : "Pas « à qualifier » : la cuve ne s'est pas vidée plus que le théorique au-delà du seuil."}
+        </div>
+      </div>
+      <div style={card}>
+        <Titre>Action en cours</Titre>
+        <div style={{ fontSize: 12.5, color: FT.textMid }}>{row.stock?.action || "n.d."}</div>
+        <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 4 }}>Responsable, échéance, statut et ticket ENOC : module d'actions non disponible.</div>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" style={bouton(false)} disabled title="Demande de relevé : circuit non disponible dans EnerTrack">Demander un relevé</button>
+        <button type="button" style={bouton(peutCertifier)} disabled={!peutCertifier} aria-expanded={manuel} onClick={() => setManuel((m) => !m)}
+          title={peutCertifier ? undefined : row.stock?.bilan_id == null ? "Aucun bilan de stock à certifier pour ce site" : "Réservé aux rôles Fuel qui certifient"}>Certifier manuellement…</button>
+        <button type="button" style={bouton(true)} onClick={onFicheComplete}>Fiche complète</button>
+      </div>
+      {manuel && (
+        <div style={{ ...card, display: "grid", gap: 8 }}>
+          <Titre right={<button type="button" onClick={() => setManuel(false)} aria-label="Fermer" style={{ ...lien, color: FT.textSub }}>×</button>}>Certification manuelle</Titre>
+          <label style={{ fontSize: 12.5, display: "grid", gap: 3 }}>Motif
+            <select value={motif} onChange={(e) => setMotif(e.target.value)} style={{ fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }}>
+              <option value="">Choisir un motif…</option>{MOTIFS.map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </label>
+          <label style={{ fontSize: 12.5, display: "grid", gap: 3 }}>Justification (obligatoire, 15 caractères au moins)
+            <textarea value={just} onChange={(e) => setJust(e.target.value)} rows={3} style={{ fontSize: 12.5, padding: 8, borderRadius: 8, border: `1px solid ${FT.border}` }} />
+          </label>
+          <div style={{ fontSize: 11.5, color: FT.textSub }}>Pièce jointe : non disponible.</div>
+          <button type="button" style={bouton(ok, true)} disabled={!ok} onClick={enregistrer}>Certifier avec justification</button>
+        </div>
+      )}
+      {etat && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{etat}</div>}
+      <div style={card}>
+        <Titre>Historique de certification</Titre>
+        <div style={{ fontSize: 12.5, color: FT.textMid }}>{row.certification?.date ? `${dateFr(row.certification.date)} · ${row.certification.niveau ?? "certifié"} par ${row.certification.par ?? "n.d."}${row.certification.commentaire ? ` — ${row.certification.commentaire}` : ""}` : "Aucune certification manuelle."}</div>
+      </div>
+    </aside>
+    </div>
+  );
+}
+
+// ─────────────────────────────── Onglet « À qualifier » : selon le profil Fuel connecté ───────────────────────────────
+const ROLES_LIB: Record<string, string> = { FUEL_MANAGER: "Fuel Manager", ENERGY_DESK_LOCAL: "Energy Desk Manager local", SUPPORT_REGIONAL: "Support régional Energy Desk", OM: "O&M", DIRECTION: "Direction" };
+const ROLE_NOTE: Record<string, string> = {
+  FUEL_MANAGER: "Saisit les pertes dans ENOC ; ne peut pas valider ses propres saisies.",
+  ENERGY_DESK_LOCAL: "Seul valideur des pertes saisies par le Fuel Manager.",
+  SUPPORT_REGIONAL: "Lecture, contrôle, commentaire et export : aucune écriture sur les quantités.",
+};
+
+export function aQualifier(rows: ConsoRow[]) {
+  return rows.map((r) => ({ r, v: valeursSite(r) }))
+    .filter(({ v }) => v.brute != null && v.theo != null && v.seuil != null && v.brute - v.theo > v.seuil)
+    .map(({ r, v }) => ({ r, v, plafond: v.brute! - v.theo!, type: (r.ravitaillement?.vole_l ?? 0) > 0 ? "Vol" : (r.ravitaillement?.fuite_l ?? 0) > 0 ? "Vidange / fuite" : "—" }))
+    .sort((a, b) => b.plafond - a.plafond);
+}
+
+export function OngletAQualifier({ rows, droits, isAdmin = false, onSite }: { rows: ConsoRow[]; droits: DroitsFuel | undefined; isAdmin?: boolean; onSite: (r: ConsoRow) => void }) {
+  const liste = useMemo(() => aQualifier(rows), [rows]);
+  const [sel, setSel] = useState<string | null>(null);
+  const [demande, setDemande] = useState(false);
+  const somme = (f: (x: (typeof liste)[number]) => number | null) => liste.reduce((s, x) => s + (f(x) ?? 0), 0);
+  const avecPertes = liste.filter((x) => (x.v.pertesP ?? 0) > 0);
+  const role = droits?.role_fuel ?? null;
+  const libRole = role ? ROLES_LIB[role] ?? role : isAdmin ? "Tous les droits Fuel (admin ou mode transition)" : "Aucun rôle Fuel";
+  const note = role ? ROLE_NOTE[role] ?? "Lecture." : isAdmin ? "Sans rôle Fuel attribué, le serveur accorde tous les droits Fuel (admin, ou tant qu'aucun Energy Desk local n'est actif)." : "Lecture seule.";
+  const peutDecider = role === "ENERGY_DESK_LOCAL" || (!role && isAdmin);
+  const peutDemander = role !== "SUPPORT_REGIONAL" && (!!droits?.actions?.envoyer_demande || isAdmin);
+  const s = liste.find((x) => x.r.site_id === sel) ?? null;
+  useEffect(() => {
+    if (!sel) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setSel(null); setDemande(false); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [sel]);
+  const profil = (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5 }}>
+      <span style={{ color: FT.textSub }}>Profil connecté :</span>
+      <span style={{ ...pill(true), cursor: "default" }}>{libRole}</span>
+      <span style={{ color: FT.textMid }}>{note}</span>
+    </div>
+  );
+  return (
+    <section aria-label="À qualifier" style={{ display: "grid", gap: 10 }}>
+      <div style={card}>
+        <Titre sub="Variation brute = stock début + livré + ajouts/retraits − stock fin, sans aucune perte déduite. Un site est « à qualifier » quand sa variation brute dépasse le théorique de plus que le seuil.">
+          Sites à qualifier — la cuve s'est vidée plus que ce que le GE aurait dû brûler
+        </Titre>
+        <div style={grid(190)}>
+          <Kpi label="Sites à qualifier" value={liste.length.toLocaleString("fr-FR")} sub="variation brute − théorique > seuil" />
+          <Kpi label="Plafond qualifiable" value={fr(liste.length ? somme((x) => x.plafond) : null)} sub="Σ (variation brute − théorique)" tone={FT.red} />
+          <Kpi label="Pertes ENOC proposées" value={fr(avecPertes.length ? somme((x) => x.v.pertesP) : null)} sub={`${avecPertes.length} sites · en attente de décision`} tone={FT.orange} />
+          <Kpi label="Pertes validées" value="n.d." sub="circuit de validation non disponible" />
+        </div>
+      </div>
+      {profil}
+      <div style={{ ...card, padding: 0, overflow: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>{([["Identification", 2, FT.navy], ["Comparaisons", 3, "#1A56C4"], ["Pertes", 2, "#B45309"]] as const).map(([g, n, c], k) => (
+              <Fragment key={g}>{k > 0 && <Espace th />}<th colSpan={n} style={{ ...thGroupe, background: c }}>{g}</th></Fragment>))}</tr>
+            <tr>{["Site", "Région", "Variation brute (L)", "Théorique (L)", "Plafond qualifiable (L)", "Pertes ENOC proposées (L)", "Type"].map((h, k) => (
+              <Fragment key={h}>{(k === 2 || k === 5) && <Espace th />}<th style={thCompact}>{h}</th></Fragment>))}</tr>
+          </thead>
+          <tbody>
+            {liste.length === 0 && <tr><td style={{ ...tdCompact, color: FT.textSub }} colSpan={9}>Aucun site à qualifier sur cette période.</td></tr>}
+            {liste.slice(0, 300).map((x, k) => (
+              <tr key={x.r.site_id} style={{ background: sel === x.r.site_id ? FT.blueL : k % 2 ? FT.cardAlt : FT.card }}>
+                <td style={{ ...tdCompact, minWidth: 120 }}><button type="button" style={lien} onClick={() => setSel(x.r.site_id)}>{x.r.site_id}</button></td>
+                <td style={tdCompact}>{x.v.region ?? "—"}</td>
+                <Espace />
+                <td style={tdCompact}>{fr(x.v.brute, "", 0)}</td><td style={tdCompact}>{fr(x.v.theo, "", 0)}</td>
+                <td style={{ ...tdCompact, color: FT.red, fontWeight: 700 }}>{fr(x.plafond, "", 0)}</td>
+                <Espace />
+                <td style={tdCompact}>{fr(x.v.pertesP, "", 0)}</td><td style={tdCompact}>{x.type}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 11.5, color: FT.textSub }}>Triés par plafond{liste.length > 300 ? " · 300 premiers affichés" : ""}. Pertes proposées : vols et fuites ENOC de la période. Cliquer sur un site ouvre sa fiche de qualification.</div>
+      {s && (
+        <div onClick={() => { setSel(null); setDemande(false); }} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 55, display: "grid", placeItems: "center", padding: 16 }}>
+        <div role="dialog" aria-modal="true" aria-label={`Qualification des pertes ${s.r.site_id}`} onClick={(e) => e.stopPropagation()}
+          style={{ width: "min(1000px, 100%)", maxHeight: "88vh", overflow: "auto", background: FT.pageBg, borderRadius: FT.radius, boxShadow: "0 24px 60px rgba(15,23,42,.25)", padding: 16, display: "grid", gap: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: FT.navy }}>Qualification des pertes — {s.r.site_id}</div>
+          <button type="button" aria-label="Fermer" onClick={() => { setSel(null); setDemande(false); }} style={{ ...lien, fontSize: 20, color: FT.textSub }}>×</button>
+        </div>
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+          <div style={card}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub }}>FICHE SITE · QUALIFICATION DES PERTES</div>
+            <div style={{ fontSize: 16, fontWeight: 800 }}>{s.r.site_id}</div>
+            <div style={{ fontSize: 12, color: FT.textSub, marginBottom: 8 }}>{s.v.region ?? "—"} · statut avant qualification : {s.v.statut === "NON_CERTIFIE" ? "Non certifié" : s.v.statut === "CERTIFIE" ? "Certifié" : "Non calculable"}</div>
+            <Titre>Bilan de la cuve</Titre>
+            {([["stock initial", s.r.stock_initial_sources?.retenue_l], ["+ livré (EYDON, carte TOTAL)", s.r.ravitaillement ? (s.r.ravitaillement.eydon_l ?? 0) + (s.r.ravitaillement.carte_total_l ?? 0) : null],
+              ["+ ajouts − retraits", s.r.ravitaillement ? (s.r.ravitaillement.ajout_l ?? 0) - (s.r.ravitaillement.retrait_l ?? 0) : null], ["− stock final", s.r.stock_final_sources?.retenue_l],
+              ["= Variation brute", s.v.brute], ["− vol validé", null], ["− vidange validée", null], ["= Conso retenue", s.v.retenue], ["Théorique", s.v.theo],
+              ["Écart résiduel (théorique − conso retenue)", s.v.ecart], ["Plafond qualifiable restant", s.plafond]] as Array<[string, number | null | undefined]>).map(([l, val]) => (
+              <div key={l} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, padding: "3px 0", borderBottom: `1px solid ${FT.border}`, fontWeight: l.startsWith("=") ? 800 : 400 }}>
+                <span>{l}</span><span style={{ fontVariantNumeric: "tabular-nums" }}>{l.includes("validé") ? "n.d." : fr(val, "L")}</span>
+              </div>
+            ))}
+            <div style={{ fontSize: 12.5, color: FT.textMid, marginTop: 6 }}>Non certifié : la cuve a perdu {fr(s.plafond)} de plus que ce que le GE aurait dû brûler.{(s.v.pertesP ?? 0) > 0 ? " Une perte ENOC est proposée." : ""}</div>
+            <button type="button" style={{ ...lien, marginTop: 6 }} onClick={() => onSite(s.r)}>Ouvrir la fiche site complète</button>
+          </div>
+          <div style={{ ...card, display: "grid", gap: 8, alignContent: "start" }}>
+            <Titre>Pertes du site</Titre>
+            <div style={{ fontSize: 12.5 }}>{s.type} · {fr(s.v.pertesP)} <span style={{ padding: "1px 8px", borderRadius: 999, background: FT.orangeL, color: FT.orange, fontWeight: 700, fontSize: 11 }}>Proposée</span></div>
+            <div style={{ fontSize: 12, color: FT.textSub }}>Source : ENOC (vols et fuites de la période). Quantité ENOC {(s.v.pertesP ?? 0) <= s.plafond ? "≤" : ">"} plafond {fr(s.plafond)}.</div>
+            {profil}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" style={bouton(peutDecider, true)} disabled title={peutDecider ? "Enregistrement des décisions : circuit des pertes (lot P) non disponible" : "Réservé à l'Energy Desk Manager local"}>Valider la perte</button>
+              <button type="button" style={bouton(peutDecider)} disabled title={peutDecider ? "Circuit des pertes (lot P) non disponible" : "Réservé à l'Energy Desk Manager local"}>Refuser</button>
+              <button type="button" style={bouton(peutDemander)} disabled={!peutDemander} aria-expanded={demande} onClick={() => setDemande((x) => !x)}>Demander la qualification…</button>
+              <button type="button" style={bouton(false)} disabled title="Commentaires : non disponibles">Commenter</button>
+            </div>
+            <div style={{ fontSize: 12, color: FT.textMid }}>
+              {peutDecider ? "Votre profil peut valider ou refuser cette perte." : role === "FUEL_MANAGER" ? "Le Fuel Manager saisit la perte dans ENOC : il ne peut pas la valider." : "Votre profil ne peut pas décider de cette perte."}
+              {" "}L'enregistrement des décisions arrive avec le circuit des pertes (lot P de l'addendum v1.1) : aucune quantité n'est modifiée ici.
+            </div>
+            {demande && (
+              <div style={{ border: `1px solid ${FT.border}`, borderRadius: 10, padding: 10, display: "grid", gap: 6, fontSize: 12.5 }}>
+                <b>Demande de qualification au Fuel Manager</b>
+                <label style={{ display: "grid", gap: 3 }}>Type présumé <select style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }}><option>Vol</option><option>Vidange / fuite</option><option>Autre perte</option></select></label>
+                <label style={{ display: "grid", gap: 3 }}>Quantité indicative (L) — plafond {fr(s.plafond)} <input type="number" min={0} max={Math.round(s.plafond)} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text , width: 140 }} /></label>
+                <label style={{ display: "grid", gap: 3 }}>Commentaire <textarea rows={2} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }} /></label>
+                <button type="button" style={bouton(false, true)} disabled title="Envoi des demandes : circuit non disponible">Envoyer la demande au Fuel Manager</button>
+              </div>
+            )}
+            <Titre>Historique</Titre>
+            <div style={{ fontSize: 12, color: FT.textSub }}>Aucune décision enregistrée.</div>
+          </div>
+        </div>
+        </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ─────────────────────────────── Vue « Synthèse analyses » ───────────────────────────────
+type Col = [string, (r: ConsoRow) => string];
+const f1 = (v: number | null | undefined, dec = 1) => fr(v, "", dec);
+const ANALYSES: Array<{ num: number; id: string; titre: string; q: string; get: (r: ConsoRow) => Alerte; detail: (r: ConsoRow) => string | null | undefined; cols: Col[] }> = [
+  { num: 1, id: "a1", titre: "Stock vs théorique", q: "La variation de stock est-elle dans le seuil de la conso théorique ?", get: (r) => r.analyse_variation?.alerte,
+    detail: (r) => r.analyse_variation?.alerte_detail ?? r.analyse_variation?.alerte_motif,
+    cols: [["Théorique retenue (L)", (r) => f1(r.analyse_variation?.conso_theorique_retenue_l)], ["Variation de stock (L)", (r) => f1(r.analyse_variation?.variation_l)],
+      ["Grande différence ?", (r) => r.analyse_variation?.grande_difference ?? "n.d."], ["Delta théo − observée (L)", (r) => f1(r.analyse_variation?.delta_l)], ["Seuil (L)", (r) => f1(r.analyse_variation?.tolerance_l)]] },
+  { num: 2, id: "a2", titre: "Mois vs mois précédent", q: "La conso du mois est-elle proche de celle du mois précédent ?", get: (r) => r.analyse_mensuelle?.alerte,
+    detail: (r) => r.analyse_mensuelle?.alerte_detail ?? r.analyse_mensuelle?.alerte_motif,
+    cols: [["Jours", (r) => f1(r.analyse_mensuelle?.nb_jours, 0)], ["Conso moyenne (L/j)", (r) => f1(r.analyse_mensuelle?.conso_moyenne_l_j, 2)], ["Estimation du mois (L)", (r) => f1(r.analyse_mensuelle?.estimation_mois_l)],
+      ["Équivalent mois précédent (L)", (r) => f1(r.analyse_mensuelle?.equivalent_n1_l)], ["Delta (L)", (r) => f1(r.analyse_mensuelle?.delta_l)], ["Seuil (L)", (r) => f1(r.analyse_mensuelle?.tolerance_l ?? r.analyse_mensuelle?.seuil_alerte_l)]] },
+  { num: 3, id: "a3", titre: "Estimation vs target", q: "La conso estimée respecte-t-elle le target du site ?", get: (r) => r.analyse_target?.alerte,
+    detail: (r) => r.analyse_target?.alerte_detail ?? r.analyse_target?.alerte_motif,
+    cols: [["Target du mois (L)", (r) => f1(r.analyse_target?.target_mois_l)], ["Estimation du mois (L)", (r) => f1(r.analyse_target?.estimation_mois_l)],
+      ["Delta target − estimation (L)", (r) => f1(r.analyse_target?.delta_l)], ["Seuil (L)", (r) => f1(r.analyse_target?.tolerance_l ?? r.analyse_target?.seuil_alerte_l)]] },
+];
+const PRIO = [{ n: 3, p: "P1", lib: "P1 · visite terrain", q: "les 3 analyses" }, { n: 2, p: "P2", lib: "P2 · relevé à refaire", q: "2 analyses sur 3" }, { n: 1, p: "P3", lib: "P3 · contrôle bureau", q: "1 seule analyse" }];
+const pastille = (a: Alerte) => a === "Conforme" ? { t: "Conforme", c: FT.green, b: FT.greenL } : a === "En écart" ? { t: "En écart", c: FT.red, b: FT.redL }
+  : a === "Variation négative" ? { t: "⊖ Var. négative", c: FT.orange, b: FT.orangeL } : { t: "n.d.", c: FT.textSub, b: FT.cardAlt };
+function Pastille({ a }: { a: Alerte }) { const p = pastille(a); return <span style={{ padding: "1px 8px", borderRadius: 999, background: p.b, color: p.c, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{p.t}</span>; }
+
+export function SyntheseAnalyses({ rows, seuils, onSite }: { rows: ConsoRow[]; seuils: Array<string | null | undefined>; onSite: (r: ConsoRow) => void }) {
+  const [filtre, setFiltre] = useState<string>("P1");
+  const [q, setQ] = useState("");
+  const [selA, setSelA] = useState("a1");
+  const [mode, setMode] = useState<"syn" | "det">("syn");
+  const [filtA, setFiltA] = useState<string>("all");
+  const [qA, setQA] = useState("");
+  const [ouverte, setOuverte] = useState(false);
+  useEffect(() => {
+    if (!ouverte) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOuverte(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [ouverte]);
+  const stats = ANALYSES.map((a) => {
+    const v = rows.map(a.get);
+    const conf = v.filter((x) => x === "Conforme").length, ec = v.filter((x) => x === "En écart").length, neg = v.filter((x) => x === "Variation négative").length;
+    return { ...a, conf, ec, neg, per: conf + ec + neg, hors: v.length - conf - ec - neg };
+  });
+  const parSite = rows.map((r) => {
+    const v = ANALYSES.map((a) => a.get(r));
+    const n = v.filter((x) => x === "En écart" || x === "Variation négative").length;
+    return { r, v, n, p: PRIO.find((x) => x.n === n)?.p ?? null };
+  });
+  const negPartout = parSite.filter((s) => s.v.every((x) => x === "Variation négative")).length;
+  const varNulleNeg = rows.filter((r) => r.analyse_variation?.alerte === "Variation négative" && r.analyse_variation?.variation_l === 0).length;
+  const visibles = parSite.filter((s) => (filtre === "TOUS" || s.p === filtre) && (!q || s.r.site_id.toLowerCase().includes(q.toLowerCase())));
+  const A = stats.find((s) => s.id === selA)!;
+  const iA = ANALYSES.findIndex((x) => x.id === selA);
+  const detail = rows.filter((r) => (filtA === "all" || A.get(r) === filtA) && (!qA || r.site_id.toLowerCase().includes(qA.toLowerCase())));
+  // Analyse 1 : sommes des valeurs de l'API (théorique retenue, variation, delta) ; le delta est pris sur les sites qui ont les deux.
+  const a1 = useMemo(() => {
+    let theo = 0, nTheo = 0, varia = 0, nVaria = 0, theoC = 0, variaC = 0, nC = 0, deltaApi = 0, nDeltaApi = 0, grande = 0;
+    for (const r of rows) {
+      const av = r.analyse_variation; const t = av?.conso_theorique_retenue_l ?? null, v = av?.variation_l ?? null;
+      if (t != null) { theo += t; nTheo++; }
+      if (v != null) { varia += v; nVaria++; }
+      if (t != null && v != null) { theoC += t; variaC += v; nC++; }
+      if (av?.delta_l != null) { deltaApi += av.delta_l; nDeltaApi++; }
+      if (av?.grande_difference === "Oui") grande++;
+    }
+    return { theo: nTheo ? theo : null, nTheo, varia: nVaria ? varia : null, nVaria, theoCommun: nC ? theoC : null, variaCommun: nC ? variaC : null, nCommun: nC,
+      delta: nC ? theoC - variaC : null, ecartPct: nC && theoC ? Math.round((100 * (variaC - theoC)) / theoC) : null, deltaApi: nDeltaApi ? deltaApi : null, nDeltaApi, grande };
+  }, [rows]);
+  // Analyse 2 : sommes des valeurs de l'API du bloc mensuel (estimation N, équivalent N-1, delta, conso moyenne).
+  const a2 = useMemo(() => {
+    let est = 0, nEst = 0, eq = 0, nEq = 0, de = 0, nDe = 0, moy = 0, nMoy = 0;
+    let moisN: string | null = null, moisN1: string | null = null, jours: number | null = null;
+    for (const r of rows) {
+      const m = r.analyse_mensuelle; if (!m) continue;
+      moisN ??= m.mois_n_libelle ?? null; moisN1 ??= m.mois_n1_libelle ?? null; jours ??= m.jours_mois_n ?? null;
+      if (m.estimation_mois_l != null) { est += m.estimation_mois_l; nEst++; }
+      if (m.equivalent_n1_l != null) { eq += m.equivalent_n1_l; nEq++; }
+      if (m.delta_l != null) { de += m.delta_l; nDe++; }
+      if (m.conso_moyenne_l_j != null) { moy += m.conso_moyenne_l_j; nMoy++; }
+    }
+    const e = nEst ? est : null, q = nEq ? eq : null;
+    return { est: e, nEst, eq: q, nEq, delta: nDe ? de : null, nDe, moy: nMoy ? moy : null, nMoy, moisN, moisN1, jours,
+      diff: e != null && q != null ? e - q : null, pctVar: e != null && q ? Math.round((100 * (e - q)) / q) : null };
+  }, [rows]);
+  // Analyse 3 : sommes des valeurs de l'API du bloc target (target du mois, estimation, delta Target − Estimation, target journalier).
+  const a3 = useMemo(() => {
+    let ta = 0, nTa = 0, es = 0, nEs = 0, de = 0, nDe = 0, tj = 0, nTj = 0; let moisN: string | null = null;
+    for (const r of rows) {
+      const t = r.analyse_target; if (!t) continue;
+      moisN ??= t.mois_n_libelle ?? null;
+      if (t.target_mois_l != null) { ta += t.target_mois_l; nTa++; }
+      if (t.estimation_mois_l != null) { es += t.estimation_mois_l; nEs++; }
+      if (t.delta_l != null) { de += t.delta_l; nDe++; }
+      if (t.target_l_j != null) { tj += t.target_l_j; nTj++; }
+    }
+    const a = nTa ? ta : null, b = nEs ? es : null;
+    return { target: a, nTa, est: b, nEs, delta: nDe ? de : null, nDe, tj: nTj ? tj : null, moisN, diff: a != null && b != null ? a - b : null };
+  }, [rows]);
+  const sansTarget = rows.length - a3.nTa;
+  const nf0 = (n: number) => n.toLocaleString("fr-FR");
+  const entete: { kpis: Array<[string, number | null, string, boolean]>; phrase: string } | null = iA === 0 ? {
+    kpis: [["Conso théorique retenue", a1.theo, `${nf0(a1.nTheo)} sites`, false], ["Variation de stock considérée", a1.varia, `${nf0(a1.nVaria)} sites`, false],
+           ["Delta théorique − observée", a1.delta, `${nf0(a1.nCommun)} sites avec les deux valeurs`, true]],
+    phrase: `Delta calculé sur les ${nf0(a1.nCommun)} sites où les deux valeurs existent : ${fr(a1.theoCommun)} théoriques contre ${fr(a1.variaCommun)} mesurés${a1.ecartPct != null ? ` (${a1.ecartPct > 0 ? "+" : "−"}${Math.abs(a1.ecartPct)} %)` : ""}.`,
+  } : iA === 1 ? {
+    kpis: [[`Estimation ${a2.moisN ?? "du mois"}`, a2.est, `${nf0(a2.nEst)} sites`, false],
+           [`Équivalent ${a2.moisN1 ?? "mois précédent"}${a2.jours ? ` sur ${a2.jours} j` : ""}`, a2.eq, `${nf0(a2.nEq)} sites`, false],
+           [`Delta ${a2.moisN ?? "N"} vs ${a2.moisN1 ?? "N-1"}`, a2.delta, `${nf0(a2.nDe)} sites avec les deux valeurs`, true]],
+    phrase: `Conso moyenne de la période : ${a2.moy == null ? "n.d." : `${Math.round(a2.moy).toLocaleString("fr-FR")} L/j`} pour l'ensemble des sites${a2.nMoy ? ` (${nf0(a2.nMoy)} sites calculés)` : ""}.`,
+  } : iA === 2 ? {
+    kpis: [["Fuel target retenu (A)", a3.target, `${nf0(a3.nTa)} sites avec un target`, false], [`Estimation ${a3.moisN ?? "du mois"} retenue (B)`, a3.est, `${nf0(a3.nEs)} sites`, false],
+           ["Delta A − B", a3.delta, `${nf0(a3.nDe)} sites avec les deux valeurs`, true]],
+    phrase: `Target journalier cumulé : ${a3.tj == null ? "n.d" : `${Math.round(a3.tj).toLocaleString("fr-FR")} L/j`}. ${a3.nTa < rows.length ? "Seuls " : ""}${nf0(a3.nTa)} sites sur ${nf0(rows.length)} ont un target.`,
+  } : null;
+  const a3Coherent = a3.diff != null && a3.delta != null && Math.abs(a3.diff - a3.delta) < 1;
+  const a2Coherent = a2.diff != null && a2.delta != null && Math.abs(a2.diff - a2.delta) < 1;
+  const controles: Array<[boolean, string]> = iA === 2 ? [
+    a3.diff == null || a3.delta == null ? [false, "Target ou estimation non disponibles : contrôle impossible."]
+      : a3Coherent ? [true, `${fr(a3.target)} − ${fr(a3.est)} = ${signe(a3.diff)} : le delta est cohérent avec les totaux.`]
+      : [false, `Incohérence. ${fr(a3.target)} − ${fr(a3.est)} = ${signe(a3.diff)}, mais le delta affiché est ${signe(a3.delta)}. L'estimation (B) couvre ${nf0(a3.nEs)} sites alors que le target ne couvre que ${nf0(a3.nTa)} sites : les deux totaux ne sont pas comparables.`],
+    ...(sansTarget > 0 ? [[false, `${nf0(sansTarget)} sites sans target (n.d.) : ${pct(sansTarget, rows.length)} du parc échappe à ce contrôle.`] as [boolean, string]] : []),
+  ] : iA === 1 ? [
+    a2.diff == null || a2.delta == null ? [false, "Totaux ou delta non disponibles : contrôle impossible."]
+      : a2Coherent ? [true, `${fr(a2.est)} − ${fr(a2.eq)} = ${signe(a2.diff)} : le delta total est cohérent avec les totaux.`]
+      : [false, `Incohérence. ${fr(a2.est)} − ${fr(a2.eq)} = ${signe(a2.diff)}, mais le total affiché est ${signe(a2.delta)} : ${fr(Math.abs(a2.diff - a2.delta))} d'écart. Le delta est calculé sur les ${nf0(a2.nDe)} sites qui ont les deux valeurs, alors que les totaux couvrent ${nf0(a2.nEst)} et ${nf0(a2.nEq)} sites.`],
+    ...(A.neg && a2.pctVar != null ? [[false, a2.pctVar < 0
+      ? `La baisse de ${Math.abs(a2.pctVar)} % n'est une économie que si les ${nf0(A.neg)} variations négatives sont corrigées : elles tirent l'estimation ${a2.moisN ? `de ${a2.moisN} ` : ""}vers le bas.`
+      : `La hausse de ${a2.pctVar} % est à confirmer après correction des ${nf0(A.neg)} variations négatives.`] as [boolean, string]] : []),
+  ] : iA === 0 ? [
+    a1.delta != null && a1.deltaApi != null && Math.abs(a1.delta - a1.deltaApi) < 1 && a1.nDeltaApi === a1.nCommun
+      ? [true, `Le delta (${signe(a1.delta)}) est cohérent avec le périmètre commun de ${a1.nCommun.toLocaleString("fr-FR")} sites.`]
+      : [false, `Le delta du périmètre commun (${signe(a1.delta)}, ${a1.nCommun.toLocaleString("fr-FR")} sites) diffère de la somme des deltas par site (${signe(a1.deltaApi)}, ${a1.nDeltaApi.toLocaleString("fr-FR")} sites).`],
+    a1.grande === A.ec
+      ? [true, `${a1.grande.toLocaleString("fr-FR")} sites marqués « grande différence » et ${A.ec.toLocaleString("fr-FR")} en écart : les deux règles sont alignées.`]
+      : [false, `${a1.grande.toLocaleString("fr-FR")} sites marqués « grande différence » mais ${A.ec.toLocaleString("fr-FR")} en écart : les deux règles ne sont pas alignées.`],
+    ...(varNulleNeg ? [[false, `${varNulleNeg} site(s) à 0 L classé(s) « Variation négative » : une variation nulle n'est pas négative.`] as [boolean, string]] : []),
+  ] : [[true, `Périmètre : ${A.per.toLocaleString("fr-FR")} sites calculables sur ${rows.length.toLocaleString("fr-FR")}.`]];
+  const actions = iA === 2 ? [
+    ...(a3.diff != null && a3.delta != null && !a3Coherent ? [`Restreindre le total (B) aux ${nf0(a3.nTa)} sites qui ont un target.`] : []),
+    ...(sansTarget > 0 ? ["Compléter les targets manquants depuis la typologie facturée et la puissance facturée."] : []),
+    ...(A.ec ? [`Traiter les ${nf0(A.ec)} sites en écart avec leur target.`] : []),
+  ] : iA === 1 ? [
+    ...(a2.diff != null && a2.delta != null && !a2Coherent ? ["Afficher les totaux et le delta sur le même périmètre de sites."] : []),
+    `Qualifier les ${nf0(A.ec)} écarts : GE à l'arrêt, site passé sur Grid, relevé faux ou livraison non saisie.`,
+    ...(A.neg ? [`Corriger les ${nf0(A.neg)} variations négatives (livraison manquante dans ENOC ou relevé faux).`] : []),
+  ] : [
+    `Corriger les ${A.neg.toLocaleString("fr-FR")} variations négatives (livraison manquante dans ENOC ou relevé faux).`,
+    iA === 0 ? `Traiter les ${A.ec.toLocaleString("fr-FR")} écarts par ordre de litres, en commençant par les « vol possible ».` : `Traiter les ${A.ec.toLocaleString("fr-FR")} sites en écart, en commençant par les P1.`,
+    ...(A.hors ? [`Compléter les données des ${A.hors.toLocaleString("fr-FR")} sites hors périmètre.`] : []),
+  ];
+  const certLib = (a: Alerte) => (a === "Conforme" ? "Certifié automatiquement" : a === "Variation négative" ? "Non certifié · var. négative" : a === "En écart" ? "Non certifié · écart hors seuil" : "Non calculable");
+  return (
+    <section aria-label="Synthèse des analyses" style={{ display: "grid", gap: 10 }}>
+      <div style={{ fontSize: 12.5, color: FT.textSub }}>{rows.length.toLocaleString("fr-FR")} sites · chaque analyse a son propre périmètre de sites calculables</div>
+      <div style={grid(260)}>
+        {stats.map((s, i) => (
+          <button key={s.num} type="button" aria-haspopup="dialog" onClick={() => { setSelA(s.id); setOuverte(true); }}
+            style={{ border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "20px 22px", textAlign: "left", cursor: "pointer" }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{s.num} · {s.titre} · seuil {seuils[i] ?? "n.d."}</div>
+            <div style={{ fontSize: 38, fontWeight: 800, color: FT.navy, margin: "8px 0 2px", fontVariantNumeric: "tabular-nums" }}>{pct(s.conf, s.per)}</div>
+            <div style={{ fontSize: 13, color: FT.textSub }}>certifiés sur {s.per.toLocaleString("fr-FR")} sites calculables</div>
+            <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 8, overflow: "hidden", background: FT.slateL, marginTop: 12 }}>
+              {([[s.conf, FT.green], [s.ec, FT.red], [s.neg, FT.orange], [s.hors, "#C9D1DD"]] as Array<[number, string]>).map(([n, c], k) => <div key={k} style={{ width: `${rows.length ? (100 * n) / rows.length : 0}%`, background: c }} />)}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 10, fontSize: 13 }}>
+              <span style={{ color: FT.green }}><b>{s.conf}</b> certifiés</span><span style={{ color: FT.red }}><b>{s.ec}</b> en écart</span>
+              <span style={{ color: FT.orange }}><b>{s.neg}</b> var. négative</span><span style={{ color: FT.textSub }}><b>{s.hors}</b> hors périmètre</span>
+            </div>
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+        {/* Lecture croisée : comptages des verdicts des 3 analyses (aucun calcul nouveau). */}
+        <div style={{ ...card, display: "grid", gap: 10, alignContent: "start" }}>
+          <Titre>Lecture croisée</Titre>
+          <p style={{ margin: 0, fontSize: 13, color: FT.textMid, lineHeight: 1.55 }}>
+            {negPartout > 0
+              ? <>Les mêmes <b style={{ color: FT.orange }}>{negPartout.toLocaleString("fr-FR")} variations négatives</b> bloquent les 3 analyses. Tant qu'une livraison manque dans ENOC ou qu'un relevé est faux, aucune des trois comparaisons n'est possible pour ces sites. Les corriger d'abord fait monter les trois taux de conformité en même temps.</>
+              : <>Aucun site n'a une variation négative dans les 3 analyses à la fois.</>}
+          </p>
+          <p style={{ margin: 0, fontSize: 13, color: FT.textMid, lineHeight: 1.55 }}>
+            {new Set(stats.map((x) => x.per)).size === 1
+              ? <>Les 3 analyses portent sur le même périmètre : <b style={{ color: FT.text }}>{(stats[0]?.per ?? 0).toLocaleString("fr-FR")}</b> sites. Leurs taux se comparent directement.</>
+              : <>Les périmètres ne sont pas les mêmes : {stats.map((x, k) => <Fragment key={x.id}>{k ? (k === stats.length - 1 ? " et " : ", ") : ""}<b style={{ color: FT.text }}>{x.per.toLocaleString("fr-FR")}</b></Fragment>)} sites.
+                {" "}Comparer les taux d'une analyse à l'autre n'a de sens qu'en le précisant{(stats[2]?.per ?? 0) < rows.length ? <> ; l'analyse « target » ne couvre que {pct(stats[2]?.per ?? 0, rows.length)} du parc</> : null}.</>}
+          </p>
+        </div>
+        <div style={card}>
+          <Titre>Priorisation des sites</Titre>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={thCompact}>Sites en écart dans…</th><th style={thCompact}>Sites</th><th style={thCompact}>Priorité</th></tr></thead>
+            <tbody>{PRIO.map((x, k) => <tr key={x.p} style={{ background: k % 2 ? FT.cardAlt : FT.card }}><td style={tdCompact}>{x.q}</td><td style={tdCompact}>{parSite.filter((s) => s.p === x.p).length.toLocaleString("fr-FR")}</td><td style={{ ...tdCompact, fontWeight: 800 }}>{x.lib}</td></tr>)}</tbody>
+          </table>
+          <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Calculé par jointure sur l'ID du site · {parSite.filter((s) => s.v.every((x) => x === "Conforme")).length} site(s) conforme(s) partout.</div>
+        </div>
+      </div>
+      <div style={card}>
+        <Titre sub="un site, ses 3 verdicts, sa priorité">Vue croisée par site</Titre>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8, alignItems: "center" }}>
+          {[...PRIO.map((x) => [x.p, x.lib]), ["TOUS", "Tous les sites"]].map(([k, lib]) => (
+            <button key={k} type="button" aria-pressed={filtre === k} onClick={() => setFiltre(k)} style={pill(filtre === k)}>
+              {lib} ({(k === "TOUS" ? parSite.length : parSite.filter((s) => s.p === k).length).toLocaleString("fr-FR")})
+            </button>
+          ))}
+          <input aria-label="Rechercher un site" placeholder="⌕ Rechercher un site…" value={q} onChange={(e) => setQ(e.target.value)}
+            style={{ marginLeft: "auto", fontSize: 12, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
+        </div>
+        <div style={{ overflow: "auto", maxHeight: 440 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead style={{ position: "sticky", top: 0, zIndex: 1 }}><tr>{["Site", ...ANALYSES.map((a) => `${a.num} · ${a.titre}`), "Priorité", "Remarque"].map((h) => <th key={h} style={thCompact}>{h}</th>)}</tr></thead>
+            <tbody>
+              {visibles.length === 0 && <tr><td colSpan={6} style={{ ...tdCompact, color: FT.textSub }}>Aucun site.</td></tr>}
+              {visibles.slice(0, 200).map((s, k) => (
+                <tr key={s.r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
+                  <td style={tdCompact}><button type="button" onClick={() => onSite(s.r)} style={lien}>{s.r.site_id}</button></td>
+                  {s.v.map((a, i) => <td key={i} style={tdCompact}><Pastille a={a} /></td>)}
+                  <td style={{ ...tdCompact, fontWeight: 800 }}>{s.p ? PRIO.find((x) => x.p === s.p)!.lib : s.v.every((x) => x === "Conforme") ? "Certifié" : "—"}</td>
+                  <td style={{ ...tdCompact, color: FT.textSub }}>{s.r.analyse_variation?.alerte === "Variation négative" && s.r.analyse_variation.variation_l === 0 ? "variation 0 L classée négative : à vérifier" : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {visibles.length > 200 && <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>200 premiers sites affichés : utiliser la recherche.</div>}
+      </div>
+      {ouverte && (
+      <div onClick={() => setOuverte(false)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 55, display: "grid", placeItems: "center", padding: 16 }}>
+      <div role="dialog" aria-modal="true" aria-label={`Analyse ${A.num} · ${A.titre}`} onClick={(e) => e.stopPropagation()}
+        style={{ ...card, width: "min(1100px, 100%)", maxHeight: "88vh", overflow: "auto", padding: "18px 20px", boxShadow: "0 24px 60px rgba(15,23,42,.25)" }}>
+        <Titre sub={A.q} right={
+          <span role="group" aria-label="Mode" style={{ display: "inline-flex", gap: 4 }}>
+            <button type="button" aria-pressed={mode === "syn"} onClick={() => setMode("syn")} style={pill(mode === "syn")}>Synthèse</button>
+            <button type="button" aria-pressed={mode === "det"} onClick={() => setMode("det")} style={pill(mode === "det")}>Détail par site</button>
+            <button type="button" aria-label="Fermer" onClick={() => setOuverte(false)} style={{ ...lien, fontSize: 20, color: FT.textSub, marginLeft: 6 }}>×</button>
+          </span>}>
+          Analyse {A.num} · {A.titre}
+        </Titre>
+        <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
+          {stats.map((s) => <button key={s.id} type="button" aria-pressed={selA === s.id} onClick={() => setSelA(s.id)} style={pill(selA === s.id)}>{s.num} · {s.titre}</button>)}
+        </div>
+        {mode === "syn" ? (
+          <div style={{ display: "grid", gap: 14 }}>
+            {entete && (
+              <>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+                  {entete.kpis.map(([l, v, sub, delta]) => (
+                    <div key={l} style={{ border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "12px 14px", background: FT.card }}>
+                      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{l}</div>
+                      <div style={{ fontSize: 24, fontWeight: 800, color: v == null ? FT.textSub : delta && v < 0 ? FT.red : FT.text, margin: "4px 0 2px", fontVariantNumeric: "tabular-nums" }}>{delta ? signe(v) : fr(v)}</div>
+                      <div style={{ fontSize: 11.5, color: FT.textMid }}>{sub}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: 12.5, color: FT.textMid, padding: "10px 12px", borderRadius: 10, background: FT.slateL }}>{entete.phrase}</div>
+              </>
+            )}
+            <div style={{ display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Statut des {rows.length.toLocaleString("fr-FR")} sites</div>
+                {([["Certifiés", A.conf, FT.green], ["En écart", A.ec, FT.red], ["Variation négative", A.neg, FT.orange], ["Hors périmètre", A.hors, "#9AA5B6"]] as const).map(([l, n, c]) => (
+                  <div key={l} style={{ marginBottom: 8 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 3 }}><span>{l}</span><b style={{ fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString("fr-FR")} · {pct1(n, rows.length)}</b></div>
+                    <div style={{ height: 8, background: FT.slateL, borderRadius: 8 }}><div style={{ width: `${rows.length ? (100 * n) / rows.length : 0}%`, height: 8, borderRadius: 8, background: c }} /></div>
+                  </div>
+                ))}
+                <div style={{ fontSize: 11.5, color: FT.textSub }}>Seuil de tolérance : {seuils[iA] ?? "n.d."} · % calculés sur {rows.length.toLocaleString("fr-FR")} sites</div>
+              </div>
+              <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>Contrôles de cohérence</div>
+                {controles.map(([ok, brut], k) => {
+                  const ko = !ok && brut.startsWith("Incohérence. ");
+                  const texte = ko ? brut.slice("Incohérence. ".length) : brut;
+                  return (
+                    <div key={k} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: FT.textMid, lineHeight: 1.45 }}>
+                      <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999,
+                                     background: ok ? "rgba(22,163,74,.10)" : ko ? FT.redL : FT.orangeL, color: ok ? FT.green : ko ? FT.red : FT.orange }}>
+                        {ok ? "Cohérent" : ko ? "Incohérence" : "À clarifier"}</span>
+                      <span>{texte}</span>
+                    </div>
+                  );
+                })}
+                <div style={{ fontWeight: 800, fontSize: 13, marginTop: 4 }}>Prochaines actions</div>
+                <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+                  {actions.map((t, k) => (
+                    <li key={k} style={{ display: "grid", gridTemplateColumns: "26px 1fr", gap: 8, alignItems: "start", fontSize: 12.5, color: FT.textMid, lineHeight: 1.45 }}>
+                      <span aria-hidden style={{ width: 22, height: 22, borderRadius: 22, background: FT.navy, color: "#fff", display: "grid", placeItems: "center", fontSize: 11.5, fontWeight: 800 }}>{k + 1}</span>
+                      <span>{t}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+              {([["all", "Tous", rows.length], ["Conforme", "Conformes", A.conf], ["En écart", "En écart", A.ec], ["Variation négative", "Variations négatives", A.neg]] as Array<[string, string, number]>).map(([k, l, n]) => (
+                <button key={k} type="button" aria-pressed={filtA === k} onClick={() => setFiltA(k)} style={pill(filtA === k)}>{l} · {n.toLocaleString("fr-FR")}</button>
+              ))}
+              <input aria-label="Rechercher un site dans l'analyse" placeholder="⌕ Rechercher un site…" value={qA} onChange={(e) => setQA(e.target.value)} style={{ fontSize: 12, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
+              <button type="button" style={pill(false)} onClick={() => csv(`analyse_${A.num}.csv`, ["Site", ...A.cols.map((c) => c[0]), "Alerte", "Certification", "Détail de l'alerte"],
+                detail.map((r) => [r.site_id, ...A.cols.map((c) => c[1](r)), A.get(r) ?? "n.d.", certLib(A.get(r)), A.detail(r) ?? ""]))}>⤓ Exporter le détail</button>
+            </div>
+            <div style={{ overflow: "auto", maxHeight: 460 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead style={{ position: "sticky", top: 0, zIndex: 1 }}><tr><th style={thCompact}>Site</th>{A.cols.map((c) => <th key={c[0]} style={thCompact}>{c[0]}</th>)}<th style={thCompact}>Alerte · certification</th><th style={thCompact}>Détail de l'alerte</th></tr></thead>
+                <tbody>
+                  {detail.slice(0, 200).map((r, k) => (
+                    <tr key={r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
+                      <td style={tdCompact}><button type="button" style={lien} onClick={() => onSite(r)}>{r.site_id}</button></td>
+                      {A.cols.map((c) => <td key={c[0]} style={tdCompact}>{c[1](r)}</td>)}
+                      <td style={tdCompact}><Pastille a={A.get(r)} /><div style={{ fontSize: 11.5, color: FT.textSub }}>{certLib(A.get(r))}</div></td>
+                      <td style={{ ...tdCompact, color: FT.textMid, minWidth: 260 }}>{A.detail(r) ?? "—"}</td>
+                    </tr>
+                  ))}
+                  {detail.length === 0 && <tr><td colSpan={A.cols.length + 3} style={{ ...tdCompact, color: FT.textSub }}>Aucun site.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {detail.length > 200 && <div style={{ fontSize: 11.5, color: FT.textSub }}>200 premiers sites affichés : utiliser la recherche ou l'export.</div>}
+          </div>
+        )}
+      </div>
+      </div>
+      )}
+    </section>
+  );
+}
+
+// ─────────────────────────────── Vue « Synthèse inventaire » ───────────────────────────────
+type Dim = string;
+const DIMS: Array<[Dim, string, (r: ConsoRow) => string | null | undefined]> = [
+  ["typologie_energie", "Configuration énergétique", (r) => r.typologie_energie], ["typologie", "Catégorie EnerTrack", (r) => r.typologie], ["zone", "Région O&M", (r) => r.zone],
+  ["on_grid", "On-Grid / Off-Grid", (r) => r.inventaire?.on_grid], ["type_ge", "Type de GE", (r) => r.estimation_theorique?.type_ge ?? r.modele_ge],
+  ["tfstd", "Typologie facturée standard", (r) => r.inventaire?.typologie_facturee_standard], ["sfge", "Statut site facturé avec ou sans GE", (r) => r.inventaire?.statut_facture_ge],
+  ["zur", "Zone (Urbain / Rural)", (r) => r.inventaire?.zone_urbain_rural], ["tsite", "Type de site", (r) => r.inventaire?.type_site],
+];
+const MESURES: Array<{ k: string; lib: string; unite: string; get: (r: ConsoRow) => number | null | undefined }> = [
+  { k: "h", lib: "Heures de marche GE", unite: "h", get: (r) => valeursSite(r).heures },
+  { k: "th", lib: "Conso théorique", unite: "L", get: (r) => r.analyse_variation?.conso_theorique_retenue_l },
+  { k: "va", lib: "Variation de stock", unite: "L", get: (r) => r.analyse_variation?.variation_l },
+  { k: "es", lib: "Estimation du mois", unite: "L", get: (r) => r.analyse_mensuelle?.estimation_mois_l },
+  { k: "n1", lib: "Équivalent mois précédent", unite: "L", get: (r) => r.analyse_mensuelle?.equivalent_n1_l },
+  { k: "ta", lib: "Target du mois", unite: "L", get: (r) => r.analyse_target?.target_mois_l },
+];
+
+export function SyntheseInventaire({ rows }: { rows: ConsoRow[] }) {
+  const [dim, setDim] = useState<Dim>("typologie_energie");
+  const [moyenne, setMoyenne] = useState(false);
+  const [tri, setTri] = useState<{ k: string; desc: boolean }>({ k: "sites", desc: true });
+  const get = DIMS.find((x) => x[0] === dim)![2];
+  const groupes = useMemo(() => {
+    const m = new Map<string, { sites: number; v: Record<string, { s: number; n: number }> }>();
+    for (const r of rows) {
+      const g = get(r) || "Non renseigné";
+      const e = m.get(g) ?? { sites: 0, v: Object.fromEntries(MESURES.map((x) => [x.k, { s: 0, n: 0 }])) };
+      e.sites += 1;
+      for (const x of MESURES) { const val = x.get(r); if (val != null && Number.isFinite(val)) { e.v[x.k].s += val; e.v[x.k].n += 1; } }
+      m.set(g, e);
+    }
+    return [...m.entries()].map(([label, e]) => ({ label, ...e }));
+  }, [rows, get]);
+  const valeur = (g: { v: Record<string, { s: number; n: number }> }, k: string) => (g.v[k].n === 0 ? null : moyenne ? g.v[k].s / g.v[k].n : g.v[k].s);
+  const tries = [...groupes].sort((a, b) => {
+    if (tri.k === "label") return (tri.desc ? -1 : 1) * a.label.localeCompare(b.label);
+    const va = tri.k === "sites" ? a.sites : valeur(a, tri.k) ?? -Infinity;
+    const vb = tri.k === "sites" ? b.sites : valeur(b, tri.k) ?? -Infinity;
+    return tri.desc ? vb - va : va - vb;
+  });
+  const total = { v: Object.fromEntries(MESURES.map((x) => [x.k, groupes.reduce((acc, g) => ({ s: acc.s + g.v[x.k].s, n: acc.n + g.v[x.k].n }), { s: 0, n: 0 })])) };
+  const delta = (g: { v: Record<string, { s: number; n: number }> }) => { const a = valeur(g, "es"), b = valeur(g, "n1"); return a == null || b == null ? null : a - b; };
+  const entete = (k: string, lib: string) => (
+    <th style={{ ...thCompact, cursor: "pointer", whiteSpace: "normal", minWidth: 110 }} aria-sort={tri.k === k ? (tri.desc ? "descending" : "ascending") : "none"}
+      onClick={() => setTri((t) => ({ k, desc: t.k === k ? !t.desc : true }))}>{lib}{tri.k === k ? (tri.desc ? " ↓" : " ↑") : ""}</th>
+  );
+  const hNeg = rows.filter((r) => (valeursSite(r).heures ?? 0) < 0).length;
+  const sansGroupe = groupes.find((g) => g.label === "Non renseigné")?.sites ?? 0;
+  return (
+    <section aria-label="Synthèse par rubrique d'inventaire" style={{ display: "grid", gap: 10 }}>
+      <div style={{ ...card, display: "grid", gap: 10 }}>
+        <Titre sub={`${rows.length.toLocaleString("fr-FR")} sites · période du tableau Suivis Consommations`}>Synthèse heures & consommations par rubrique d'inventaire</Titre>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 12px", borderRadius: 12, background: FT.slateL }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: FT.textMid }}>Regrouper les sites par
+            <select aria-label="Regrouper les sites par" value={dim} onChange={(e) => setDim(e.target.value as Dim)}
+              style={{ height: 38, border: `1px solid ${FT.border}`, borderRadius: 10, padding: "0 10px", fontSize: 13, fontWeight: 700, background: FT.card, color: FT.text, cursor: "pointer" }}>
+              {DIMS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+          <span role="group" aria-label="Afficher" style={{ display: "inline-flex", gap: 2, padding: 3, marginLeft: "auto", borderRadius: 10, background: FT.card, border: `1px solid ${FT.border}` }}>
+            {([[false, "Totaux"], [true, "Moyenne par site"]] as const).map(([v, l]) => (
+              <button key={l} type="button" aria-pressed={moyenne === v} onClick={() => setMoyenne(v)}
+                style={{ height: 32, padding: "0 14px", borderRadius: 8, border: "none", fontSize: 13, fontWeight: 700, cursor: "pointer",
+                         background: moyenne === v ? FT.navy : "transparent", color: moyenne === v ? "#fff" : FT.textMid }}>{l}</button>
+            ))}
+          </span>
+        </div>
+        <div style={{ overflow: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr>{entete("label", DIMS.find((x) => x[0] === dim)![1])}{entete("sites", "Sites")}{MESURES.map((x) => <Fragment key={x.k}>{entete(x.k, `${x.lib} (${x.unite})`)}</Fragment>)}<th style={{ ...thCompact, whiteSpace: "normal", minWidth: 110 }}>Delta conso (L)</th></tr></thead>
+            <tbody>
+              {tries.map((g, k) => {
+                const bg = k % 2 ? FT.cardAlt : FT.card;
+                const dl = delta(g);
+                return (
+                  <tr key={g.label} style={{ background: bg }}>
+                    <td style={{ ...tdCompact, fontWeight: 700, position: "sticky", left: 0, background: bg }}>{g.label}</td>
+                    <td style={tdCompact}>{g.sites.toLocaleString("fr-FR")}</td>
+                    {MESURES.map((x) => <td key={x.k} style={tdCompact} title={`${g.v[x.k].n} site(s) avec la valeur`}>{fr(valeur(g, x.k), "")}</td>)}
+                    <td style={{ ...tdCompact, color: dl != null && dl < 0 ? FT.red : FT.text }}>{signe(dl, "")}</td>
+                  </tr>
+                );
+              })}
+              <tr style={{ fontWeight: 800 }}>
+                <td style={{ ...tdCompact, background: "#FFF2CC", position: "sticky", left: 0 }}>Total</td><td style={{ ...tdCompact, background: "#FFF2CC" }}>{rows.length.toLocaleString("fr-FR")}</td>
+                {MESURES.map((x) => { const t = total.v[x.k]; return <td key={x.k} style={{ ...tdCompact, background: "#FFF2CC" }}>{fr(t.n === 0 ? null : moyenne ? t.s / t.n : t.s, "")}</td>; })}
+                <td style={{ ...tdCompact, background: "#FFF2CC" }}>{signe(delta(total), "")}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div style={card}>
+        <Titre>Points d'attention</Titre>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: FT.textMid, display: "grid", gap: 3 }}>
+          <li>{hNeg} site(s) avec des heures de marche négatives : compteurs remis à zéro ou relevés inversés, à exclure avant tout calcul de CPH.</li>
+          <li>{sansGroupe} site(s) sans valeur pour la rubrique choisie (« Non renseigné ») : à compléter dans l'inventaire.</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────── Vue « Direction » ───────────────────────────────
+export function VueDirection({ d }: { d: ConsoResponse | undefined }) {
+  const [prix, setPrix] = useState("");
+  const p = parseFloat(prix.replace(",", ".")) || 0;
+  const F = (l: number | null) => (p && l != null ? `${Math.round(l * p).toLocaleString("fr-FR")} FCFA` : "— FCFA");
+  const k = d?.kpis_closing?.kpis ?? {};
+  const v = (c: string) => k[c]?.valeur ?? null;
+  const vue = d?.vue_ensemble;
+  const ind = (c: string) => vue?.indicateurs.find((i) => i.cle === c)?.valeur ?? null;
+  const cert = vue?.certification;
+  const conso = v("estimation_conso_mois_l"), prec = v("estimation_conso_prec_l");
+  const stockFin = v("estimation_stock_fin_l") ?? ind("stock_fin_l");
+  const livr = v("estimation_livraison_l") ?? ind("livraisons_l");
+  const vol = v("vol_probable_l") ?? ind("vol_probable_l");
+  const mois = moisLib(vue?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
+  const a = d?.kpis_closing?.analyse;
+  const grp = (cle: string) => a?.groupes.find((g) => `${g.cle ?? ""} ${g.libelle}`.toLowerCase().includes(cle));
+  const certG = grp("certifi"), ncG = grp("alerte"), sansTh = grp("sans conso"), mp = a?.meme_perimetre, tot = a?.total;
+  const thTot = tot?.conso_theorique_l ?? null, vaTot = tot?.variation_l ?? null;
+  const thSansVar = thTot != null && mp?.conso_theorique_l != null ? thTot - mp.conso_theorique_l : null;
+  const vaSansTh = sansTh?.variation_l ?? null;
+  const rappro = vaTot != null && mp?.variation_l != null ? vaTot - mp.variation_l - (vaSansTh ?? 0) : null;
+  const cascade: Array<[string, number | null, "base" | "step" | "sub" | "warn"]> = [
+    [`Conso théorique (${tot?.sites ?? "n.d."} sites)`, thTot, "base"], ["− Théorique des sites sans variation", thSansVar == null ? null : -thSansVar, "step"],
+    [`= Théorique du périmètre commun (${mp?.sites ?? "n.d."})`, mp?.conso_theorique_l ?? null, "sub"],
+    [`+ Écart des sites certifiés (${certG?.sites ?? "n.d."})`, certG?.delta_l == null ? null : -certG.delta_l, "step"],
+    [`+ Écart des sites non certifiés (${ncG?.sites ?? "n.d."})`, ncG?.delta_l == null ? null : -ncG.delta_l, "step"],
+    ["= Variation du périmètre commun", mp?.variation_l ?? null, "sub"], [`+ Variation des ${sansTh?.sites ?? "n.d."} sites sans théorique`, vaSansTh, "step"],
+    ["− Écart de rapprochement", rappro == null ? null : -rappro, "warn"], ["= Variation de stock (mesuré)", vaTot, "base"],
+  ];
+  const bases = cascade.filter((c) => c[2] !== "step" && c[2] !== "warn").map((c) => c[1]).filter((x): x is number => x != null);
+  const MIN = bases.length ? Math.max(0, Math.min(...bases) * 0.85) : 0, MAX = bases.length ? Math.max(...bases) * 1.05 : 1;
+  const pos = (x: number) => Math.min(100, Math.max(0, ((x - MIN) / Math.max(1, MAX - MIN)) * 100));
+  let run = 0;
+  const barres = cascade.map(([l, val, t]) => {
+    if (val == null) return { l, val, t, left: 0, w: 0 };
+    let a0: number, b0: number;
+    if (t === "base" || t === "sub") { a0 = MIN; b0 = val; run = val; } else { a0 = Math.min(run, run + val); b0 = Math.max(run, run + val); run += val; }
+    return { l, val, t, left: pos(a0), w: Math.max(0.6, pos(b0) - pos(a0)) };
+  });
+  const M = mois.toUpperCase();
+  const finance: Array<[string, number | null, string, boolean?]> = [
+    ["Nbre de jour Mois actuel", v("nb_jours"), "base de projection"],
+    ["Ecart Conso Théorique Vs Conso Variation de Stock", v("ecart_theorique_l"), "voir l'analyse"],
+    ["Probable Quantité volée (Investigations à mener)", vol, "= Σ plafond qualifiable non traité · sites à qualifier"],
+    ["Pertes qualifiées — vols (L)", null, "saisis par le Fuel Manager dans ENOC, validés par l'Energy Desk Manager local", true],
+    ["Pertes qualifiées — vidanges / fuites (L)", null, "même circuit", true],
+    ["Écart non expliqué (L)", null, "pertes non validées au gel J+3 · régularisation possible en M+1", true],
+    [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, "conso ESCO = conso retenue"],
+    ["Consommation GE mobiles — pertes d'exploitation sites solaires défaillants (L)", a?.sites_boostes?.conso_boost_l ?? null, `ligne à part, non incluse dans la conso ESCO${a?.sites_boostes ? ` · ${a.sites_boostes.sites} sites` : ""}`, true],
+    ["Estimation Conso Fuel du mois précédent Sites ESCO (Litres)", prec, "à comparer au chiffre envoyé le mois précédent"],
+    ["Savings (Projeté sur le mois)", conso != null && prec != null ? prec - conso : null, "= mois précédent − mois"],
+    [`Estimation Stock fin ${M}`, stockFin, ""],
+    ["Estimation Stock fin du mois précédent", v("estimation_stock_fin_prec_l"), "à comparer au chiffre envoyé le mois précédent"],
+    [`Estimation Livraison Fuel ${M}`, livr, "livraisons ENOC"],
+  ];
+  return (
+    <section aria-label="Vue Direction" style={{ display: "grid", gap: 10 }}>
+      <div style={{ ...card, display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 800 }}>Clôture carburant — {mois}</div>
+          <div style={{ fontSize: 12, color: FT.textSub }}>Chiffres provisoires · validation Energy Desk en cours · données Snowflake au {dateFr(d?.fraicheur?.snowflake_derniere_date)}</div>
+        </div>
+        <button type="button" onClick={() => window.print()} style={pill(false)}>Rapport PDF</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
+        {([["Consommation du mois", conso, conso != null && prec != null ? `Savings : ${fr(prec - conso)} vs mois précédent` : null, FT.navy],
+           ["Stock fin de mois (estimé)", stockFin, `valeur : ${p ? F(stockFin) : "saisir le prix du litre ci-dessous"}`, FT.navy],
+           ["Livraisons du mois", livr, "EYDON, cartes TOTAL et ajouts", FT.navy],
+           ["Pertes à instruire", vol, "quantité probablement volée", FT.red]] as Array<[string, number | null, string | null, string]>).map(([l, val, sub, c]) => (
+          <div key={l} style={{ border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "20px 22px" }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{l}</div>
+            <div style={{ fontSize: 36, fontWeight: 800, color: val == null ? FT.textSub : c, margin: "8px 0 4px", fontVariantNumeric: "tabular-nums" }}>{fr(val)}</div>
+            {sub && <div style={{ fontSize: 13, color: FT.textMid }}>{sub}</div>}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
+        <div style={card}>
+          <Titre>Valorisation financière</Titre>
+          <label style={{ fontSize: 12.5, display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>Prix du litre retenu (FCFA / L)
+            <input inputMode="decimal" value={prix} onChange={(e) => setPrix(e.target.value)} style={{ width: 110, fontSize: 12.5, padding: "4px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
+          </label>
+          <div style={{ fontSize: 11.5, color: FT.textSub, marginBottom: 6 }}>{p ? `Valeurs calculées à ${p.toLocaleString("fr-FR")} FCFA / L, saisie locale non enregistrée. À remplacer par le prix contractuel du mois avant envoi.` : "Saisir le prix du litre du mois (prix contractuel EYDON) pour valoriser les écarts et le stock. Le prix n'est pas encore une donnée d'EnerTrack."}</div>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={th}>Poste</th><th style={{ ...th, textAlign: "right" }}>Litres</th><th style={{ ...th, textAlign: "right" }}>FCFA</th></tr></thead>
+            <tbody>
+              {([["Consommation du mois (estimation)", conso], ["Stock fin de mois (estimé)", stockFin], ["Livraisons du mois", livr], ["Quantité probablement volée", vol, 1], [`Écart théorique / variation (${mp?.sites ?? "n.d."} sites)`, mp?.delta_l != null ? Math.abs(mp.delta_l) : null, 1]] as Array<[string, number | null, number?]>).map(([l, L, warn]) => (
+                <tr key={l}><td style={td}>{l}</td><td style={{ ...num, color: warn ? FT.red : FT.text, fontWeight: 700 }}>{fr(L, "")}</td><td style={num}>{F(L)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={card}>
+          <Titre sub="Sommes de l'analyse « variation vs théorique » par groupe de sites.">Du théorique au mesuré : cascade des écarts</Titre>
+          {!a ? <div style={{ fontSize: 12.5, color: FT.textSub }}>n.d. pour cette période.</div> : (
+            <div style={{ display: "grid", gap: 4 }}>
+              {barres.map((b) => (
+                <div key={b.l} style={{ display: "grid", gridTemplateColumns: "minmax(180px, 1.2fr) 2fr 90px", gap: 8, alignItems: "center", fontSize: 12 }}>
+                  <span style={{ fontWeight: b.t === "base" || b.t === "sub" ? 800 : 400, color: FT.text }}>{b.l}</span>
+                  <div style={{ position: "relative", height: 12, background: FT.cardAlt, borderRadius: 3 }}>
+                    {b.val != null && <div style={{ position: "absolute", left: `${b.left}%`, width: `${b.w}%`, height: 12, borderRadius: 3,
+                      background: b.t === "base" ? FT.navy : b.t === "sub" ? "#93A8D6" : b.t === "warn" ? FT.orange : b.val < 0 ? FT.green : FT.red }} />}
+                  </div>
+                  <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{b.t === "step" || b.t === "warn" ? signe(b.val, "") : fr(b.val, "")}</span>
+                </div>
+              ))}
+              <div style={{ fontSize: 11.5, color: FT.textSub }}>Axe à partir de {Math.round(MIN).toLocaleString("fr-FR")} L.</div>
+              {rappro != null && Math.abs(rappro) >= 0.5 && (
+                <Note tone={FT.orangeL}><b>Écart de rapprochement : {signe(-rappro)} à expliquer</b> avant l'envoi à la Finance.</Note>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
+        <div style={card}>
+          <Titre sub="Lignes v1.1 : conso ESCO = conso retenue (variation brute − pertes validées)" right={<span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 999, background: FT.orangeL, color: FT.orange, fontWeight: 700 }}>Brouillon · non envoyé</span>}>
+            Chiffres transmis à la Finance — {mois}
+          </Titre>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr><th style={th}>Ligne du tableau Finance</th><th style={{ ...th, textAlign: "right" }}>Litres</th><th style={th}>Contrôle avant envoi</th></tr></thead>
+            <tbody>
+              {finance.map(([lib, val, ctl, v11]) => (
+                <tr key={lib}>
+                  <td style={td}>{v11 && <span style={{ fontSize: 10.5, fontWeight: 800, color: FT.blue, marginRight: 6 }}>v1.1</span>}{lib}</td>
+                  <td style={num}>{fr(val, "")}</td><td style={{ ...td, color: FT.textSub }}>{ctl}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
+          <div style={card}>
+            <Titre>Contrôle de continuité : le mois précédent ne doit pas changer après envoi</Titre>
+            <div style={{ fontSize: 12.5, color: FT.textMid }}>Dans le tableau de ce mois, la conso du mois précédent vaut <b>{fr(prec)}</b> et son stock de fin <b>{fr(v("estimation_stock_fin_prec_l"))}</b> : à comparer aux chiffres envoyés le mois dernier (non conservés dans EnerTrack).</div>
+          </div>
+          <div style={card}>
+            <Titre>Peut-on se fier au chiffre ?</Titre>
+            {cert ? (
+              <>
+                <div style={{ fontSize: 28, fontWeight: 800, color: FT.navy }}>{cert.pct_certifies == null ? "n.d." : `${Math.round(cert.pct_certifies)} %`}</div>
+                <div style={{ fontSize: 12, color: FT.textSub, marginBottom: 8 }}>des {cert.sites.toLocaleString("fr-FR")} sites sont certifiés ({cert.certifies}) : écart variation de stock / théorique dans le seuil</div>
+                {([["Certifiés", cert.certifies, FT.green], ["Non certifiés · écart", cert.non_certifies.ecart, FT.red], ["Non certifiés · var. négative", cert.non_certifies.variation_negative, FT.red], ["Non calculables", cert.non_calculables.total, FT.textSub]] as const).map(([l, n, c]) => (
+                  <div key={l} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, padding: "3px 0", color: FT.text }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span aria-hidden style={{ width: 8, height: 8, borderRadius: 8, background: c }} />{l}</span><b>{n.toLocaleString("fr-FR")}</b></div>
+                ))}
+                {mp?.variation_pct_theorique != null && <div style={{ fontSize: 12, color: FT.textMid, marginTop: 6 }}>Sur les {mp.sites.toLocaleString("fr-FR")} sites où les deux calculs existent, la conso mesurée par variation de stock vaut {Math.round(mp.variation_pct_theorique)} % de la théorie ({fr(mp.variation_l)} contre {fr(mp.conso_theorique_l)}).</div>}
+              </>
+            ) : <div style={{ color: FT.textSub, fontSize: 12.5 }}>n.d.</div>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

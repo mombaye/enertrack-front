@@ -2,10 +2,10 @@
 // Cinq mesures distinctes : variation de stock · Closing · instrumentée Snowflake · CPH (complète / partielle) · consommation réelle certifiée (vide avant validation).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Database, Download, Eye, Factory, Layers, List, MapPin, RefreshCw, Tag, XCircle, Zap } from "lucide-react";
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Database, Download, Eye, Factory, Layers, List, MapPin, RefreshCw, Search, Tag, XCircle, Zap } from "lucide-react";
 import {
-  downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes,
-  type ConsoFilters, type ConsoFraicheur, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut,
+  certifyPeriodBalance, downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes, getDroitsFuel,
+  type ConsoFilters, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut,
 } from "@/services/fuelTracking";
 import { Modal, Skeleton } from "../ui";
 import { FT, type Tone } from "../theme";
@@ -14,8 +14,9 @@ import { HelpTip } from "./cphBadges";
 import { CoverageKpis } from "./cphDiagnostics";
 import { BalanceDetailModal } from "./StockPeriodBalance";
 import { SectionTitle } from "./ConsoOverview";
-import { KpiSynthese } from "./KpiSynthese";
 import { SitesBoostesSection } from "./SitesBoostesSection";
+import { VueEnsemble } from "./VueEnsemble";
+import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -210,7 +211,7 @@ const pagerBtn = (disabled: boolean): CSSProperties => ({
   padding: "5px 10px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1,
 });
 
-export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; period?: { debut: string; fin: string } }) {
+export function ConsoComparaisonSection({ extra, period, periodPicker, sources }: { extra?: ReactNode; period?: { debut: string; fin: string }; periodPicker?: ReactNode; sources?: FuelConsommationSources }) {
   const debut = period?.debut ?? "", fin = period?.fin ?? "";
   const [showQ, setShowQ] = useState(false);
   const [f, setF] = useState<ConsoFilters>({});
@@ -228,9 +229,18 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const qc = useQueryClient();
   const [detail, setDetail] = useState<{ row: ConsoRow; tab: "hub" | "stock" | "cph" } | null>(null);
   const [more, setMore] = useState(false);
-  const [adv, setAdv] = useState(false);
+  const [exportOuvert, setExportOuvert] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Refonte Suivis Consommations (17/12/2026) : menu des 4 vues et onglets de la vue Analyste
+  const [onglet, setOnglet] = useState<OngletConso>("ensemble");
+  const [vue, setVue] = useState<VueConso>("direction");   // Direction s'ouvre en premier
+  const [drill, setDrill] = useState<DrillKey | null>(null);
+  const [fiche, setFiche] = useState<ConsoRow | null>(null);
+  const [modeSites, setModeSites] = useState<"compact" | "detail">("compact");
+  const droitsQ = useQuery({ queryKey: ["fuel-droits"], queryFn: getDroitsFuel, staleTime: 5 * 60_000, retry: 1 });
+  const droits = droitsQ.data;
+  const tousDroits = !!droits && !droits.role_fuel && Object.values(droits.actions).length > 0 && Object.values(droits.actions).every(Boolean);
 
   const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
@@ -257,6 +267,11 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const retryPending = () => { pendingSince.current = null; setPendingTimedOut(false); void q.refetch(); };
   useEffect(() => { setPage(1); }, [debut, fin]);
   const d = q.data;
+  // Vues de la maquette qui lisent tous les sites (À qualifier, Synthèse analyses, Synthèse inventaire) : même filtre, une page de 1 000
+  const tousParams: ConsoFilters = { ...params, page: 1, page_size: 1000 };
+  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification" || onglet === "repartition" || drill !== null)) || vue === "analyses" || vue === "inventaire";
+  const tous = useQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), enabled: besoinTous, staleTime: 60_000, retry: 1 });
+  const seuilLib = (s: { code: string; options: Array<{ code: string; libelle: string }> } | undefined) => s?.options.find((o) => o.code === s.code)?.libelle;
   // Page suivante préchargée : le clic sur « Suivant » affiche ses sites sans attente.
   const nextParams: ConsoFilters = { ...params, page: page + 1 };
   const hasNext = !!d && page * pageSize < d.total && pageSize <= 100;   // pas de préchargement des grandes pages (charge serveur)
@@ -334,6 +349,7 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
   const cnt = d?.facettes.statuts_compte ?? {};
   const cntTotal = Object.values(cnt).reduce((t, n) => t + n, 0);
   const box: CSSProperties = { display: "flex", alignItems: "center", gap: 6, border: `1px solid ${FT.border}`, borderRadius: 9, padding: "6px 10px", background: FT.card };
+  const filtre: CSSProperties = { height: 38, border: `1px solid ${FT.border}`, borderRadius: 10, padding: "0 10px", fontSize: 13, fontWeight: 600, background: FT.card, color: FT.text, cursor: "pointer" };
   const selStyle: CSSProperties = { border: "none", outline: "none", fontSize: 13, fontWeight: 600, background: "transparent", color: FT.text };
 
   return (
@@ -361,146 +377,111 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
         </div>
       )}
 
-      {/* 1. Synthèse du mois : mêmes KPI que l'en-tête du fichier Closing, tous calculés par EnerTrack, valeurs cliquables. */}
-      <KpiSynthese data={d?.kpis_closing} />
+      <EnteteMaquette d={d} vue={vue} onVue={setVue} onglet={onglet} onOnglet={setOnglet}
+        onglets={[["ensemble", "Vue d'ensemble", null],
+                  ["certification", "Certification", d?.vue_ensemble ? `${d.vue_ensemble.certification.certifies.toLocaleString("fr-FR")} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
+                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d?.total ?? null],
+                  ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null]]}
+        periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
+        onActualiser={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ["conso-periods"] }); if (besoinTous) void tous.refetch(); }}
+        onExport={() => void exportCsv("controle_complet")} exportBusy={busy === "controle_complet"} />
+      {msg && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</div>}
 
-      {/* 1 bis. Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
-      <SitesBoostesSection debut={per?.debut} fin={per?.fin} />
+      {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
+      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} />}
+      {/* Direction : le bloc « Synthèse conso fuel » (KpiSynthese) est retiré de cette vue à la demande du 22/12/2026. */}
+      {vue === "direction" && <VueDirection d={d} />}
+      {vue === "analyste" && onglet === "certification" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        <OngletCertification d={d} rows={tous.data?.rows} peutProposer={droits?.role_fuel === "ENERGY_DESK_LOCAL" || tousDroits} />
+      </>}
+      {vue === "analyste" && onglet === "repartition" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        {tous.data && <OngletRepartition rows={tous.data.rows} onFiltre={(cle, valeur) => { set(cle as keyof ConsoFilters, valeur); setOnglet("sites"); }} />}
+      </>}
+      {vue === "analyste" && onglet === "qualifier" && <>
+        <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
+        {tous.data && <OngletAQualifier rows={tous.data.rows} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
+      </>}
 
-      {/* 2. Tableau de tous les sites, avec ses filtres */}
-      <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
-        <div style={{ padding: "10px 12px", display: "grid", gap: 8, borderBottom: `1px solid ${FT.border}` }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            <label style={{ ...box, flex: "0 1 220px", minWidth: 160 }}>
-              <MapPin size={14} color={FT.textSub} aria-hidden />
-              <input aria-label="Rechercher un site" list="conso-sites" value={siteInput} placeholder="Rechercher un site (ID ou nom)"
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setSiteInput(v);
-                  // site choisi dans la liste de suggestions : affiché tout de suite
-                  if ((d?.facettes.sites ?? []).some((o) => o.id === v)) { setSite(v); setPage(1); }
-                }}
-                style={{ border: "none", outline: "none", fontSize: 13, width: "100%", background: "transparent" }} />
-              <datalist id="conso-sites">
-                {(d?.facettes.sites ?? []).map((o) => <option key={o.id} value={o.id}>{o.nom}</option>)}
-              </datalist>
-              {siteInput && <button type="button" aria-label="Effacer la recherche" onClick={() => { setSiteInput(""); setSite(""); setPage(1); }}
-                style={{ border: "none", background: "none", cursor: "pointer", color: FT.textSub, fontSize: 14 }}>×</button>}
-            </label>
-            <label style={box}>
-              <CheckCircle2 size={14} color={FT.textSub} aria-hidden />
-              <select aria-label="Statut du bilan" value={f.statut_bilan ?? ""} onChange={(e) => set("statut_bilan", e.target.value)} style={selStyle}>
-                <option value="">Tous les statuts ({nf(cntTotal)})</option>
-                {(d?.facettes.statuts_bilan ?? []).filter((o) => (cnt[o] ?? 0) > 0 || f.statut_bilan === o).map((o) => (
-                  <option key={o} value={o}>{STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)})</option>
-                ))}
-              </select>
-            </label>
-            <label style={box}>
-              <Tag size={14} color={FT.textSub} aria-hidden />
-              <select aria-label="Typologie site" value={f.typologie ?? ""} onChange={(e) => set("typologie", e.target.value)} style={selStyle}>
-                <option value="">Toutes typologies</option>{(d?.facettes.typologies ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-              </select>
-            </label>
-            {([["fabricant_ge", "Fabriquant GE", "Tous fabricants", Factory, d?.facettes.fabricants_ge],
-               ["type_ge", "Type de GE", "Tous types de GE", Zap, d?.facettes.types_ge],
-               ["source_ge", "Source de donnée GE", "Toutes sources GE", Database, d?.facettes.sources_ge]] as const).map(([k, aria, all, Icon, opts]) => (
-              <label key={k} style={box}>
-                <Icon size={14} color={FT.textSub} aria-hidden />
-                <select aria-label={aria} value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} style={{ ...selStyle, maxWidth: 170 }}>
-                  <option value="">{all}</option>
-                  {(opts ?? []).map((o) => <option key={o} value={o}>{o === "AUCUN" ? "n.d. (non renseigné)" : o}</option>)}
-                </select>
-              </label>
+      {vue === "analyste" && onglet === "ensemble" && <>
+        <VueEnsemble data={d?.vue_ensemble} onDrill={setDrill} onCertification={() => setOnglet("certification")} />
+      </>}
+
+      {/* Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
+      {vue === "analyste" && onglet === "boostes" && <SitesBoostesSection debut={per?.debut} fin={per?.fin} fixe />}
+
+      {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
+      {vue === "analyste" && onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
+        {/* Barre de recherche et filtres simplifiée (22/12/2026) : recherche, statut, zone, type de site, un seul bouton Exporter. */}
+        <div style={{ padding: "12px 14px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderBottom: `1px solid ${FT.border}` }}>
+          <label style={{ ...box, flex: "1 1 260px", height: 38, boxSizing: "border-box", background: FT.slateL, border: "1px solid transparent" }}>
+            <Search size={15} color={FT.textSub} aria-hidden />
+            <input aria-label="Rechercher un site" list="conso-sites" value={siteInput} placeholder="Rechercher un site (ID ou nom)"
+              onChange={(e) => {
+                const v = e.target.value;
+                setSiteInput(v);
+                // site choisi dans la liste de suggestions : affiché tout de suite
+                if ((d?.facettes.sites ?? []).some((o) => o.id === v)) { setSite(v); setPage(1); }
+              }}
+              style={{ border: "none", outline: "none", fontSize: 13, width: "100%", background: "transparent" }} />
+            <datalist id="conso-sites">
+              {(d?.facettes.sites ?? []).map((o) => <option key={o.id} value={o.id}>{o.nom}</option>)}
+            </datalist>
+            {siteInput && <button type="button" aria-label="Effacer la recherche" onClick={() => { setSiteInput(""); setSite(""); setPage(1); }}
+              style={{ border: "none", background: "none", cursor: "pointer", color: FT.textSub, fontSize: 15 }}>×</button>}
+          </label>
+          <select aria-label="Statut du bilan" value={f.statut_bilan ?? ""} onChange={(e) => set("statut_bilan", e.target.value)} style={filtre}>
+            <option value="">Tous les statuts ({nf(cntTotal)})</option>
+            {(d?.facettes.statuts_bilan ?? []).filter((o) => (cnt[o] ?? 0) > 0 || f.statut_bilan === o).map((o) => (
+              <option key={o} value={o}>{STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)})</option>
             ))}
-            <label style={box} title="Sites facturés sans GE qui ont reçu du carburant (Pure Solar boostés, Good Grid en manque secteur…)">
-              <Tag size={14} color={FT.textSub} aria-hidden />
-              <select aria-label="Type de site" value={f.type_site ?? ""} onChange={(e) => set("type_site", e.target.value)} style={{ ...selStyle, maxWidth: 220 }}>
-                <option value="">Tous les types de site</option>
-                <option value="habituel">Sites suivis habituellement ({nf(d?.facettes.types_site?.habituel ?? 0)})</option>
-                <option value="booste">Sites sans GE boostés ({nf(d?.facettes.types_site?.booste ?? 0)})</option>
-                {Object.entries(d?.facettes.types_site?.sous_paliers ?? {}).map(([k, n]) => (
-                  <option key={k} value={k}>  · {k} ({nf(n)})</option>
-                ))}
-              </select>
-            </label>
-            <label style={box}>
-              <Factory size={14} color={FT.textSub} aria-hidden />
-              <select aria-label="Sites avec ou sans GE" value={f.avec_ge ?? ""} onChange={(e) => set("avec_ge", e.target.value)} style={selStyle}>
-                <option value="">Avec et sans GE</option>
-                <option value="oui">Avec GE (type de GE affiché)</option>
-                <option value="non">Sans GE (type de GE n.d.)</option>
-              </select>
-            </label>
-            {nColFilters > 0 && (
-              <button type="button" onClick={() => set("filtres_colonnes", "")} title="Retirer les filtres posés dans les en-têtes de colonnes"
-                style={{ fontSize: 12, fontWeight: 800, padding: "6px 10px", borderRadius: 9, border: "1px solid #FFC000", background: "#FFF2CC", color: FT.text, cursor: "pointer" }}>
-                Effacer les filtres de colonnes ({nColFilters}) ×
-              </button>
-            )}
-            <button type="button" aria-expanded={adv} onClick={() => setAdv((v) => !v)} style={{ fontSize: 12.5, fontWeight: 700, background: "none", border: "none", color: FT.blue, cursor: "pointer" }}>
-              {adv ? "Masquer filtres et exports ▲" : "Filtres et exports ▼"}
+          </select>
+          <select aria-label="Zone" value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value)} style={filtre}>
+            <option value="">Toutes les zones</option>{(d?.facettes.zones ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          <select aria-label="Type de site" value={f.type_site ?? ""} onChange={(e) => set("type_site", e.target.value)} style={filtre}>
+            <option value="">Tous les types de site</option>
+            <option value="habituel">Sites suivis habituellement ({nf(d?.facettes.types_site?.habituel ?? 0)})</option>
+            <option value="booste">Sites sans GE boostés ({nf(d?.facettes.types_site?.booste ?? 0)})</option>
+            {Object.entries(d?.facettes.types_site?.sous_paliers ?? {}).map(([k, n]) => (
+              <option key={k} value={k}>  · {k} ({nf(n)})</option>
+            ))}
+          </select>
+          {nColFilters > 0 && (
+            <button type="button" onClick={() => set("filtres_colonnes", "")} title="Retirer les filtres posés dans les en-têtes de colonnes"
+              style={{ height: 38, fontSize: 12.5, fontWeight: 700, padding: "0 12px", borderRadius: 10, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text, cursor: "pointer" }}>
+              Effacer les filtres de colonnes ({nColFilters})
             </button>
-            <button type="button" aria-expanded={showQ} onClick={() => setShowQ((v) => !v)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, padding: "6px 10px", borderRadius: 9, cursor: "pointer",
-                border: `1px solid ${alertCount > 0 ? FT.orange : FT.border}`, background: alertCount > 0 ? FT.orangeL : FT.card, color: FT.text }}>
-              <AlertTriangle size={14} aria-hidden color={alertCount > 0 ? FT.orange : FT.textSub} /> Qualité des données{alertCount > 0 ? ` (${alertCount})` : ""}
-            </button>
-          </div>
-        {adv && (
-          <div style={{ display: "grid", gap: 10, borderTop: `1px solid ${FT.border}`, paddingTop: 10 }}>
-        <div role="group" aria-label="Vues rapides" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-          {([["Tous", {}], ["Prêts à certifier", { statut_bilan: "PRET_A_CERTIFIER" }], ["Avec réserve", { statut_bilan: "ESTIMATION_AVEC_RESERVE" }], ["Non calculables", { statut_bilan: "NON_CALCULABLE" }],
-            ["Variation à contrôler", { statut_bilan: "VARIATION_CALCULEE" }], ["Certifiés", { statut_bilan: "CONSOMMATION_REELLE_CERTIFIEE" }]] as Array<[string, Partial<ConsoFilters>]>).map(([label, patch]) => {
-            const active = Object.keys(patch).length === 0 ? !f.statut_bilan : f.statut_bilan === patch.statut_bilan;
-            return (
-              <button key={label} type="button" aria-pressed={active} onClick={() => { setF((o) => ({ ...o, statut_bilan: undefined, ...patch })); setPage(1); }}
-                style={{ fontSize: 12, fontWeight: 800, padding: "6px 12px", borderRadius: 999, border: `1px solid ${active ? FT.navy : FT.border}`, background: active ? FT.navy : FT.card, color: active ? "#fff" : FT.text, cursor: "pointer" }}>{label}</button>
-            );
-          })}
-        </div>
-        <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} style={{ justifySelf: "start", fontSize: 12, fontWeight: 800, background: "none", border: "none", color: FT.blue, cursor: "pointer", padding: 0 }}>
-          {more ? "Moins de filtres ▲" : "Plus de filtres (pays, zone, typologie énergie, certification, sources, qualité, tri) ▼"}
-        </button>
-        {more && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
-            {sel("pays", "Pays", d?.facettes.pays)}
-            {sel("zone", "Zone", d?.facettes.zones)}
-            {sel("typologie_energie", "Typologie énergie", d?.facettes.typologies_energie)}
-            {sel("statut_bilan", "Statut bilan", d?.facettes.statuts_bilan, (o) => STATUT_META[o as ConsoStatutBilan]?.label ?? o)}
-            {sel("statut_certification", "Statut certification", ["certifie", "non_certifie"], (o) => (o === "certifie" ? "Certifié" : "Non certifié"))}
-            {sel("source_stock", "Source stock", d?.facettes.sources_stock)}
-            {sel("source_runtime", "Source runtime", d?.facettes.sources_runtime)}
-            {sel("source_puissance", "Source puissance", d?.facettes.sources_puissance)}
-            {sel("source_target", "Source target", d?.facettes.sources_target)}
-            {sel("correspondance", "Base Closing", ["avec", "sans"], (o) => (o === "avec" ? "Présents dans le Closing" : "Absents du Closing (non utilisés)"))}
-            {sel("qualite", "Qualité / réserve", ["reserve", "sans_reserve", "anomalie"], (o) => (o === "reserve" ? "Avec réserve" : o === "sans_reserve" ? "Sans réserve" : "Anomalie"))}
-            {sel("tri", "Tri", ["gravite", "variation", "ecart_target"], (o) => (o === "gravite" ? "Gravité" : o === "variation" ? "Plus grosse variation" : "Plus gros écart vs target"))}
-          </div>
-        )}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          {([["controle_complet", "Contrôle complet"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => (
-            <button key={kind} type="button" disabled={busy !== null || (noBilan && kind !== "rapport_imports")} onClick={() => exportCsv(kind)} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 800, padding: "7px 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1 }}>
-              <Download size={13} aria-hidden /> {busy === kind ? "Export…" : label}
-            </button>
-          ))}
-          {msg && <span role="status" style={{ fontSize: 12, color: FT.textMid }}>{msg}</span>}
-        </div>
-          </div>
-        )}
-          {showQ && (
-            <div style={{ display: "grid", gap: 10, borderTop: `1px solid ${FT.border}`, paddingTop: 10 }}>
-              <DataQualityNotice f={d?.fraicheur} />
-              <DataHealthPanel mois={per?.debut ? per.debut.slice(0, 7) : undefined} />
-              {extra}
-              {(d?.kpis.sans_correspondance?.sites ?? 0) > 0 && (
-                <div role="note" style={{ padding: 10, borderRadius: FT.radius, background: FT.orangeL, fontSize: 12.5 }}>
-                  {d!.kpis.sans_correspondance!.sites} site(s) hors périmètre de suivi (ni GE dans Snowflake, ni stock dans les fichiers) : affichés pour information, exclus des totaux et des indicateurs.
-                </div>
-              )}
-            </div>
           )}
+          <div style={{ position: "relative", marginLeft: "auto" }}>
+            <button type="button" aria-haspopup="menu" aria-expanded={exportOuvert} onClick={() => setExportOuvert((o) => !o)} disabled={busy !== null}
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 38, padding: "0 16px", borderRadius: 10, border: "none", background: FT.navy, color: "#fff",
+                       fontSize: 13, fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>
+              <Download size={15} aria-hidden /> {busy ? "Export en cours…" : "Exporter"}
+            </button>
+            {exportOuvert && (
+              <div role="menu" style={{ position: "absolute", right: 0, top: 44, zIndex: 20, minWidth: 220, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12,
+                                        boxShadow: "0 12px 28px rgba(15,23,42,.14)", padding: 6 }}>
+                {([["controle_complet", "Contrôle complet"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
+                  const off = noBilan && kind !== "rapport_imports";
+                  return (
+                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void exportCsv(kind); }}
+                      style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 13,
+                               fontWeight: 600, color: off ? FT.textSub : FT.text, cursor: off ? "not-allowed" : "pointer" }}
+                      onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = FT.slateL; }} onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
+        {msg && <div role="status" style={{ padding: "6px 14px", fontSize: 12, color: FT.textMid }}>{msg}</div>}
+        <DataQualityNotice f={d?.fraicheur} />
+        {extra}
       <div ref={tableTop}>
         {d?.avertissement_sources && <div role="note" style={{ padding: "6px 12px", fontSize: 12, background: FT.orangeL }}>{d.avertissement_sources}</div>}
         {!pageLoading && (d?.sources_en_attente ?? 0) > 0 && (
@@ -520,12 +501,22 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
             Chargement {pageSize >= 1000 ? "de tous les sites" : `de la page ${page} (${pageSize} sites)`}…
           </div>
         )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderBottom: `1px solid ${FT.border}` }}>
+          <span style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>Sites à traiter · {nf(d?.rows.length ?? 0)} sur {nf(d?.total ?? 0)}{modeSites === "compact" ? ", triés par écart" : ""}</span>
+          <span role="group" aria-label="Affichage des sites" style={{ display: "inline-flex", gap: 4 }}>
+            {([["compact", "Vue compacte"], ["detail", "Tableau détaillé"]] as const).map(([k, lib]) => (
+              <button key={k} type="button" aria-pressed={modeSites === k} onClick={() => setModeSites(k)}
+                style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999, border: `1px solid ${modeSites === k ? FT.navy : FT.border}`,
+                  background: modeSites === k ? FT.navy : FT.card, color: modeSites === k ? "#fff" : FT.textMid, cursor: "pointer" }}>{lib}</button>
+            ))}
+          </span>
+        </div>
         <div style={{ opacity: pageLoading ? 0.45 : 1, transition: "opacity .15s", pointerEvents: pageLoading ? "none" : undefined }} aria-busy={pageLoading}>
-          <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
+          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
             seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)}
-            seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />
+            seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />}
         </div>
         <nav aria-label="Pagination des sites" style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center", padding: "8px 12px", fontSize: 12, color: FT.textMid }}>
           <span>
@@ -559,8 +550,11 @@ export function ConsoComparaisonSection({ extra, period }: { extra?: ReactNode; 
           </span>
         </nav>
       </div>
-      </section>
+      </section>}
 
+      {drill && <DrillSites cle={drill} rows={tous.data?.rows} onClose={() => setDrill(null)} onSite={(row) => { setDrill(null); setFiche(row); }} />}
+      {fiche && <FicheSite row={fiche} droits={droits} onClose={() => setFiche(null)} onFicheComplete={() => { setDetail({ row: fiche, tab: "hub" }); setFiche(null); }}
+        onCertifier={async (id, commentaire) => { await certifyPeriodBalance(id, "certifier", commentaire); void qc.invalidateQueries({ queryKey: ["consommations"] }); }} />}
       {detail && per && detail.tab === "hub" && <DetailHub row={detail.row} periode={per.libelle} A={A} onClose={() => setDetail(null)} onPick={(tab) => setDetail({ row: detail.row, tab })} />}
       {detail && per && detail.tab === "stock" && detail.row.stock.bilan_id !== null && (
         <BalanceDetailModal id={detail.row.stock.bilan_id} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />

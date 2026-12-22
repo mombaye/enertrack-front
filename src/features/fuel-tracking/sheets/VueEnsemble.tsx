@@ -1,0 +1,240 @@
+// Vue Analyste — onglet « Vue d'ensemble » (maquette PO-1 v2 du Fuel Manager, proposition épurée du 22/12/2026 :
+// structure de la maquette, style de l'application, sans texte d'aide). Toutes les valeurs viennent de l'API (bloc vue_ensemble),
+// calculées sur les mêmes lignes que le tableau ; null = n.d., jamais 0.
+import { Fragment } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { VueEnsembleData, VueIndicateur } from "@/services/fuelTracking";
+import { FT } from "../theme";
+
+const nf = (v: number | null | undefined, unite = "L") => (v === null || v === undefined ? "n.d."
+  : unite === "%" ? `${Math.round(v).toLocaleString("fr-FR")} %` : `${Math.round(v).toLocaleString("fr-FR")}${unite ? ` ${unite}` : ""}`);
+const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const moisLong = (m: string) => new Date(`${m.slice(0, 7)}-01T00:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+const moisLib = (m: string) => { const [y, n] = m.split("-").map(Number); return `${MOIS[n - 1]} ${y}`; };
+// Codes visuels de Suivi Stock : cartes blanches, titres de section en capitales bleu marine, chiffres en gras.
+const card = { border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "14px 16px" } as const;
+const titre = { fontSize: 12, fontWeight: 800, color: FT.navy, letterSpacing: ".02em", textTransform: "uppercase" } as const;
+const ETAT: Record<string, { color: string; lib: string }> = {
+  fait: { color: FT.green, lib: "fait" }, en_cours: { color: FT.blue, lib: "en cours" }, a_venir: { color: FT.textSub, lib: "à venir" },
+};
+
+const TON: Record<string, string> = { vol_probable_l: FT.red };
+
+function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
+  const sub: string[] = [];
+  if (i.ecart_mois_precedent != null) sub.push(`${i.ecart_mois_precedent > 0 ? "+" : "−"}${nf(Math.abs(i.ecart_mois_precedent))} vs mois précédent`);
+  if (i.sites != null) sub.push(`${i.sites.toLocaleString("fr-FR")} sites`);
+  if (i.ecart_l != null) sub.push(`écart ${nf(i.ecart_l)}`);
+  if (i.precedent != null && i.ecart_mois_precedent == null) sub.push(`mois précédent ${nf(i.precedent)}`);
+  const cliquable = !!onVole && i.cle === "vol_probable_l";
+  return (
+    <div role={cliquable ? "button" : undefined} tabIndex={cliquable ? 0 : undefined} onClick={cliquable ? onVole : undefined}
+      onKeyDown={cliquable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onVole!(); } } : undefined}
+      title={i.definition} style={{ ...card, padding: "12px 14px", minWidth: 0, cursor: cliquable ? "pointer" : "default" }}>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{i.libelle}</div>
+      <div style={{ fontSize: 24, fontWeight: 800, color: i.valeur == null ? FT.textSub : TON[i.cle] ?? FT.text, fontVariantNumeric: "tabular-nums", margin: "4px 0 2px" }}>{nf(i.valeur, i.unite)}</div>
+      {sub.map((x) => <div key={x} style={{ fontSize: 11.5, color: FT.textMid }}>{x}</div>)}
+    </div>
+  );
+}
+
+const SERIES: Array<[string, string, string]> = [
+  ["conso_theorique_l", "Conso théorique", FT.navy], ["conso_variation_l", "Conso par variation de stock", FT.blue], ["livraisons_l", "Livraisons", "#9DB7E8"],
+];
+
+/** Évolution sur 6 mois des volumes du parc (historiques renvoyés par l'API avec chaque indicateur ; mois non calculé = barre absente). */
+function Evolution({ data }: { data: VueEnsembleData }) {
+  const parCle = Object.fromEntries(data.indicateurs.map((i) => [i.cle, i]));
+  const series = SERIES.filter(([cle]) => parCle[cle]);
+  const mois = parCle[series[0]?.[0]]?.historique.map((h) => h.mois) ?? [];
+  if (!series.length || !mois.length) return null;
+  const lignes = mois.map((m, k) => ({ mois: moisLib(m), ...Object.fromEntries(series.map(([cle]) => [cle, parCle[cle].historique[k]?.valeur ?? null])) }));
+  return (
+    <section aria-label="Évolution sur 6 mois" style={card}>
+      <div style={{ ...titre, marginBottom: 10 }}>Évolution sur 6 mois — conso théorique, variation de stock et livraisons [L]</div>
+      <div style={{ height: 230 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={lignes} barGap={3} barCategoryGap="22%" margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>
+            <CartesianGrid vertical={false} stroke={FT.border} />
+            <XAxis dataKey="mois" tickLine={false} axisLine={false} tick={{ fontSize: 11.5, fill: FT.textSub }} />
+            <YAxis tickLine={false} axisLine={false} width={64} tick={{ fontSize: 11, fill: FT.textSub }} tickFormatter={(v: number) => v.toLocaleString("fr-FR")} />
+            <Tooltip cursor={{ fill: "rgba(15,23,42,.04)" }} formatter={(v) => (v == null ? "n.d." : `${Math.round(Number(v)).toLocaleString("fr-FR")} L`)}
+                     contentStyle={{ borderRadius: 8, border: `1px solid ${FT.border}`, fontSize: 12 }} />
+            <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: FT.textMid }} />
+            {series.map(([cle, nom, couleur]) => <Bar key={cle} dataKey={cle} name={nom} fill={couleur} radius={[3, 3, 0, 0]} />)}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
+  );
+}
+
+/** Étapes de la clôture du mois, en schéma de flux (fenêtre « Avancement de la clôture » du bandeau, 22/12/2026) :
+ *  une carte par étape reliée par des flèches, l'état de chaque étape vient de l'API (fait / en cours / à venir). */
+export function Fleche({ actif, couleur }: { actif: boolean; couleur?: string }) {
+  const c = couleur ?? (actif ? FT.blue : "#C9D1DD");
+  return (
+    <svg aria-hidden width="100%" height="24" viewBox="0 0 40 24" preserveAspectRatio="none" style={{ alignSelf: "center", minWidth: 26 }}>
+      <line x1="2" y1="12" x2="30" y2="12" stroke={c} strokeWidth="2.5" strokeDasharray={actif ? undefined : "4 3"} />
+      <path d="M28 5 L38 12 L28 19 Z" fill={c} />
+    </svg>
+  );
+}
+
+export function EtapesCloture({ data }: { data: VueEnsembleData }) {
+  const n = data.cloture.length;
+  const faites = data.cloture.filter((e) => e.etat === "fait").length;
+  const enCours = data.cloture.filter((e) => e.etat === "en_cours").length;
+  const pct = n ? Math.round(((faites + enCours * 0.5) / n) * 100) : 0;
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: FT.textMid, marginBottom: 6 }}>
+          <span><b style={{ color: FT.text }}>{faites}</b> terminée{faites > 1 ? "s" : ""} · <b style={{ color: FT.blue }}>{enCours}</b> en cours · <b style={{ color: FT.text }}>{n - faites - enCours}</b> à venir</span>
+          <span style={{ fontWeight: 800, color: FT.navy }}>{n} étapes</span>
+        </div>
+        <div aria-hidden style={{ height: 8, borderRadius: 8, background: FT.slateL, overflow: "hidden" }}>
+          <div style={{ width: `${pct}%`, height: "100%", background: `linear-gradient(90deg, ${FT.green}, ${FT.blue})`, borderRadius: 8 }} />
+        </div>
+      </div>
+      <ol aria-label={`Clôture de ${moisLib(data.mois)}`}
+        style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", alignItems: "stretch",
+                 gridTemplateColumns: data.cloture.map((_, k) => (k ? "34px minmax(0,1fr)" : "minmax(0,1fr)")).join(" ") }}>
+        {data.cloture.map((e, k) => {
+          const st = ETAT[e.etat] ?? ETAT.a_venir;
+          const actif = e.etat !== "a_venir";
+          const fait = e.etat === "fait";
+          return (
+            <Fragment key={e.cle}>
+              {k > 0 && <li aria-hidden style={{ display: "flex" }}><Fleche actif={actif} /></li>}
+              <li style={{ display: "grid", gap: 8, alignContent: "start", justifyItems: "center", textAlign: "center", padding: "16px 12px 14px",
+                           borderRadius: 14, border: `1.5px ${actif ? "solid" : "dashed"} ${actif ? st.color : "#C9D1DD"}`,
+                           background: actif ? (fait ? "rgba(22,163,74,.06)" : "rgba(29,95,224,.06)") : FT.card,
+                           boxShadow: e.etat === "en_cours" ? `0 0 0 4px rgba(29,95,224,.10)` : "none" }}>
+                <span aria-hidden style={{ width: 40, height: 40, borderRadius: 40, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 15,
+                                           background: actif ? st.color : FT.slateL, color: actif ? "#fff" : FT.textSub }}>{k + 1}</span>
+                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", padding: "2px 8px", borderRadius: 999,
+                               color: actif ? st.color : FT.textSub, background: actif ? "#fff" : FT.slateL, border: `1px solid ${actif ? st.color : FT.border}` }}>
+                  {st.lib}</span>
+                <span style={{ fontSize: 14, fontWeight: 800, color: FT.text, lineHeight: 1.25 }}>{e.libelle}</span>
+                <span style={{ fontSize: 12, color: FT.textSub, lineHeight: 1.35 }}>{e.detail}</span>
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 11.5, color: FT.textSub, justifyContent: "center" }}>
+        {(["fait", "en_cours", "a_venir"] as const).map((k) => (
+          <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <i style={{ width: 10, height: 10, borderRadius: 10, background: k === "a_venir" ? "#C9D1DD" : ETAT[k].color }} />{ETAT[k].lib}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsembleData | null | undefined; onDrill?: (cle: "cert" | "ecart" | "neg" | "ncalc" | "vole") => void; onCertification?: () => void }) {
+  if (!data) return <div role="status" style={{ ...card, fontSize: 12.5, color: FT.textSub }}>Vue d'ensemble en cours de calcul…</div>;
+  const c = data.certification;
+  const pct = c.pct_certifies ?? 0;
+  const maxBilan = Math.max(1, ...data.bilan.lignes.filter((l) => !l.controle).map((l) => Math.abs(l.valeur ?? 0)));
+  const ligneCert = (lib: string, n: number | null, color: string, cle?: "cert" | "ecart" | "neg" | "ncalc") => (
+    <button key={lib} type="button" disabled={!cle || !onDrill} onClick={cle && onDrill ? () => onDrill(cle) : undefined}
+      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, width: "100%", padding: "7px 0", border: "none",
+               borderBottom: `1px solid ${FT.border}`, background: "none", cursor: cle && onDrill ? "pointer" : "default", fontSize: 13, color: FT.text, textAlign: "left" }}>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}><span aria-hidden style={{ width: 8, height: 8, borderRadius: 8, background: color }} />{lib}</span>
+      <b style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{n == null ? "n.d." : n.toLocaleString("fr-FR")}</b>
+    </button>
+  );
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {/* 6 indicateurs */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+        {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} onVole={onDrill ? () => onDrill("vole") : undefined} />)}
+      </div>
+
+      <section aria-label="Avancement de la clôture" style={card}>
+        <div style={{ ...titre, marginBottom: 14 }}>Avancement de la clôture — {moisLong(data.mois)}</div>
+        <EtapesCloture data={data} />
+      </section>
+
+      <Evolution data={data} />
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))", gap: 14, alignItems: "start" }}>
+        {/* Certification */}
+        <section aria-label={`Certification des ${c.sites} sites`} style={card}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+            <div style={titre}>Certification des {c.sites.toLocaleString("fr-FR")} sites</div>
+            {onCertification && <button type="button" onClick={onCertification} title={c.regle}
+              style={{ border: "none", background: "none", color: FT.blue, fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0 }}>Voir les règles</button>}
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, margin: "10px 0 6px" }}>
+            <span style={{ fontSize: 28, fontWeight: 700, color: FT.text }}>{c.pct_certifies == null ? "n.d." : `${pct} %`}</span>
+            <span style={{ fontSize: 12.5, color: FT.textSub }}>certifiés</span>
+          </div>
+          <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: "#EEF1F5", marginBottom: 8 }}>
+            {[[c.certifies, FT.green], [c.non_certifies.ecart, FT.red], [c.non_certifies.variation_negative, FT.orange], [c.non_calculables.total, "#C9D1DD"]].map(([n, col], k) => (
+              <div key={k} style={{ width: `${c.sites ? (100 * (n as number)) / c.sites : 0}%`, background: col as string }} />
+            ))}
+          </div>
+          {ligneCert("Certifiés automatiquement", c.certifies, FT.green, "cert")}
+          {ligneCert("Non certifiés · écart hors seuil", c.non_certifies.ecart, FT.red, "ecart")}
+          {ligneCert("Non certifiés · variation négative", c.non_certifies.variation_negative, FT.orange, "neg")}
+          {ligneCert("Non calculables", c.non_calculables.total, "#C9D1DD", "ncalc")}
+          {ligneCert("dont certifiés manuellement", c.certifies_manuellement, "transparent")}
+        </section>
+
+        {/* Bilan matière */}
+        <section aria-label="Bilan matière de la période" style={card} title={data.bilan.note}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
+            <div style={titre}>Bilan matière de la période</div>
+            <span style={{ fontSize: 12, color: FT.textSub }}>litres{data.bilan.sites_ge != null ? ` · ${data.bilan.sites_ge.toLocaleString("fr-FR")} sites avec GE` : ""}</span>
+          </div>
+          <table style={{ borderCollapse: "collapse", width: "100%" }}>
+            <tbody>
+              {data.bilan.lignes.map((l) => (
+                <tr key={l.cle} style={{ borderTop: l.total || l.controle ? `1px solid ${FT.border}` : undefined }}>
+                  <td style={{ padding: "5px 0", fontSize: 12.5, color: FT.text, fontWeight: l.total ? 600 : 400, whiteSpace: "nowrap" }}>
+                    <span style={{ display: "inline-block", width: 14, color: FT.textSub }}>{l.signe}</span>{l.libelle}
+                  </td>
+                  <td style={{ padding: "5px 8px", width: "32%" }}>
+                    {!l.controle && l.valeur != null && (
+                      <div style={{ height: 6, borderRadius: 3, background: l.total ? FT.navy : "#D5DDEA", width: `${(100 * Math.abs(l.valeur)) / maxBilan}%` }} />
+                    )}
+                  </td>
+                  <td style={{ padding: "5px 0", fontSize: 12.5, textAlign: "right", fontWeight: l.total ? 700 : 500, fontVariantNumeric: "tabular-nums",
+                    color: l.valeur == null ? FT.textSub : l.controle && Math.abs(l.valeur) >= 0.5 ? FT.orange : FT.text }}>{nf(l.valeur, "")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {/* Qualité des données */}
+        <section aria-label="Qualité des données" style={card}>
+          <div style={{ ...titre, marginBottom: 8 }}>Qualité des données</div>
+          {data.qualite.map((x) => (
+            <div key={x.libelle} style={{ padding: "6px 0" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
+                <span style={{ color: FT.text }}>{x.libelle}</span>
+                <span style={{ fontWeight: 600, color: x.drill ? FT.orange : FT.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {x.pct != null ? `${x.pct} %` : `${x.sites.toLocaleString("fr-FR")} sites`}
+                </span>
+              </div>
+              {x.pct != null && <div title={`${x.sites} / ${x.total} sites`} style={{ height: 6, borderRadius: 3, background: "#EEF1F5", marginTop: 5 }}>
+                <div style={{ height: 6, borderRadius: 3, width: `${x.pct}%`, background: x.pct >= 80 ? FT.green : x.pct >= 50 ? FT.orange : FT.red }} />
+              </div>}
+            </div>
+          ))}
+          {c.non_certifies.variation_negative > 0 && onDrill && (
+            <button type="button" onClick={() => onDrill("neg")}
+              style={{ marginTop: 8, border: "none", background: "none", padding: 0, color: FT.blue, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
+              {c.non_certifies.variation_negative.toLocaleString("fr-FR")} variations négatives à corriger
+            </button>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
