@@ -44,8 +44,9 @@ describe("menu GRID / FUEL", () => {
     expect(domaineCourant("/pilotage-grid/changements-de-tarif")).toBe("GRID");
     expect(domaineCourant("/modules/suivi-carburant/estimation-commande")).toBe("FUEL");
     expect(liens.some((l) => l.label === "Estimation commande" || l.label === "Suivi Pénalités")).toBe(false);
-    // Suivis Consommations et Suivis Stock restent inchangés : deux entrées, sans barre d'onglets.
-    expect(liens.filter((l) => l.label === "Suivis Consommations" || l.label === "Suivis Stock").length).toBe(2);
+    // Menu FUEL (22/12/2026) : Dashboard, Suivi Conso Fuel, Suivi Stock Fuel, Commande Fuel ; Contrôle CPH et Validation conso masqués.
+    expect(liens.filter((l) => l.label === "Suivi Conso Fuel" || l.label === "Suivi Stock Fuel" || l.label === "Commande Fuel").length).toBe(3);
+    expect(liens.some((l) => l.label === "Contrôle CPH" || l.label === "Validation conso")).toBe(false);
     expect(fusionDe("/modules/suivi-carburant/consommations")).toBeUndefined();
     expect(fusionDe("/modules/suivi-carburant/stock")).toBeUndefined();
   });

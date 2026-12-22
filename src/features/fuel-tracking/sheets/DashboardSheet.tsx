@@ -1,27 +1,15 @@
 // src/features/fuel-tracking/sheets/DashboardSheet.tsx
-// Onglet Dashboard — vue GLOBALE du module suivi-carburant :
-//   - OverviewCircles : 4 anneaux de synthèse (Consommation/Stock/Commandes/
-//     Estimation), un pourcentage porteur de sens par module + le volume
-//     total au centre. Cliquer sur un anneau bascule directement sur
-//     l'onglet correspondant (voir onNavigateTab). C'est la seule vue de
-//     Stock et d'Estimation sur ce Dashboard — leurs grilles de chiffres
-//     détaillées ont été retirées (redondantes avec l'anneau), le détail
-//     complet reste sur leurs onglets dédiés.
-//   - ConsommationSection : détail (donut couverture, top 10 sites,
-//     détection GE) — seule section pilotée par la plage "Du / à" du header
-//     (FuelTrackingPage), alimentée par /fuel-tracking/consommation/dashboard/.
-//   - CommandeSection : graphes commande par catégorie/typologie (fichier Ops,
-//     import mensuel brut) — pas de notion de plage, toujours le dernier
-//     mois importé.
-// Les courbes Consommation s'affichent toujours, même avec un seul mois ou
-// des données vides (pas de graphique masqué conditionnellement).
+// Dashboard FUEL (refait le 22/12/2026) : une synthèse par écran, alimentée par les MÊMES requêtes que les écrans
+// (Suivi Conso Fuel, Suivi Stock Fuel, Commande Fuel — cycle du mois en cours), chacune avec un bouton « Ouvrir » ;
+// puis les graphiques de conso (couverture, top sites, détection GE) et la commande par catégorie (cycle, mois vs M-1).
+// Retirés à la demande : le bloc « Variation de stock · Closing · instrumentée · CPH · certifiée » et les anneaux de synthèse.
 
 import type { ReactNode } from "react";
-import { ConsoDashboardCard } from "./ConsoDashboardCard";
 import {
   Bar,
   BarChart,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -31,10 +19,10 @@ import {
 } from "recharts";
 import { Calculator, Droplets, Fuel, Gauge, LayoutGrid, TrendingUp, Warehouse } from "lucide-react";
 
-import type { FuelCommandeEstimationResponse, FuelCommandeResponse, FuelConsommationDashboard, FuelStockResponse } from "@/services/fuelTracking";
+import { useQuery } from "@tanstack/react-query";
+import { getCommandeCycle, type CommandeCycle, type FuelConsommationDashboard, type FuelConsommationResponse, type FuelStockResponse } from "@/services/fuelTracking";
 import { Card, EmptyState, ErrorState, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
-import { TotauxCommande } from "./TotauxCommande";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
 import { DETECTION_LABELS } from "./ConsommationSheet";
@@ -272,223 +260,125 @@ function GeDetectionSummary({ detection }: { detection: FuelConsommationDashboar
   );
 }
 
-function CommandeSection({ data, loading }: { data: FuelCommandeResponse | undefined; loading: boolean }) {
-  if (loading) {
-    return (
-      <Card>
-        <Skeleton h={160} />
-      </Card>
-    );
-  }
+type OngletFuel = "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION";
 
-  const kpis = data?.sites.kpis;
-  if (!data?.month_year || !kpis) {
-    return (
-      <Card padded={false} style={{ padding: 20 }}>
-        <SheetTitle icon={<Fuel size={16} />} title="Commandes" subtitle="Import mensuel du fichier de commande Ops — ne suit pas la période sélectionnée ci-dessus." />
-        <EmptyState icon={<Fuel size={20} />} title="Aucune donnée pour le moment" subtitle="Ce résumé s'alimente dès que le fichier de commande mensuel a été importé (voir onglet Commandes)." />
-      </Card>
-    );
-  }
+const moisCourant = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const litres = (v: number | null | undefined) => (v == null ? "—" : `${fmt.format(Math.round(v))} L`);
 
-  const totalCategorie = data.synthese.categorie.find((r) => r.label.toUpperCase().includes("TOTAL COMMANDE")) ?? data.synthese.categorie.find((r) => r.is_total_row);
-
-  // Barres "Commande (L)" par catégorie/typologie — lignes hors TOTAL
-  // uniquement (sinon un TOTAL écraserait l'échelle des autres barres),
-  // triées décroissant pour repérer les plus grosses commandes d'un coup d'œil.
-  const categorieBars = data.synthese.categorie
-    .filter((r) => !r.is_total_row && r.total_l !== 0)
-    .sort((a, b) => b.total_l - a.total_l)
-    .map((r, i) => ({ label: r.label, value: r.total_l, color: BAR_PALETTE[i % BAR_PALETTE.length] }));
-  const typologieBars = data.synthese.typologie
-    .filter((r) => !r.is_total_row && r.total_l !== 0)
-    .sort((a, b) => b.total_l - a.total_l)
-    .map((r, i) => ({ label: r.label, value: r.total_l, color: BAR_PALETTE[i % BAR_PALETTE.length] }));
-
+/** Bloc de synthèse d'un écran (mêmes chiffres que l'écran, même requête) + bouton pour l'ouvrir. */
+function Bloc({ titre, sousTitre, icon, onOpen, children, etat }: {
+  titre: string; sousTitre: string; icon: ReactNode; onOpen?: () => void; children?: ReactNode;
+  etat?: "chargement" | "erreur" | "vide"; }) {
   return (
-    <Card padded={false}>
-      <div style={{ padding: "16px 18px 4px" }}>
-        <SheetTitle
-          icon={<Fuel size={16} />}
-          title={`Commandes — ${monthLabel(data.month_year)}`}
-          subtitle="Import mensuel du fichier de commande Ops (pas de recalcul) — ne suit PAS la période sélectionnée ci-dessus, toujours le dernier mois importé."
-          tone="gold"
-        />
+    <Card padded={false} style={{ flex: "1 1 340px", padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
+        <SheetTitle icon={icon} title={titre} subtitle={sousTitre} />
+        {onOpen && <button type="button" onClick={onOpen} style={{ fontSize: 12, fontWeight: 800, padding: "6px 11px", borderRadius: 8,
+          border: `1px solid ${FT.border}`, background: FT.card, cursor: "pointer", whiteSpace: "nowrap" }}>Ouvrir</button>}
       </div>
-      {(categorieBars.length > 0 || typologieBars.length > 0) && (
-        <div style={{ borderTop: `1px solid ${FT.border}`, padding: "14px 18px 18px", display: "flex", gap: 24, flexWrap: "wrap" }}>
-          {categorieBars.length > 0 && (
-            <StaticBarChart
-              title={`Commande (L) par catégorie/batch — ${monthLabel(data.month_year)}`}
-              bars={categorieBars}
-              unit="L"
-              minWidth={280}
-              height={Math.max(132, categorieBars.length * 26)}
-            />
-          )}
-          {typologieBars.length > 0 && (
-            <StaticBarChart
-              title={`Commande (L) par typologie facturée — ${monthLabel(data.month_year)}`}
-              bars={typologieBars}
-              unit="L"
-              minWidth={280}
-              height={Math.max(132, typologieBars.length * 26)}
-            />
-          )}
-        </div>
-      )}
-      {data.totaux && <div style={{ padding: "0 18px" }}><TotauxCommande t={data.totaux} /></div>}
-      {totalCategorie && (
-        <div style={{ padding: "0 18px 16px", fontSize: 11.5, color: FT.textSub }}>
-          {totalCategorie.label} : {fmt.format(totalCategorie.total_l)} L (vs {fmt.format(totalCategorie.total_prev_l)} L le mois précédent, écart {totalCategorie.ecart_qte_l >= 0 ? "+" : ""}{fmt.format(totalCategorie.ecart_qte_l)} L) — détail complet sur l'onglet Commandes.
-        </div>
-      )}
+      {etat === "chargement" && <Skeleton h={120} />}
+      {etat === "erreur" && <ErrorState />}
+      {etat !== "chargement" && etat !== "erreur" && children}
     </Card>
   );
 }
 
-/** Anneau de synthèse (% + valeur au centre) — vue "à la volée" d'un des 3
- * modules du dashboard (Consommation/Commandes/Estimation), chacun résumé
- * par un seul pourcentage porteur de sens pour ce module plutôt qu'une
- * grille de chiffres. Le détail complet reste disponible juste en dessous
- * (sections existantes) et sur l'onglet dédié à chaque module. */
-function RingStat({
-  title,
-  pct,
-  centerValue,
-  centerSub,
-  caption,
-  color,
-  icon,
-  onClick,
-}: {
-  title: string;
-  pct: number;
-  centerValue: string;
-  centerSub: string;
-  caption: string;
-  color: string;
-  icon: ReactNode;
-  onClick?: () => void;
-}) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const ringData = [
-    { name: "value", value: clamped },
-    { name: "rest", value: 100 - clamped },
-  ];
+function Chiffre({ label, valeur, sous, ton }: { label: string; valeur: string; sous?: string; ton?: string }) {
   return (
-    <button
-      onClick={onClick}
-      title={onClick ? "Voir le détail" : undefined}
-      style={{
-        flex: "1 1 220px", minWidth: 210, display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
-        background: "none", border: "none", padding: 6, borderRadius: 12, cursor: onClick ? "pointer" : "default",
-        transition: "background .15s",
-      }}
-      onMouseEnter={(e) => { if (onClick) e.currentTarget.style.background = FT.slateL; }}
-      onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 800, color: FT.text }}>
-        {icon} {title}
-      </div>
-      <div style={{ position: "relative", width: 148, height: 148 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={ringData} dataKey="value" innerRadius={54} outerRadius={70} startAngle={90} endAngle={-270} paddingAngle={0} strokeWidth={0} isAnimationActive={false}>
-              <Cell fill={color} />
-              <Cell fill={FT.border} />
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-          <div style={{ fontSize: 19, fontWeight: 800, color: FT.text, fontFamily: "ui-monospace, Menlo, monospace", lineHeight: 1.1 }}>
-            {centerValue}
-          </div>
-          <div style={{ fontSize: 10, color: FT.textSub, marginTop: 2, textAlign: "center", maxWidth: 110 }}>{centerSub}</div>
-        </div>
-      </div>
-      <div style={{ fontSize: 11, color: FT.textSub, textAlign: "center" }}>{caption}</div>
-    </button>
+    <div style={{ borderLeft: `3px solid ${ton ?? FT.blue}`, paddingLeft: 10 }}>
+      <div style={{ fontSize: 10, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{label}</div>
+      <div style={{ fontSize: 19, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
+      {sous && <div style={{ fontSize: 11, color: FT.textMid }}>{sous}</div>}
+    </div>
   );
 }
 
-function OverviewCircles({
-  data,
-  stockData,
-  commandeData,
-  estimationData,
-  onNavigateTab,
-}: {
-  data: FuelConsommationDashboard;
-  stockData: FuelStockResponse | undefined;
-  commandeData: FuelCommandeResponse | undefined;
-  estimationData: FuelCommandeEstimationResponse | undefined;
-  onNavigateTab?: (tab: "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION") => void;
-}) {
-  const last = data.months[data.months.length - 1];
-  const lastStats = data.monthly[data.monthly.length - 1];
-  // Absent ≠ 0 : total des mois mesurés ; aucun mois mesuré → « — ».
-  const consoMesurees = data.monthly.map(m => m.total_conso_snowflake_l).filter((v): v is number => v != null);
-  const totalConso = consoMesurees.length ? consoMesurees.reduce((a, v) => a + v, 0) : null;
-  // Absent ≠ 0 (14/12/2026) : sans données (requête en échec / pas encore chargée), « — » au lieu de 0 ; l'anneau reste vide.
-  const n = (v: number | null | undefined) => (v != null ? fmt.format(v) : "—");
-  const pctOf = (num: number | null | undefined, den: number | null | undefined) =>
-    num != null && den != null && den > 0 ? Math.round((num / den) * 100) : null;
-  const couverture = pctOf(lastStats?.nb_sites_avec_conso, lastStats?.nb_sites_ge);
+const grille = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 } as const;
 
-  const stockKpis = stockData?.kpis;
-  const pctStockConnu = pctOf(stockKpis?.sites_avec_stock_snowflake, stockKpis?.sites_avec_ge);
-
-  const commandeKpis = commandeData?.sites.kpis;
-  const pctSitesCommande = pctOf(commandeKpis?.nb_sites_commande_positive, commandeKpis?.total_sites);
-
-  const estimKpis = estimationData?.kpis;
-  const pctConfianceElevee = pctOf(estimKpis?.nb_sites_confiance_elevee, estimKpis?.nb_sites);
-  const pctTxt = (p: number | null, label: string) => (p != null ? `${p}% ${label}` : "—");
-
+/** Suivi Conso Fuel : indicateurs du mois affichés en tête de l'écran (même requête). */
+function BlocConso({ data, loading, isError, onOpen }: { data?: FuelConsommationResponse; loading: boolean; isError: boolean; onOpen?: () => void }) {
+  const k = data?.kpis;
   return (
-    <Card padded={false} style={{ padding: "20px 18px" }}>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "space-around" }}>
-        <RingStat
-          title={`Conso mesurée (capteur) — ${monthLabel(last)}`}
-          pct={couverture ?? 0}
-          centerValue={totalConso != null ? `${fmt.format(totalConso)} L` : "—"}
-          centerSub={pctTxt(couverture, "couv. conso mesurée")}
-          caption={`${n(lastStats?.nb_sites_avec_conso)} / ${n(lastStats?.nb_sites_ge)} sites GE avec conso mesurée (VW_FUEL_REPORT) — couverture CPH : onglet Suivis Consommations`}
-          color={FT.green}
-          icon={<Droplets size={15} />}
-          onClick={onNavigateTab ? () => onNavigateTab("CONSOMMATION") : undefined}
-        />
-        <RingStat
-          title="Stock — état actuel"
-          pct={pctStockConnu ?? 0}
-          centerValue={`${n(stockKpis?.sites_avec_stock_snowflake)} / ${n(stockKpis?.sites_avec_ge)}`}
-          centerSub={pctTxt(pctStockConnu, "stock connu")}
-          caption={`${n(stockKpis?.sites_stock_critique)} cuve(s) critique(s) (<15%)`}
-          color={FT.cyan}
-          icon={<Warehouse size={15} />}
-          onClick={onNavigateTab ? () => onNavigateTab("STOCK") : undefined}
-        />
-        <RingStat
-          title={commandeData?.month_year ? `Commandes — ${monthLabel(commandeData.month_year)}` : "Commandes"}
-          pct={pctSitesCommande ?? 0}
-          centerValue={commandeData?.totaux?.total_fichier_l != null ? `${n(commandeData.totaux.total_fichier_l)} L` : commandeKpis?.total_commande_avec_marge_l != null ? `${n(commandeKpis.total_commande_avec_marge_l)} L` : "—"}
-          centerSub={pctTxt(pctSitesCommande, "des sites")}
-          caption={`${n(commandeKpis?.nb_sites_commande_positive)} / ${n(commandeKpis?.total_sites)} sites avec commande${commandeData?.totaux?.total_fichier_l != null ? ` · dont ${n(commandeData.totaux.sites_l)} L sur les sites, ${n(commandeData.totaux.sans_site_l)} L sans site` : ""}`}
-          color={FT.gold}
-          icon={<Fuel size={15} />}
-          onClick={onNavigateTab ? () => onNavigateTab("COMMANDE") : undefined}
-        />
-        <RingStat
-          title={estimationData?.target_month ? `Estimation commande — ${monthLabel(estimationData.target_month)}` : "Estimation commande"}
-          pct={pctConfianceElevee ?? 0}
-          centerValue={estimKpis?.total_commande_estimee_l != null ? `${n(estimKpis.total_commande_estimee_l)} L` : "—"}
-          centerSub={pctTxt(pctConfianceElevee, "confiance élevée")}
-          caption={`${n(estimKpis?.nb_sites_confiance_elevee)} / ${n(estimKpis?.nb_sites)} sites en confiance élevée`}
-          color={FT.navy}
-          icon={<Calculator size={15} />}
-          onClick={onNavigateTab ? () => onNavigateTab("ESTIMATION") : undefined}
-        />
+    <Bloc titre="Suivi Conso Fuel" sousTitre={data?.month_year ? `Mois ${monthLabel(data.month_year)}` : "Dernier mois synchronisé"} icon={<Droplets size={16} />}
+      onOpen={onOpen} etat={loading ? "chargement" : isError && !data ? "erreur" : undefined}>
+      {!k ? <EmptyState icon={<Droplets size={18} />} title="Aucune donnée" subtitle="La synchro Consommation n'a pas encore tourné pour ce mois." /> : (
+        <div style={grille}>
+          <Chiffre label="Sites GE validés Stan" valeur={fmt.format(k.sites_ge_valides_stan)} />
+          <Chiffre label="Sites avec conso mesurée" valeur={fmt.format(k.sites_avec_conso)} sous="chute de niveau détectée" ton={FT.green} />
+          <Chiffre label="Sites avec relevés bruts" valeur={fmt.format(k.sites_avec_donnees_brutes)} ton={FT.cyan} />
+          <Chiffre label="Conso mesurée totale" valeur={litres(k.total_conso_snowflake_l)} sous="capteurs Snowflake" ton={FT.textSub} />
+        </div>
+      )}
+    </Bloc>
+  );
+}
+
+/** Suivi Stock Fuel : indicateurs de l'écran Stock (stock actuel par site, même requête). */
+function BlocStock({ data, loading, isError, onOpen }: { data?: FuelStockResponse; loading: boolean; isError: boolean; onOpen?: () => void }) {
+  const k = data?.kpis;
+  const couv = k && k.sites_avec_ge > 0 ? Math.round((100 * k.sites_avec_stock_snowflake) / k.sites_avec_ge) : null;
+  return (
+    <Bloc titre="Suivi Stock Fuel" sousTitre="Stock actuel des cuves (Snowflake + ENOC)" icon={<Warehouse size={16} />}
+      onOpen={onOpen} etat={loading ? "chargement" : isError && !data ? "erreur" : undefined}>
+      {!k ? <EmptyState icon={<Warehouse size={18} />} title="Aucune donnée" subtitle="La synchro Stock n'a pas encore tourné." /> : (
+        <div style={grille}>
+          <Chiffre label="Sites avec GE" valeur={fmt.format(k.sites_avec_ge)} ton={FT.gold} />
+          <Chiffre label="Stock connu (Snowflake)" valeur={`${fmt.format(k.sites_avec_stock_snowflake)} / ${fmt.format(k.sites_avec_ge)}`}
+            sous={couv == null ? undefined : `${couv} % de couverture`} />
+          <Chiffre label="Stock connu (ENOC)" valeur={fmt.format(k.sites_avec_stock_enoc)} sous="relevés historiques" ton={FT.green} />
+          <Chiffre label="Stock critique / alerte" valeur={`${fmt.format(k.sites_stock_critique)} / ${fmt.format(k.sites_stock_alerte)}`}
+            sous={`${fmt.format(k.sites_sans_aucun_stock)} site(s) sans aucun stock connu`} ton={k.sites_stock_critique > 0 ? FT.red : FT.textSub} />
+        </div>
+      )}
+    </Bloc>
+  );
+}
+
+/** Commande Fuel : cycle de commande du mois en cours (même requête que l'écran, une ligne suffit). */
+function BlocCommande({ cycle, loading, isError, onOpen }: { cycle?: CommandeCycle; loading: boolean; isError: boolean; onOpen?: () => void }) {
+  const k = cycle?.kpis;
+  const etape = cycle?.etapes.find((e) => e.statut !== "FAIT");
+  return (
+    <Bloc titre="Commande Fuel" sousTitre={`Cycle de commande ${monthLabel(cycle?.mois ?? moisCourant())}`} icon={<Fuel size={16} />}
+      onOpen={onOpen} etat={loading ? "chargement" : isError && !cycle ? "erreur" : undefined}>
+      {!cycle?.existe || !k ? <EmptyState icon={<Calculator size={18} />} title="Besoin non calculé" subtitle="Lancez « Calculer le besoin » dans Commande Fuel." /> : (
+        <>
+          <div style={grille}>
+            <Chiffre label="Commande avec marge" valeur={litres(k.besoin_total_l)} sous={`${fmt.format(k.sites)} sites calculés`} />
+            <Chiffre label="Commande sans marge" valeur={litres(k.sans_marge_total_l)} ton={FT.gold} />
+            <Chiffre label="Quantité validée" valeur={litres(k.quantite_validee_total_l)} sous={`Réf. Ops ${litres(k.ref_ops_total_l)}`} ton={FT.green} />
+            <Chiffre label="Lignes à justifier" valeur={fmt.format(k.bloquants)} ton={k.bloquants > 0 ? FT.orange : FT.textSub}
+              sous={k.livre_total_l != null ? `Livré ENOC ${litres(k.livre_total_l)}` : undefined} />
+          </div>
+          <div style={{ fontSize: 12, color: FT.textMid }}>
+            Étape : <b>{etape ? etape.libelle : "cycle terminé"}</b>{cycle.gelee ? " · commande gelée" : ""}
+          </div>
+        </>
+      )}
+    </Bloc>
+  );
+}
+
+/** Synthèse par catégorie / batch du cycle de commande (mois vs M-1), en barres. */
+function CommandeCycleGraph({ cycle }: { cycle?: CommandeCycle }) {
+  const rows = (cycle?.synthese?.categorie ?? []).filter((r) => !r.is_total_row && (r.total_l || r.total_prev_l));
+  if (!cycle?.existe || rows.length === 0) return null;
+  const cour = monthLabel(cycle.mois), prev = monthLabel(cycle.synthese?.mois_prev ?? null);
+  const bars = rows.map((r) => ({ label: r.label, [cour]: r.total_l, [prev]: r.total_prev_l }));
+  return (
+    <Card padded={false} style={{ padding: 16 }}>
+      <SheetTitle icon={<TrendingUp size={16} />} title="Commande par catégorie / batch" subtitle={`Commande calculée ${cour} face à ${prev} (cycle de commande)`} />
+      <div style={{ height: 260, marginTop: 8 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={bars} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+            <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
+            <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => fmt.format(v)} />
+            <Tooltip formatter={(v: number) => `${fmt.format(v)} L`} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey={prev} fill={FT.slate} radius={[4, 4, 0, 0]} />
+            <Bar dataKey={cour} fill={FT.blue} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </Card>
   );
@@ -498,66 +388,43 @@ export function DashboardSheet({
   data,
   loading,
   isError = false,
+  consoData,
+  consoLoading = false,
+  consoError = false,
   stockData,
   stockLoading = false,
-  commandeData,
-  commandeLoading = false,
-  estimationData,
-  estimationLoading = false,
+  stockError = false,
   onNavigateTab,
 }: {
   data: FuelConsommationDashboard | undefined;
   loading: boolean;
   /** Requête du tableau de bord en erreur : état d'erreur affiché avant l'état vide. */
   isError?: boolean;
+  consoData?: FuelConsommationResponse;
+  consoLoading?: boolean;
+  consoError?: boolean;
   stockData?: FuelStockResponse;
   stockLoading?: boolean;
-  commandeData?: FuelCommandeResponse;
-  commandeLoading?: boolean;
-  estimationData?: FuelCommandeEstimationResponse;
-  estimationLoading?: boolean;
-  onNavigateTab?: (tab: "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION") => void;
+  stockError?: boolean;
+  onNavigateTab?: (tab: OngletFuel) => void;
 }) {
-  if (loading) {
-    return (
-      <Card>
-        <Skeleton h={320} />
-      </Card>
-    );
-  }
-
-  if (isError && !data) {
-    return (
-      <Card>
-        <SheetTitle icon={<LayoutGrid size={17} />} title="Dashboard" subtitle="Vue d'ensemble du module suivi-carburant." />
-        <ErrorState />
-      </Card>
-    );
-  }
-
-  if (!data || data.months.length === 0) {
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <ConsoDashboardCard onOpen={onNavigateTab ? () => onNavigateTab("CONSOMMATION") : undefined} />
-      <Card>
-        <SheetTitle icon={<LayoutGrid size={17} />} title="Dashboard" subtitle="Vue d'ensemble du module suivi-carburant." />
-        <EmptyState
-          icon={<Droplets size={20} />}
-          title="Aucune donnée pour le moment"
-          subtitle="Ce résumé s'alimente automatiquement dès que la synchro Consommation (Snowflake + ENOC) a tourné au moins un mois."
-        />
-      </Card>
-      </div>
-    );
-  }
-
+  // Données « temps réel » : mêmes requêtes que les écrans, rafraîchies toutes les 5 min tant que le Dashboard est ouvert.
+  const cycleQ = useQuery({ queryKey: ["commande-cycle", moisCourant(), { page: 1 }], queryFn: () => getCommandeCycle({ mois: moisCourant(), limit: 1 }),
+    refetchInterval: 300_000, staleTime: 60_000 });
+  const ouvrir = (t: OngletFuel) => (onNavigateTab ? () => onNavigateTab(t) : undefined);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <PerimetreGeLine p={data.perimetre_ge} />
-      <ConsoDashboardCard onOpen={onNavigateTab ? () => onNavigateTab("CONSOMMATION") : undefined} />
-      <OverviewCircles data={data} stockData={stockData} commandeData={commandeData} estimationData={estimationData} onNavigateTab={onNavigateTab} />
-      <ConsommationSection data={data} />
-      <CommandeSection data={commandeData} loading={commandeLoading} />
+      <PerimetreGeLine p={stockData?.perimetre_ge ?? data?.perimetre_ge} />
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "stretch" }}>
+        <BlocConso data={consoData} loading={consoLoading} isError={consoError} onOpen={ouvrir("CONSOMMATION")} />
+        <BlocStock data={stockData} loading={stockLoading} isError={stockError} onOpen={ouvrir("STOCK")} />
+        <BlocCommande cycle={cycleQ.data} loading={cycleQ.isLoading} isError={cycleQ.isError} onOpen={ouvrir("COMMANDE")} />
+      </div>
+      {loading ? <Card><Skeleton h={320} /></Card>
+        : isError && !data ? <Card><ErrorState /></Card>
+        : data && data.months.length > 0 ? <ConsommationSection data={data} />
+        : <Card><EmptyState icon={<Droplets size={20} />} title="Aucune conso mensuelle" subtitle="Les graphiques de conso s'alimentent dès que la synchro Consommation (Snowflake + ENOC) a tourné au moins un mois." /></Card>}
+      <CommandeCycleGraph cycle={cycleQ.data} />
     </div>
   );
 }

@@ -18,7 +18,7 @@ export const FUSIONS: Fusion[] = [
     ],
   },
   {
-    id: "commandes-carburant", titre: "Commandes carburant", sousTitre: "Cycle en 5 étapes : besoin calculé, validation Ops, bon fournisseur, livraison, rapprochement",
+    id: "commandes-carburant", titre: "Commande Fuel", sousTitre: "Cycle en 5 étapes : besoin calculé, validation Ops, bon fournisseur, livraison, rapprochement",
     onglets: [
       { to: "/modules/suivi-carburant/commandes", label: "Cycle de commande (5 étapes)" },
       { to: "/modules/suivi-carburant/estimation-commande", label: "Étape 1 · Estimation des besoins" },

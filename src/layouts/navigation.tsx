@@ -58,17 +58,13 @@ export const DOMAINES: NavDomaine[] = [
     id: "FUEL", titre: "FUEL", sousTitre: "Carburant des groupes", icon: <Fuel />, couleur: "#fbbf24",
     rubriques: [
       { titre: "Suivi", liens: [
+        // 22/12/2026 (demande du user) : 4 entrées ; Contrôle CPH et Validation conso retirés du menu, pages toujours
+        // accessibles par leur adresse (/controle-cph, /validation-conso).
         { to: "/modules/suivi-carburant/dashboard", icon: <LayoutDashboard />, label: "Dashboard" },
-        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Suivis Consommations" },
-        { to: "/modules/suivi-carburant/stock", icon: <ClipboardList />, label: "Suivis Stock" },
-      ] },
-      { titre: "Contrôles", liens: [
-        { to: "/modules/suivi-carburant/controle-cph", icon: <Cpu />, label: "Contrôle CPH" },
-        { to: "/modules/suivi-carburant/validation-conso", icon: <ShieldCheck />, label: "Validation conso" },
-      ] },
-      { titre: "Approvisionnement", liens: [
+        { to: "/modules/suivi-carburant/consommations", icon: <Fuel />, label: "Suivi Conso Fuel" },
+        { to: "/modules/suivi-carburant/stock", icon: <ClipboardList />, label: "Suivi Stock Fuel" },
         // Page fusionnée (retours CG, lot 1) : cycle de commande en 5 étapes + estimation des besoins (étape 1).
-        { to: "/modules/suivi-carburant/commandes", icon: <Receipt />, label: "Commandes carburant",
+        { to: "/modules/suivi-carburant/commandes", icon: <Receipt />, label: "Commande Fuel",
           aussi: ["/modules/suivi-carburant/estimation-commande"] },
       ] },
       { titre: "Référentiel", liens: [

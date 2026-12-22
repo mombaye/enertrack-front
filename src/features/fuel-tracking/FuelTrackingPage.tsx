@@ -164,6 +164,7 @@ export default function FuelTrackingPage() {
       has_genset: "true",
     }),
     staleTime: 60_000,
+    refetchInterval: activeTab === "DASHBOARD" ? 300_000 : false,
   });
 
   const dashboardQ = useQuery({
@@ -187,6 +188,7 @@ export default function FuelTrackingPage() {
     // cette même requête (pas de duplication d'appel réseau).
     enabled: activeTab === "STOCK" || activeTab === "DASHBOARD",
     staleTime: 60_000,
+    refetchInterval: activeTab === "DASHBOARD" ? 300_000 : false,
   });
 
   const commandeQ = useQuery({
@@ -196,18 +198,15 @@ export default function FuelTrackingPage() {
       page: commandePage,
       limit: 50,
     }),
-    // Aussi actif sur DASHBOARD : la section Commandes du Dashboard
-    // réutilise cette même requête (pas de duplication d'appel réseau).
-    enabled: activeTab === "COMMANDE" || activeTab === "DASHBOARD",
+    // Le Dashboard lit le cycle de commande (getCommandeCycle), plus le fichier Ops importé.
+    enabled: activeTab === "COMMANDE",
     staleTime: 60_000,
   });
 
   const estimationQ = useQuery({
     queryKey: ["fuel-commande-estimation"],
     queryFn: () => getFuelCommandeEstimation(),
-    // Aussi actif sur DASHBOARD : la section Estimation du Dashboard
-    // réutilise cette même requête (pas de duplication d'appel réseau).
-    enabled: activeTab === "ESTIMATION" || activeTab === "DASHBOARD",
+    enabled: activeTab === "ESTIMATION",
     staleTime: 60_000,
   });
 
@@ -328,12 +327,12 @@ export default function FuelTrackingPage() {
               data={dashboardQ.data}
               loading={dashboardQ.isLoading}
               isError={dashboardQ.isError}
+              consoData={consommationQ.data}
+              consoLoading={consommationQ.isLoading}
+              consoError={consommationQ.isError}
               stockData={stockQ.data}
               stockLoading={stockQ.isLoading}
-              commandeData={commandeQ.data}
-              commandeLoading={commandeQ.isLoading}
-              estimationData={estimationQ.data}
-              estimationLoading={estimationQ.isLoading}
+              stockError={stockQ.isError}
               onNavigateTab={setActiveTab}
             />
           </div>
