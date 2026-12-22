@@ -93,7 +93,7 @@ export type OngletConso = "ensemble" | "certification" | "repartition" | "sites"
 const VUES: Array<[VueConso, string]> = [["direction", "Direction"], ["analyste", "Analyste"], ["analyses", "Synthèse analyses"], ["inventaire", "Synthèse inventaire"]];
 const TITRES: Record<VueConso, string> = { analyste: "Suivi Conso Fuel", analyses: "Synthèse des 3 analyses", inventaire: "Synthèse par rubrique d'inventaire", direction: "Clôture carburant" };
 
-function SourcePill({ label, status }: { label: string; status: FuelSourceStatus | undefined }) {
+export function SourcePill({ label, status }: { label: string; status: FuelSourceStatus | undefined }) {
   const ok = !!status?.connected;
   const date = status?.last_data_date ? new Date(status.last_data_date).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : null;
   return (
@@ -515,9 +515,9 @@ const GROUPES_COMPACT: Array<[string, number, string]> = [["Identification", 2, 
 const thGroupe: CSSProperties = { padding: "6px 10px", fontSize: 10.5, fontWeight: 800, color: "#fff", textAlign: "center", letterSpacing: ".03em", textTransform: "uppercase",
   borderLeft: "1px solid rgba(255,255,255,.25)" };
 // Titres de colonnes : bleu nuit du tableau détaillé (#1F3864, texte blanc, bordure #8EA9DB).
-const thCompact: CSSProperties = { padding: "9px 10px", fontSize: 11, fontWeight: 700, color: "#fff", background: "#1F3864", border: "1px solid #8EA9DB",
+export const thCompact: CSSProperties = { padding: "9px 10px", fontSize: 11, fontWeight: 700, color: "#fff", background: "#1F3864", border: "1px solid #8EA9DB",
   textAlign: "center", verticalAlign: "middle", lineHeight: 1.25, whiteSpace: "nowrap" };
-const tdCompact: CSSProperties = { padding: "9px 10px", fontSize: 12.5, borderBottom: `1px solid ${FT.border}`, color: FT.text, textAlign: "center", verticalAlign: "middle", fontVariantNumeric: "tabular-nums" };
+export const tdCompact: CSSProperties = { padding: "9px 10px", fontSize: 12.5, borderBottom: `1px solid ${FT.border}`, color: FT.text, textAlign: "center", verticalAlign: "middle", fontVariantNumeric: "tabular-nums" };
 
 // Petit espace blanc entre deux groupes de colonnes, comme le tableau détaillé.
 const ESPACE: CSSProperties = { width: 14, minWidth: 14, maxWidth: 14, padding: 0, border: "none", background: "#fff" };

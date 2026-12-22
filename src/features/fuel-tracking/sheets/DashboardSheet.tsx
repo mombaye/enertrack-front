@@ -1,404 +1,404 @@
 // src/features/fuel-tracking/sheets/DashboardSheet.tsx
-// Dashboard FUEL (refait le 22/12/2026) : une synthèse par écran, alimentée par les MÊMES requêtes que les écrans
-// (Suivi Conso Fuel, Suivi Stock Fuel, Commande Fuel — cycle du mois en cours), chacune avec un bouton « Ouvrir » ;
-// puis les graphiques de conso (couverture, top sites, détection GE) et la commande par catégorie (cycle, mois vs M-1).
-// Retirés à la demande : le bloc « Variation de stock · Closing · instrumentée · CPH · certifiée » et les anneaux de synthèse.
+// Dashboard FUEL (refait le 22/12/2026) : un seul tableau de bord pour tous les profils, qui répond aux besoins de chacun
+// sur une page — les chiffres du mois (Direction), la fiabilité et la clôture (Energy Desk), ce qu'il y a à faire
+// (Fuel Manager), la commande du mois et les données terrain à compléter (Support régional / O&M).
+// Aucun calcul nouveau : les chiffres sont ceux des écrans (mêmes requêtes API), sommes et différences seulement.
 
-import type { ReactNode } from "react";
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Calculator, Droplets, Fuel, Gauge, LayoutGrid, TrendingUp, Warehouse } from "lucide-react";
-
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCommandeCycle, type CommandeCycle, type FuelConsommationDashboard, type FuelConsommationResponse, type FuelStockResponse } from "@/services/fuelTracking";
-import { Card, EmptyState, ErrorState, SheetTitle, Skeleton } from "../ui";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  getCommandeCycle, getConsommations, getDataHealth,
+  type CommandeCycle, type ConsoResponse, type DataHealth, type FuelConsommationDashboard,
+  type FuelConsommationResponse, type FuelConsommationSources, type FuelStockResponse,
+} from "@/services/fuelTracking";
+import { ErrorState, Skeleton } from "../ui";
 import { FT } from "../theme";
-import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmt, monthLabel } from "../helpers";
-import { DETECTION_LABELS } from "./ConsommationSheet";
-
-function ConsommationSection({ data }: { data: FuelConsommationDashboard }) {
-  const multiMonth = data.months.length > 1;
-  const first = data.months[0];
-  const last = data.months[data.months.length - 1];
-  const lastStats = data.monthly[data.monthly.length - 1];
-
-  const scopeLabel = multiMonth ? `${monthLabel(first)} → ${monthLabel(last)}` : monthLabel(first);
-
-  // "Aucune donnée" = ni Conso estimée ni Conso mesurée vue renseignées
-  // (Running Time n'entre plus dans ce critère, demande explicite 2026-08)
-  // — même définition que le filtre "Avec GE mais aucune donnée" de Suivis
-  // Consommation (nb_sites_incomplet vient du backend avec exactement
-  // cette même logique, voir _month_stats).
-  const nbIncomplet = lastStats?.nb_sites_incomplet ?? 0;
-  const nbComplet = Math.max(0, (lastStats?.nb_sites_ge ?? 0) - nbIncomplet);
-  const totalGe = nbComplet + nbIncomplet;
-  const coverageData = [
-    { name: "Au moins une donnée disponible", value: nbComplet, pct: totalGe > 0 ? Math.round((nbComplet / totalGe) * 100) : 0, color: FT.green },
-    { name: "Aucune donnée disponible", value: nbIncomplet, pct: totalGe > 0 ? Math.round((nbIncomplet / totalGe) * 100) : 0, color: FT.orange },
-  ];
-
-  return (
-    <>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
-        <Card padded={false} style={{ flex: "1 1 380px" }}>
-          <div style={{ padding: "16px 18px 4px" }}>
-            <SheetTitle
-              icon={<Gauge size={16} />}
-              title="Couverture des sites"
-              subtitle={`Sur les ${fmt.format(lastStats.nb_sites_ge)} sites GE de ${monthLabel(last)} : combien n'ont NI Conso estimée NI Conso mesurée vue renseignées (voir Suivis Consommation, colonne Commentaire pour le détail par site).`}
-            />
-          </div>
-          <div style={{ padding: "8px 18px 20px", display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
-            <div style={{ width: 200, height: 200, flexShrink: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={coverageData} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={2} strokeWidth={0}>
-                    {coverageData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value, name) => [`${fmt.format(Number(value))} site(s)`, name]} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div style={{ display: "grid", gap: 12 }}>
-              {coverageData.map((d) => (
-                <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                  <span style={{ width: 11, height: 11, borderRadius: 999, background: d.color, flexShrink: 0 }} />
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: FT.text, fontFamily: "ui-monospace, Menlo, monospace" }}>
-                      {fmt.format(d.value)} <span style={{ fontSize: 11, fontWeight: 700, color: FT.textSub }}>({d.pct}%)</span>
-                    </div>
-                    <div style={{ fontSize: 11.5, color: FT.textSub }}>{d.name}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Card>
-
-        <Card padded={false} style={{ flex: "1 1 460px" }}>
-          <div style={{ padding: "16px 18px 4px" }}>
-            <SheetTitle
-              icon={<TrendingUp size={16} />}
-              title="Top 20 sites — conso mesurée cumulée"
-              subtitle={`Somme de la conso mesurée — ${scopeLabel}.`}
-            />
-          </div>
-          <div style={{ padding: "6px 0 12px" }}>
-            {data.top_sites.length === 0 ? (
-              <div style={{ padding: "24px 18px" }}>
-                <EmptyState icon={<Droplets size={18} />} title="Aucun site avec conso mesurée sur la période" />
-              </div>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                  <thead>
-                    <tr>
-                      <th style={topTh}>#</th>
-                      <th style={topTh}>Site ID</th>
-                      <th style={topTh}>Nom du site</th>
-                      <th style={topTh}>Conso mesurée cumulée (L)</th>
-                      <th style={topTh}>Nb mois avec donnée</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.top_sites.map((s, i) => (
-                      <tr key={s.site_id} style={{ background: i % 2 === 0 ? "#fff" : FT.cardAlt }}>
-                        <td style={topTd}>{i + 1}</td>
-                        <td style={{ ...topTd, fontWeight: 800, fontFamily: "ui-monospace, Menlo, monospace" }}>{s.site_id}</td>
-                        <td style={topTd}>{s.site_name || "—"}</td>
-                        <td style={{ ...topTd, fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 700 }}>{fmt.format(s.total_conso_l)}</td>
-                        <td style={topTd}>{s.nb_mois_avec_conso}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <GeDetectionSummary detection={data.ge_detection} />
-    </>
-  );
-}
-
-function StaticDonut({ title, segments }: { title: string; segments: Array<{ label: string; value: number; color: string }> }) {
-  const total = segments.reduce((a, s) => a + s.value, 0);
-  return (
-    <div style={{ flex: "1 1 240px", minWidth: 220 }}>
-      <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 10 }}>
-        {title}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-        <div style={{ width: 120, height: 120, flexShrink: 0 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={segments} dataKey="value" nameKey="label" innerRadius={34} outerRadius={56} paddingAngle={2} strokeWidth={0}>
-                {segments.map((s) => (
-                  <Cell key={s.label} fill={s.color} />
-                ))}
-              </Pie>
-              <Tooltip formatter={(value, _name, entry) => [`${fmt.format(Number(value))} site(s)`, entry?.payload?.label]} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div style={{ display: "grid", gap: 6, flex: 1, minWidth: 120 }}>
-          {segments.map((s) => (
-            <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 999, background: s.color, flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: FT.text, fontFamily: "ui-monospace, Menlo, monospace" }}>
-                  {fmt.format(s.value)} <span style={{ fontSize: 10, fontWeight: 700, color: FT.textSub }}>({total > 0 ? Math.round((s.value / total) * 100) : 0}%)</span>
-                </div>
-                <div style={{ fontSize: 10.5, color: FT.textSub }}>{s.label}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StaticBarChart({
-  title,
-  bars,
-  height = 132,
-  unit = "site(s)",
-  minWidth = 240,
-}: {
-  title: string;
-  bars: Array<{ label: string; value: number; color: string }>;
-  height?: number;
-  unit?: string;
-  minWidth?: number;
-}) {
-  return (
-    <div style={{ flex: "1 1 260px", minWidth }}>
-      <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".04em", marginBottom: 10 }}>
-        {title}
-      </div>
-      <div style={{ height }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={bars} layout="vertical" margin={{ top: 2, right: 16, bottom: 2, left: 0 }}>
-            <XAxis type="number" hide />
-            <YAxis type="category" dataKey="label" width={150} tick={{ fontSize: 10.5, fill: FT.textMid }} axisLine={false} tickLine={false} />
-            <Tooltip formatter={(value) => [`${fmt.format(Number(value))} ${unit}`, ""]} cursor={{ fill: FT.slateL }} />
-            <Bar dataKey="value" radius={[0, 5, 5, 0]} barSize={18} label={{ position: "right", fontSize: 11, fontWeight: 800, fill: FT.text, formatter: (v: any) => fmt.format(Number(v)) }}>
-              {bars.map((b) => (
-                <Cell key={b.label} fill={b.color} />
-              ))}
-            </Bar>
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
-
-const BAR_PALETTE = [FT.blue, FT.green, FT.gold, FT.cyan, FT.violet, FT.orange, FT.red, FT.slate];
-
-function GeDetectionSummary({ detection }: { detection: FuelConsommationDashboard["ge_detection"] }) {
-  if (!detection) return null;
-  return (
-    <Card style={{ padding: 16 }}>
-      <div style={{ fontSize: 12.5, fontWeight: 800, color: FT.text, marginBottom: 4 }}>
-        Détection GE — Snowflake / ENOC seuls (audit, avant correction Typo simple)
-      </div>
-      <div style={{ fontSize: 11, color: FT.textSub, marginBottom: 14 }}>
-        Détail par site disponible sur l'onglet Suivis Consommations (mêmes graphes, cliquables pour filtrer le tableau).
-      </div>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 14 }}>
-        <StaticDonut
-          title={`Couverture GE — réseau (${fmt.format(detection.total_sites)} sites)`}
-          segments={[
-            { label: DETECTION_LABELS.avec_ge, value: detection.avec_ge, color: FT.blue },
-            { label: DETECTION_LABELS.sans_ge, value: detection.sans_ge, color: FT.slate },
-          ]}
-        />
-        <StaticDonut
-          title={`Avec GE, par source (${fmt.format(detection.avec_ge)} sites)`}
-          segments={[
-            { label: DETECTION_LABELS.vus_seulement_enoc, value: detection.vus_seulement_enoc, color: FT.gold },
-            { label: DETECTION_LABELS.vus_seulement_snowflake, value: detection.vus_seulement_snowflake, color: FT.cyan },
-            { label: DETECTION_LABELS.vus_par_les_deux, value: detection.vus_par_les_deux, color: FT.green },
-          ]}
-        />
-      </div>
-      <div style={{ borderTop: `1px solid ${FT.border}`, paddingTop: 14, display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <StaticDonut
-          title={`Sites du fichier — vs avis Snowflake/ENOC (${fmt.format(detection.sites_dans_fichier)} sites)`}
-          segments={[
-            { label: DETECTION_LABELS.dans_fichier_et_ge, value: detection.dans_fichier_et_ge, color: FT.green },
-            { label: DETECTION_LABELS.dans_fichier_sans_ge, value: detection.dans_fichier_sans_ge, color: FT.orange },
-          ]}
-        />
-        <StaticBarChart
-          title="Totaux bruts (catégories non exclusives)"
-          bars={[
-            { label: DETECTION_LABELS.ge_hors_fichier, value: detection.ge_hors_fichier, color: FT.red },
-            { label: DETECTION_LABELS.avec_ge_snowflake, value: detection.avec_ge_snowflake, color: FT.cyan },
-            { label: DETECTION_LABELS.avec_ge_enoc, value: detection.avec_ge_enoc, color: FT.gold },
-          ]}
-        />
-      </div>
-    </Card>
-  );
-}
+import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
+import { Evolution } from "./VueEnsemble";
 
 type OngletFuel = "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION";
 
 const moisCourant = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
-const litres = (v: number | null | undefined) => (v == null ? "—" : `${fmt.format(Math.round(v))} L`);
+const L = (v: number | null | undefined) => (v == null ? "n.d." : `${fmt.format(Math.round(v))} L`);
+const N = (v: number | null | undefined) => (v == null ? "n.d." : fmt.format(v));
+const pct = (n: number | null | undefined, d: number | null | undefined) => (n == null || !d ? null : Math.round((100 * n) / d));
 
-/** Bloc de synthèse d'un écran (mêmes chiffres que l'écran, même requête) + bouton pour l'ouvrir. */
-function Bloc({ titre, sousTitre, icon, onOpen, children, etat }: {
-  titre: string; sousTitre: string; icon: ReactNode; onOpen?: () => void; children?: ReactNode;
-  etat?: "chargement" | "erreur" | "vide"; }) {
-  return (
-    <Card padded={false} style={{ flex: "1 1 340px", padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
-        <SheetTitle icon={icon} title={titre} subtitle={sousTitre} />
-        {onOpen && <button type="button" onClick={onOpen} style={{ fontSize: 12, fontWeight: 800, padding: "6px 11px", borderRadius: 8,
-          border: `1px solid ${FT.border}`, background: FT.card, cursor: "pointer", whiteSpace: "nowrap" }}>Ouvrir</button>}
-      </div>
-      {etat === "chargement" && <Skeleton h={120} />}
-      {etat === "erreur" && <ErrorState />}
-      {etat !== "chargement" && etat !== "erreur" && children}
-    </Card>
-  );
-}
+const carte: CSSProperties = { background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, boxShadow: FT.shadow, padding: 18 };
 
-function Chiffre({ label, valeur, sous, ton }: { label: string; valeur: string; sous?: string; ton?: string }) {
+// ─────────────────────────────── Briques d'affichage ───────────────────────────────
+function Kpi({ label, valeur, sous, ton, chargement }: { label: string; valeur: string; sous?: string | null; ton?: string; chargement?: boolean }) {
   return (
-    <div style={{ borderLeft: `3px solid ${ton ?? FT.blue}`, paddingLeft: 10 }}>
-      <div style={{ fontSize: 10, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{label}</div>
-      <div style={{ fontSize: 19, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
-      {sous && <div style={{ fontSize: 11, color: FT.textMid }}>{sous}</div>}
+    <div className="ft-carte" style={{ ...carte, padding: "20px 22px" }}>
+      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{label}</div>
+      {chargement ? <div style={{ marginTop: 10 }}><Skeleton h={34} /></div> : (
+        <div style={{ fontSize: 34, fontWeight: 800, color: valeur === "n.d." ? FT.textSub : ton ?? FT.text, margin: "8px 0 4px", fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
+      )}
+      {sous && <div style={{ fontSize: 13, color: FT.textMid }}>{sous}</div>}
     </div>
   );
 }
 
-const grille = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 } as const;
-
-/** Suivi Conso Fuel : indicateurs du mois affichés en tête de l'écran (même requête). */
-function BlocConso({ data, loading, isError, onOpen }: { data?: FuelConsommationResponse; loading: boolean; isError: boolean; onOpen?: () => void }) {
-  const k = data?.kpis;
+function Titre({ children, sous, action }: { children: ReactNode; sous?: string; action?: ReactNode }) {
   return (
-    <Bloc titre="Suivi Conso Fuel" sousTitre={data?.month_year ? `Mois ${monthLabel(data.month_year)}` : "Dernier mois synchronisé"} icon={<Droplets size={16} />}
-      onOpen={onOpen} etat={loading ? "chargement" : isError && !data ? "erreur" : undefined}>
-      {!k ? <EmptyState icon={<Droplets size={18} />} title="Aucune donnée" subtitle="La synchro Consommation n'a pas encore tourné pour ce mois." /> : (
-        <div style={grille}>
-          <Chiffre label="Sites GE validés Stan" valeur={fmt.format(k.sites_ge_valides_stan)} />
-          <Chiffre label="Sites avec conso mesurée" valeur={fmt.format(k.sites_avec_conso)} sous="chute de niveau détectée" ton={FT.green} />
-          <Chiffre label="Sites avec relevés bruts" valeur={fmt.format(k.sites_avec_donnees_brutes)} ton={FT.cyan} />
-          <Chiffre label="Conso mesurée totale" valeur={litres(k.total_conso_snowflake_l)} sous="capteurs Snowflake" ton={FT.textSub} />
-        </div>
-      )}
-    </Bloc>
-  );
-}
-
-/** Suivi Stock Fuel : indicateurs de l'écran Stock (stock actuel par site, même requête). */
-function BlocStock({ data, loading, isError, onOpen }: { data?: FuelStockResponse; loading: boolean; isError: boolean; onOpen?: () => void }) {
-  const k = data?.kpis;
-  const couv = k && k.sites_avec_ge > 0 ? Math.round((100 * k.sites_avec_stock_snowflake) / k.sites_avec_ge) : null;
-  return (
-    <Bloc titre="Suivi Stock Fuel" sousTitre="Stock actuel des cuves (Snowflake + ENOC)" icon={<Warehouse size={16} />}
-      onOpen={onOpen} etat={loading ? "chargement" : isError && !data ? "erreur" : undefined}>
-      {!k ? <EmptyState icon={<Warehouse size={18} />} title="Aucune donnée" subtitle="La synchro Stock n'a pas encore tourné." /> : (
-        <div style={grille}>
-          <Chiffre label="Sites avec GE" valeur={fmt.format(k.sites_avec_ge)} ton={FT.gold} />
-          <Chiffre label="Stock connu (Snowflake)" valeur={`${fmt.format(k.sites_avec_stock_snowflake)} / ${fmt.format(k.sites_avec_ge)}`}
-            sous={couv == null ? undefined : `${couv} % de couverture`} />
-          <Chiffre label="Stock connu (ENOC)" valeur={fmt.format(k.sites_avec_stock_enoc)} sous="relevés historiques" ton={FT.green} />
-          <Chiffre label="Stock critique / alerte" valeur={`${fmt.format(k.sites_stock_critique)} / ${fmt.format(k.sites_stock_alerte)}`}
-            sous={`${fmt.format(k.sites_sans_aucun_stock)} site(s) sans aucun stock connu`} ton={k.sites_stock_critique > 0 ? FT.red : FT.textSub} />
-        </div>
-      )}
-    </Bloc>
-  );
-}
-
-/** Commande Fuel : cycle de commande du mois en cours (même requête que l'écran, une ligne suffit). */
-function BlocCommande({ cycle, loading, isError, onOpen }: { cycle?: CommandeCycle; loading: boolean; isError: boolean; onOpen?: () => void }) {
-  const k = cycle?.kpis;
-  const etape = cycle?.etapes.find((e) => e.statut !== "FAIT");
-  return (
-    <Bloc titre="Commande Fuel" sousTitre={`Cycle de commande ${monthLabel(cycle?.mois ?? moisCourant())}`} icon={<Fuel size={16} />}
-      onOpen={onOpen} etat={loading ? "chargement" : isError && !cycle ? "erreur" : undefined}>
-      {!cycle?.existe || !k ? <EmptyState icon={<Calculator size={18} />} title="Besoin non calculé" subtitle="Lancez « Calculer le besoin » dans Commande Fuel." /> : (
-        <>
-          <div style={grille}>
-            <Chiffre label="Commande avec marge" valeur={litres(k.besoin_total_l)} sous={`${fmt.format(k.sites)} sites calculés`} />
-            <Chiffre label="Commande sans marge" valeur={litres(k.sans_marge_total_l)} ton={FT.gold} />
-            <Chiffre label="Quantité validée" valeur={litres(k.quantite_validee_total_l)} sous={`Réf. Ops ${litres(k.ref_ops_total_l)}`} ton={FT.green} />
-            <Chiffre label="Lignes à justifier" valeur={fmt.format(k.bloquants)} ton={k.bloquants > 0 ? FT.orange : FT.textSub}
-              sous={k.livre_total_l != null ? `Livré ENOC ${litres(k.livre_total_l)}` : undefined} />
-          </div>
-          <div style={{ fontSize: 12, color: FT.textMid }}>
-            Étape : <b>{etape ? etape.libelle : "cycle terminé"}</b>{cycle.gelee ? " · commande gelée" : ""}
-          </div>
-        </>
-      )}
-    </Bloc>
-  );
-}
-
-/** Synthèse par catégorie / batch du cycle de commande (mois vs M-1), en barres. */
-function CommandeCycleGraph({ cycle }: { cycle?: CommandeCycle }) {
-  const rows = (cycle?.synthese?.categorie ?? []).filter((r) => !r.is_total_row && (r.total_l || r.total_prev_l));
-  if (!cycle?.existe || rows.length === 0) return null;
-  const cour = monthLabel(cycle.mois), prev = monthLabel(cycle.synthese?.mois_prev ?? null);
-  const bars = rows.map((r) => ({ label: r.label, [cour]: r.total_l, [prev]: r.total_prev_l }));
-  return (
-    <Card padded={false} style={{ padding: 16 }}>
-      <SheetTitle icon={<TrendingUp size={16} />} title="Commande par catégorie / batch" subtitle={`Commande calculée ${cour} face à ${prev} (cycle de commande)`} />
-      <div style={{ height: 260, marginTop: 8 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={bars} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-            <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} />
-            <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => fmt.format(v)} />
-            <Tooltip formatter={(v: number) => `${fmt.format(v)} L`} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Bar dataKey={prev} fill={FT.slate} radius={[4, 4, 0, 0]} />
-            <Bar dataKey={cour} fill={FT.blue} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
+      <div>
+        <div style={{ fontSize: 15, fontWeight: 800, color: FT.text }}>{children}</div>
+        {sous && <div style={{ fontSize: 12, color: FT.textSub, marginTop: 2 }}>{sous}</div>}
       </div>
-    </Card>
+      {action}
+    </div>
   );
 }
 
+function Ouvrir({ onClick, children = "Ouvrir →" }: { onClick?: () => void; children?: ReactNode }) {
+  if (!onClick) return null;
+  return (
+    <button type="button" className="ft-sans-impression" onClick={onClick} style={{ flexShrink: 0, fontSize: 12.5, fontWeight: 800, height: 32, padding: "0 13px", borderRadius: 9,
+      border: `1px solid ${FT.navy}`, color: FT.navy, background: FT.card, cursor: "pointer", whiteSpace: "nowrap" }}>{children}</button>
+  );
+}
+
+type Action = { n: number | null; texte: string; ton: string; ecran: string; onOpen?: () => void };
+/** Liste « À faire » : une ligne par action, le nombre de sites en pastille, l'écran où la traiter. */
+function AFaire({ actions, vide }: { actions: Action[]; vide: string }) {
+  const utiles = actions.filter((a) => a.n == null || a.n > 0);
+  if (!utiles.length) return <div style={{ fontSize: 13, color: FT.green, fontWeight: 700, padding: "8px 0" }}>{vide}</div>;
+  return (
+    <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+      {utiles.map((a, k) => (
+        <li key={k} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 12px", borderRadius: 12, background: FT.cardAlt, border: `1px solid ${FT.border}` }}>
+          <span style={{ minWidth: 46, textAlign: "center", fontSize: 15, fontWeight: 800, padding: "4px 8px", borderRadius: 999, color: a.ton, background: FT.card,
+                         border: `1px solid ${FT.border}`, fontVariantNumeric: "tabular-nums" }}>{a.n == null ? "n.d." : fmt.format(a.n)}</span>
+          <span style={{ flex: 1, fontSize: 13, color: FT.text, lineHeight: 1.4 }}>{a.texte}<span style={{ color: FT.textSub }}> · {a.ecran}</span></span>
+          <Ouvrir onClick={a.onOpen} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Ligne({ label, valeur, ton }: { label: string; valeur: string; ton?: string }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: `1px solid ${FT.border}`, fontSize: 13 }}>
+      <span style={{ color: FT.textMid }}>{label}</span>
+      <b style={{ color: ton ?? FT.text, fontVariantNumeric: "tabular-nums" }}>{valeur}</b>
+    </div>
+  );
+}
+
+type Segment = { label: string; value: number; color: string; explication?: string };
+/** Anneau cliquable : le chiffre principal au centre, sa légende, et au clic sur une part (ou sur sa ligne de légende) la part
+ *  ressort avec une animation, les autres s'estompent, et son explication s'affiche dessous. Un second clic referme. */
+function Anneau({ segments, centre, sousCentre, unite = "sites" }: { segments: Segment[]; centre: string; sousCentre: string; unite?: string }) {
+  const [actif, setActif] = useState<string | null>(null);
+  const total = segments.reduce((a, x) => a + x.value, 0);
+  const vus = segments.filter((x) => x.value > 0);
+  const vide = [{ label: "n.d.", value: 1, color: FT.slateL }];
+  const sel = segments.find((x) => x.label === actif) ?? null;
+  const basculer = (label: string) => setActif((a) => (a === label ? null : label));
+  const part = (v: number) => (total ? `${Math.round((100 * v) / total)} %` : "");
+  const val = (v: number) => (unite === "L" ? L(v) : fmt.format(v));
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+        <div style={{ position: "relative", width: 160, height: 160, flexShrink: 0 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={vus.length ? vus : vide} dataKey="value" nameKey="label" innerRadius={52} outerRadius={72} paddingAngle={vus.length > 1 ? 2 : 0}
+                strokeWidth={0} startAngle={90} endAngle={-270} animationDuration={700} style={{ cursor: vus.length ? "pointer" : "default", outline: "none" }}
+                onClick={(_, i) => vus[i] && basculer(vus[i].label)}>
+                {(vus.length ? vus : vide).map((x) => <Cell key={x.label} fill={x.color} fillOpacity={!actif || actif === x.label ? 1 : 0.28} style={{ transition: "fill-opacity .35s", outline: "none" }} />)}
+              </Pie>
+              {sel && sel.value > 0 && (
+                <Pie key={sel.label} data={vus} dataKey="value" nameKey="label" innerRadius={48} outerRadius={80} paddingAngle={vus.length > 1 ? 2 : 0}
+                  strokeWidth={0} startAngle={90} endAngle={-270} animationDuration={500} isAnimationActive style={{ cursor: "pointer", outline: "none" }}
+                  onClick={(_, i) => vus[i] && basculer(vus[i].label)}>
+                  {vus.map((x) => <Cell key={x.label} fill={x.label === sel.label ? x.color : "transparent"} style={{ outline: "none" }} />)}
+                </Pie>
+              )}
+              {vus.length > 0 && !sel && <Tooltip formatter={(v, n) => [`${val(Number(v))} · ${part(Number(v))}`, n]} />}
+            </PieChart>
+          </ResponsiveContainer>
+          <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", textAlign: "center" }}>
+            <div key={sel?.label ?? "-"} className="ft-fade">
+              <div style={{ fontSize: sel ? 20 : 22, fontWeight: 800, color: sel ? sel.color : FT.text, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{sel ? part(sel.value) : centre}</div>
+              <div style={{ fontSize: 11, color: FT.textSub, marginTop: 2, maxWidth: 90 }}>{sel ? sel.label.toLowerCase() : sousCentre}</div>
+            </div>
+          </div>
+        </div>
+        <div role="list" style={{ display: "grid", gap: 4, flex: "1 1 150px", minWidth: 150 }}>
+          {segments.map((x) => (
+            <button key={x.label} type="button" role="listitem" aria-pressed={actif === x.label} onClick={() => basculer(x.label)}
+              style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, padding: "5px 7px", borderRadius: 8, border: "none", cursor: "pointer", textAlign: "left",
+                       background: actif === x.label ? FT.slateL : "transparent", opacity: !actif || actif === x.label ? 1 : 0.55, transition: "all .25s" }}>
+              <span aria-hidden style={{ width: 10, height: 10, borderRadius: 999, background: x.color, flexShrink: 0 }} />
+              <span style={{ flex: 1, color: FT.textMid }}>{x.label}</span>
+              <b style={{ color: FT.text, fontVariantNumeric: "tabular-nums" }}>{val(x.value)}</b>
+              <span style={{ width: 38, textAlign: "right", color: FT.textSub, fontSize: 11.5 }}>{part(x.value)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {sel ? (
+        <div key={sel.label} className="ft-fade" role="note" style={{ borderLeft: `4px solid ${sel.color}`, background: FT.cardAlt, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, color: FT.textMid, lineHeight: 1.5 }}>
+          <b style={{ color: FT.text }}>{sel.label} · {val(sel.value)}</b>{total ? ` (${part(sel.value)})` : ""}. {sel.explication ?? ""}
+        </div>
+      ) : (
+        <div className="ft-sans-impression" style={{ fontSize: 11.5, color: FT.textSub }}>Cliquer sur une part du graphe pour voir ce qu'elle représente.</div>
+      )}
+    </div>
+  );
+}
+
+const grille4: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 };
+const grille2: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 12, alignItems: "start" };
+
+// ─────────────────────────────── Bandeau ───────────────────────────────
+/** Export PDF sans dépendance : impression du navigateur limitée au Dashboard (A4 paysage, couleurs conservées, boutons masqués),
+ *  le titre du document donne le nom du fichier proposé (« Dashboard Fuel — Novembre 2026.pdf »). */
+const STYLE_IMPRESSION = `
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.ft-impression-dashboard * { visibility: hidden !important; }
+  body.ft-impression-dashboard #dashboard-fuel, body.ft-impression-dashboard #dashboard-fuel * { visibility: visible !important; }
+  body.ft-impression-dashboard #dashboard-fuel { position: absolute; left: 0; top: 0; width: 100%; }
+  #dashboard-fuel .ft-sans-impression { display: none !important; }
+  #dashboard-fuel, #dashboard-fuel * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  #dashboard-fuel .ft-carte { break-inside: avoid; box-shadow: none !important; }
+}`;
+
+function exporterPdf(periode?: string) {
+  const titre = document.title;
+  document.title = `Dashboard Fuel${periode ? ` — ${periode}` : ""}`;
+  document.body.classList.add("ft-impression-dashboard");
+  const fin = () => { document.body.classList.remove("ft-impression-dashboard"); document.title = titre; window.removeEventListener("afterprint", fin); };
+  window.addEventListener("afterprint", fin);
+  // Laisse les graphes se redimensionner avant l'impression.
+  setTimeout(() => window.print(), 150);
+}
+
+function EnteteDashboard({ periode, periodPicker, sources, onActualiser, actualisation }: {
+  periode?: string; periodPicker?: ReactNode; sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean;
+}) {
+  const action: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer" };
+  return (
+    <header style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <div style={{ flex: "1 1 320px" }}>
+        <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-.01em" }}>ESCO SN · Dashboard Fuel{periode ? ` — ${periode}` : ""}</div>
+        <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>Consommation, stock et commande du mois · mise à jour toutes les 5 min</div>
+      </div>
+      {periodPicker && <div style={{ background: "#fff", borderRadius: 10, color: FT.text }}>{periodPicker}</div>}
+      <SourcePill label="Snowflake" status={sources?.snowflake} />
+      <SourcePill label="ENOC" status={sources?.enoc} />
+      {onActualiser && <button type="button" className="ft-sans-impression" onClick={onActualiser} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
+        {actualisation ? "Actualisation…" : "Actualiser"}</button>}
+      <button type="button" className="ft-sans-impression" onClick={() => exporterPdf(periode)} title="Choisir « Enregistrer en PDF » dans la fenêtre d'impression"
+        style={{ ...action, border: "none", background: "#fff", color: FT.navy }}>Exporter PDF</button>
+    </header>
+  );
+}
+
+// ─────────────────────────────── Blocs du tableau de bord ───────────────────────────────
+type Donnees = {
+  bilan?: ConsoResponse; bilanLoading: boolean; stock?: FuelStockResponse; stockLoading: boolean; cycle?: CommandeCycle; cycleLoading: boolean;
+  sante?: DataHealth; santeLoading: boolean; dashboard?: FuelConsommationDashboard;
+  ouvrir: (t: OngletFuel) => (() => void) | undefined;
+};
+
+function chiffres(d: Donnees) {
+  const k = d.bilan?.kpis_closing?.kpis ?? {};
+  const v = (c: string) => k[c]?.valeur ?? null;
+  const ve = d.bilan?.vue_ensemble ?? null;
+  const ind = (c: string) => ve?.indicateurs.find((i) => i.cle === c)?.valeur ?? null;
+  const conso = v("estimation_conso_mois_l"), prec = v("estimation_conso_prec_l");
+  return {
+    ve, conso, prec, savings: conso != null && prec != null ? prec - conso : null,
+    stockFin: v("estimation_stock_fin_l") ?? ind("stock_fin_l"),
+    livr: v("estimation_livraison_l") ?? ind("livraisons_l"),
+    vol: v("vol_probable_l") ?? ind("vol_probable_l"),
+    cert: ve?.certification ?? null,
+    etape: ve?.cloture.find((e) => e.etat !== "fait") ?? null,
+    cmd: d.cycle?.existe ? d.cycle.kpis ?? null : null,
+    etapeCmd: d.cycle?.etapes.find((e) => e.statut !== "FAIT") ?? null,
+    stockK: d.stock?.kpis ?? null,
+  };
+}
+
+/** Indicateurs clés pour la Direction : chacun est une valeur de l'API ou une différence de deux valeurs. */
+function IndicateursDirection({ d }: { d: Donnees }) {
+  const t = d.bilan?.kpis?.target;
+  const ind = (cle: string) => d.bilan?.vue_ensemble?.indicateurs.find((i) => i.cle === cle) ?? null;
+  const ratio = ind("mesure_theorique_pct");
+  const boost = d.bilan?.kpis_closing?.analyse?.sites_boostes ?? null;
+  const tc = d.cycle?.existe ? d.cycle.synthese?.total_commande ?? null : null;
+  const dCmd = tc ? tc.total_l - tc.total_prev_l : null;
+  const liv = d.cycle?.suivi_livraisons ?? null;
+  const signeL = (v: number | null) => (v == null ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt.format(Math.abs(Math.round(v)))} L`);
+  const lignes: Array<{ label: string; valeur: string; detail: string; ton?: string }> = [
+    { label: "Consommation face au target", valeur: t?.ecart_global_pct == null ? "n.d." : `${t.ecart_global_pct > 0 ? "+" : ""}${t.ecart_global_pct.toLocaleString("fr-FR")} %`,
+      detail: t ? `${signeL(t.ecart_global_l)} sur ${N(t.sites_comparables)} sites comparables · ${N(t.sites_sans_target)} sans target` : "aucun target",
+      ton: t?.ecart_global_pct == null ? undefined : t.ecart_global_pct > 0 ? FT.red : FT.green },
+    { label: "Mesuré / théorique", valeur: ratio?.valeur == null ? "n.d." : `${fmt.format(ratio.valeur)} %`,
+      detail: ratio?.sites != null ? `sur ${N(ratio.sites)} sites avec les deux valeurs` : "même périmètre de sites" },
+    { label: "Commande face au mois précédent", valeur: signeL(dCmd),
+      detail: tc ? `${L(tc.total_l)} contre ${L(tc.total_prev_l)} · ${N(tc.nb_sites)} sites` : "besoin non calculé", ton: dCmd == null ? undefined : dCmd > 0 ? FT.orange : FT.green },
+    { label: "Commande livrée", valeur: liv?.taux_realisation_pct == null ? "n.d." : `${liv.taux_realisation_pct.toLocaleString("fr-FR")} %`,
+      detail: liv ? `${L(liv.livre_sur_commande_l)} livrés sur ${L(liv.commande_l)} commandés · ${N(liv.sites_non_livres)} sites non livrés` : "suivi des livraisons n.d." },
+    { label: "GE mobiles (sites solaires défaillants)", valeur: L(boost?.conso_boost_l),
+      detail: boost ? `${N(boost.sites)} sites boostés · hors conso ESCO` : "aucun site boosté" },
+  ];
+  return (
+    <div className="ft-carte" style={carte}>
+      <Titre sous="Les tendances à suivre au niveau de la Direction">Indicateurs clés</Titre>
+      {d.bilanLoading || d.cycleLoading ? <Skeleton h={200} /> : (
+        <div style={{ display: "grid", gap: 2 }}>
+          {lignes.map((l) => (
+            <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: `1px solid ${FT.border}` }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: FT.text }}>{l.label}</div>
+                <div style={{ fontSize: 11.5, color: FT.textSub }}>{l.detail}</div>
+              </div>
+              <div style={{ fontSize: 19, fontWeight: 800, color: l.valeur === "n.d." ? FT.textSub : l.ton ?? FT.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{l.valeur}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TableauDeBord({ d }: { d: Donnees }) {
+  const c = chiffres(d);
+  const tauxCert = c.cert?.pct_certifies ?? pct(c.cert?.certifies, c.cert?.sites);
+  const top = d.dashboard?.top_sites.slice(0, 10) ?? [];
+  const mois = d.dashboard?.months ?? [];
+  const s = d.sante?.couverture;
+  return (
+    <>
+      {/* 1. Les chiffres du mois */}
+      <div style={grille4}>
+        <Kpi label="Consommation du mois" valeur={L(c.conso)} chargement={d.bilanLoading}
+          sous={c.savings == null ? "estimation de la clôture" : `${c.savings >= 0 ? "Savings" : "Hausse"} : ${L(Math.abs(c.savings))} vs mois précédent`} />
+        <Kpi label="Stock fin de mois" valeur={L(c.stockFin)} sous="estimé, toutes cuves" chargement={d.bilanLoading} />
+        <Kpi label="Livraisons du mois" valeur={L(c.livr)} sous="EYDON, cartes TOTAL et ajouts" chargement={d.bilanLoading} />
+        <Kpi label="Pertes à instruire" valeur={L(c.vol)} sous="quantité probablement volée" ton={FT.red} chargement={d.bilanLoading} />
+      </div>
+
+      {/* 2. Fiabilité du chiffre · Stock des cuves · Commande du mois */}
+      <div style={{ ...grille2, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "stretch" }}>
+        <div className="ft-carte" style={carte}>
+          <Titre sous="Peut-on se fier au chiffre du mois ?" action={<Ouvrir onClick={d.ouvrir("CONSOMMATION")}>Suivi Conso →</Ouvrir>}>Fiabilité du chiffre</Titre>
+          {d.bilanLoading ? <Skeleton h={150} /> : !c.cert ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucun bilan pour cette période.</div> : (
+            <Anneau centre={tauxCert == null ? "n.d." : `${tauxCert} %`} sousCentre="certifiés" segments={[
+              { label: "Certifiés", value: c.cert.certifies, color: FT.green, explication: "La variation de stock mesurée est proche de la conso théorique (écart dans le seuil) : le chiffre du site est fiable et peut être envoyé." },
+              { label: "En écart", value: c.cert.non_certifies.ecart, color: FT.red, explication: "Le stock mesuré s'écarte trop de la conso théorique : à qualifier par le Fuel Manager (GE à l'arrêt, passage sur Grid, relevé faux ou vol) puis à valider par l'Energy Desk." },
+              { label: "Variations négatives", value: c.cert.non_certifies.variation_negative, color: FT.orange, explication: "Le stock a monté sans livraison enregistrée : une livraison manque probablement dans ENOC, ou un relevé est faux. Le site ne peut pas être calculé tant que ce n'est pas corrigé." },
+              { label: "Non calculables", value: c.cert.non_calculables.total, color: "#CBD5E1", explication: `Il manque une donnée pour comparer : ${N(c.cert.non_calculables.sans_theorique)} site(s) sans conso théorique (heures de marche ou puissance GE absentes) et ${N(c.cert.non_calculables.sans_variation)} sans variation de stock (relevé de début ou de fin manquant).` },
+            ]} />
+          )}
+        </div>
+        <div className="ft-carte" style={carte}>
+          <Titre sous="Stock actuel des cuves" action={<Ouvrir onClick={d.ouvrir("STOCK")}>Suivi Stock →</Ouvrir>}>Stock des cuves</Titre>
+          {d.stockLoading ? <Skeleton h={150} /> : !c.stockK ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucune donnée de stock.</div> : (() => {
+            const k = c.stockK;
+            const autres = k.sites_avec_ge - k.sites_stock_critique - k.sites_stock_alerte - k.sites_sans_aucun_stock;
+            return (
+              <Anneau centre={N(k.sites_avec_ge)} sousCentre="sites avec GE" segments={[
+                ...(autres >= 0 ? [{ label: "Autres cuves suivies", value: autres, color: FT.blue, explication: "Cuves dont le stock est connu et au-dessus des seuils d'alerte : pas d'action immédiate." }] : []),
+                { label: "Cuves en alerte", value: k.sites_stock_alerte, color: FT.orange, explication: "Le stock approche du seuil bas : à prévoir dans la prochaine livraison." },
+                { label: "Cuves critiques", value: k.sites_stock_critique, color: FT.red, explication: "Le stock est sous le seuil critique : risque d'arrêt du GE, livraison à déclencher en priorité." },
+                { label: "Sans stock connu", value: k.sites_sans_aucun_stock, color: "#CBD5E1", explication: "Aucune mesure de stock, ni capteur Snowflake ni relevé ENOC : un relevé de jauge est nécessaire." },
+              ]} />
+            );
+          })()}
+        </div>
+        <div className="ft-carte" style={carte}>
+          <Titre sous={`Cycle de commande ${monthLabel(d.cycle?.mois ?? moisCourant())}`} action={<Ouvrir onClick={d.ouvrir("COMMANDE")}>Commande →</Ouvrir>}>Commande du mois</Titre>
+          {d.cycleLoading ? <Skeleton h={150} /> : !c.cmd ? <div style={{ fontSize: 13, color: FT.textSub }}>Besoin non calculé pour ce mois.</div> : (() => {
+            const k = c.cmd;
+            const reste = Math.max(0, k.besoin_total_l - k.quantite_validee_total_l);
+            return <>
+              <Anneau unite="L" centre={`${pct(k.quantite_validee_total_l, k.besoin_total_l) ?? "n.d."} %`} sousCentre="validée" segments={[
+                { label: "Quantité validée", value: k.quantite_validee_total_l, color: FT.green, explication: "Litres de la commande du mois déjà validés : ils peuvent partir en livraison." },
+                { label: "Reste à valider", value: reste, color: "#CBD5E1", explication: "Commande avec marge moins la quantité validée : litres encore en attente de validation régionale ou Aktivco." },
+              ]} />
+              <div style={{ marginTop: 10 }}>
+                <Ligne label="Commande avec marge" valeur={L(k.besoin_total_l)} />
+                <Ligne label="Lignes à justifier" valeur={N(k.bloquants)} ton={k.bloquants > 0 ? FT.orange : undefined} />
+                <Ligne label="Étape" valeur={c.etapeCmd ? c.etapeCmd.libelle : "cycle terminé"} ton={c.etapeCmd ? FT.orange : FT.green} />
+              </div>
+            </>;
+          })()}
+        </div>
+      </div>
+
+      {/* 3. Pour la Direction : tendance sur 3 mois et indicateurs clés */}
+      <div style={{ ...grille2, gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "stretch" }}>
+        {d.bilanLoading ? <div className="ft-carte" style={carte}><Skeleton h={230} /></div>
+          : c.ve ? <Evolution data={c.ve} nbMois={3} /> : <div className="ft-carte" style={carte}><Titre>Évolution sur 3 mois</Titre><div style={{ fontSize: 13, color: FT.textSub }}>Aucun historique pour cette période.</div></div>}
+        <IndicateursDirection d={d} />
+      </div>
+
+      {/* 4. À faire · Top 10 */}
+      <div style={grille2}>
+        <div className="ft-carte" style={carte}>
+          <Titre sous="Les actions du mois et l'écran où les traiter">À faire</Titre>
+          <AFaire vide="Rien à traiter." actions={[
+            { n: c.cert?.non_certifies.variation_negative ?? null, texte: "Corriger les variations négatives : livraison manquante dans ENOC ou relevé faux", ton: FT.orange, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
+            { n: c.cert?.non_certifies.ecart ?? null, texte: "Qualifier puis valider les sites en écart : GE à l'arrêt, passage sur Grid, relevé faux ou vol", ton: FT.red, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
+            { n: c.stockK?.sites_stock_critique ?? null, texte: "Réapprovisionner les cuves en stock critique", ton: FT.red, ecran: "Suivi Stock", onOpen: d.ouvrir("STOCK") },
+            { n: c.cmd?.bloquants ?? null, texte: "Justifier les lignes de commande bloquantes", ton: FT.orange, ecran: "Commande", onOpen: d.ouvrir("COMMANDE") },
+            { n: s?.sites_releve_en_retard ?? null, texte: "Faire un relevé de jauge (photo) sur les sites en retard", ton: FT.orange, ecran: "Suivi Stock", onOpen: d.ouvrir("STOCK") },
+            { n: c.cert?.non_calculables.sans_theorique ?? null, texte: "Renseigner les heures de marche ou la puissance du GE", ton: FT.orange, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
+          ]} />
+        </div>
+        <div className="ft-carte" style={{ ...carte, padding: "18px 18px 14px" }}>
+          <Titre sous={mois.length ? `Conso mesurée cumulée — ${mois.length > 1 ? `${monthLabel(mois[0])} → ${monthLabel(mois[mois.length - 1])}` : monthLabel(mois[0])}` : undefined}>Top 10 sites consommateurs</Titre>
+          {!top.length ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucun site avec conso mesurée sur la période.</div> : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th style={thCompact}>#</th><th style={thCompact}>Site</th><th style={thCompact}>Nom</th><th style={thCompact}>Conso (L)</th><th style={thCompact}>Mois</th></tr></thead>
+                <tbody>
+                  {top.map((t, i) => (
+                    <tr key={t.site_id} style={{ background: i % 2 ? FT.cardAlt : FT.card }}>
+                      <td style={{ ...tdCompact, color: FT.textSub }}>{i + 1}</td>
+                      <td style={{ ...tdCompact, fontWeight: 800 }}>{t.site_id}</td>
+                      <td style={{ ...tdCompact, textAlign: "left", whiteSpace: "nowrap" }}>{t.site_name || "—"}</td>
+                      <td style={{ ...tdCompact, fontWeight: 700 }}>{fmt.format(t.total_conso_l)}</td>
+                      <td style={tdCompact}>{t.nb_mois_avec_conso}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+    </>
+  );
+}
+
+// ─────────────────────────────── Écran ───────────────────────────────
 export function DashboardSheet({
   data,
-  loading,
   isError = false,
   consoData,
-  consoLoading = false,
-  consoError = false,
   stockData,
   stockLoading = false,
-  stockError = false,
   onNavigateTab,
+  periodPicker,
+  periode,
+  period,
+  sources,
+  onActualiser,
+  actualisation = false,
 }: {
   data: FuelConsommationDashboard | undefined;
-  loading: boolean;
-  /** Requête du tableau de bord en erreur : état d'erreur affiché avant l'état vide. */
+  loading?: boolean;
+  /** Requête du tableau de bord (top sites) en erreur. */
   isError?: boolean;
   consoData?: FuelConsommationResponse;
   consoLoading?: boolean;
@@ -407,41 +407,40 @@ export function DashboardSheet({
   stockLoading?: boolean;
   stockError?: boolean;
   onNavigateTab?: (tab: OngletFuel) => void;
+  /** Sélecteur de période (le même que Suivi Conso) affiché dans le bandeau. */
+  periodPicker?: ReactNode;
+  /** Libellé de la période affichée. */
+  periode?: string;
+  /** Période des bilans (Suivi Conso) ; vide = période par défaut du serveur. */
+  period?: { debut: string; fin: string };
+  sources?: FuelConsommationSources;
+  onActualiser?: () => void;
+  actualisation?: boolean;
 }) {
-  // Données « temps réel » : mêmes requêtes que les écrans, rafraîchies toutes les 5 min tant que le Dashboard est ouvert.
+  // Mêmes requêtes que les écrans, rafraîchies toutes les 5 min tant que le Dashboard est ouvert.
+  const bilanParams = { date_debut: period?.debut || undefined, date_fin: period?.fin || undefined, page: 1, page_size: 1 };
+  const bilanQ = useQuery({ queryKey: ["consommations", bilanParams], queryFn: () => getConsommations(bilanParams), refetchInterval: 300_000, staleTime: 60_000, retry: 1 });
   const cycleQ = useQuery({ queryKey: ["commande-cycle", moisCourant(), { page: 1 }], queryFn: () => getCommandeCycle({ mois: moisCourant(), limit: 1 }),
     refetchInterval: 300_000, staleTime: 60_000 });
+  const santeQ = useQuery({ queryKey: ["fuel-sante"], queryFn: () => getDataHealth(), refetchInterval: 300_000, staleTime: 60_000, retry: 1 });
+
   const ouvrir = (t: OngletFuel) => (onNavigateTab ? () => onNavigateTab(t) : undefined);
+  const d: Donnees = {
+    bilan: bilanQ.data, bilanLoading: bilanQ.isLoading, stock: stockData, stockLoading, cycle: cycleQ.data, cycleLoading: cycleQ.isLoading,
+    sante: santeQ.data, santeLoading: santeQ.isLoading, dashboard: data, ouvrir,
+  };
+  const libPeriode = periode ?? bilanQ.data?.periode?.libelle;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <PerimetreGeLine p={stockData?.perimetre_ge ?? data?.perimetre_ge} />
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "stretch" }}>
-        <BlocConso data={consoData} loading={consoLoading} isError={consoError} onOpen={ouvrir("CONSOMMATION")} />
-        <BlocStock data={stockData} loading={stockLoading} isError={stockError} onOpen={ouvrir("STOCK")} />
-        <BlocCommande cycle={cycleQ.data} loading={cycleQ.isLoading} isError={cycleQ.isError} onOpen={ouvrir("COMMANDE")} />
-      </div>
-      {loading ? <Card><Skeleton h={320} /></Card>
-        : isError && !data ? <Card><ErrorState /></Card>
-        : data && data.months.length > 0 ? <ConsommationSection data={data} />
-        : <Card><EmptyState icon={<Droplets size={20} />} title="Aucune conso mensuelle" subtitle="Les graphiques de conso s'alimentent dès que la synchro Consommation (Snowflake + ENOC) a tourné au moins un mois." /></Card>}
-      <CommandeCycleGraph cycle={cycleQ.data} />
+    <div id="dashboard-fuel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <style>{STYLE_IMPRESSION}</style>
+      <EnteteDashboard periode={libPeriode} periodPicker={periodPicker} sources={sources ?? consoData?.sources}
+        onActualiser={onActualiser ? () => { onActualiser(); void bilanQ.refetch(); void cycleQ.refetch(); void santeQ.refetch(); } : undefined}
+        actualisation={actualisation || bilanQ.isFetching || cycleQ.isFetching} />
+      {bilanQ.isError && !bilanQ.data && <div className="ft-carte" style={carte}><ErrorState title="Bilans indisponibles" subtitle="Les indicateurs de Suivi Conso n'ont pas pu être lus. Réessayez avec Actualiser." /></div>}
+      {isError && !data && <div className="ft-carte" style={carte}><ErrorState title="Top sites indisponible" /></div>}
+      <section aria-label="Dashboard Fuel" style={{ display: "grid", gap: 12 }}>
+        <TableauDeBord d={d} />
+      </section>
     </div>
   );
 }
-
-const topTh = {
-  fontSize: 10.5,
-  fontWeight: 800,
-  textTransform: "uppercase" as const,
-  letterSpacing: ".04em",
-  color: FT.textSub,
-  textAlign: "left" as const,
-  padding: "8px 18px",
-  borderBottom: `1px solid ${FT.borderStrong}`,
-};
-
-const topTd = {
-  fontSize: 12.5,
-  padding: "8px 18px",
-  borderBottom: `1px solid ${FT.border}`,
-};

@@ -43,15 +43,17 @@ const SERIES: Array<[string, string, string]> = [
 ];
 
 /** Évolution sur 6 mois des volumes du parc (historiques renvoyés par l'API avec chaque indicateur ; mois non calculé = barre absente). */
-function Evolution({ data }: { data: VueEnsembleData }) {
+export function Evolution({ data, nbMois = 6 }: { data: VueEnsembleData; nbMois?: number }) {
   const parCle = Object.fromEntries(data.indicateurs.map((i) => [i.cle, i]));
   const series = SERIES.filter(([cle]) => parCle[cle]);
-  const mois = parCle[series[0]?.[0]]?.historique.map((h) => h.mois) ?? [];
+  const tous = parCle[series[0]?.[0]]?.historique.map((h) => h.mois) ?? [];
+  const debut = Math.max(0, tous.length - nbMois);   // derniers mois seulement (Dashboard : 3)
+  const mois = tous.slice(debut);
   if (!series.length || !mois.length) return null;
-  const lignes = mois.map((m, k) => ({ mois: moisLib(m), ...Object.fromEntries(series.map(([cle]) => [cle, parCle[cle].historique[k]?.valeur ?? null])) }));
+  const lignes = mois.map((m, k) => ({ mois: moisLib(m), ...Object.fromEntries(series.map(([cle]) => [cle, parCle[cle].historique[debut + k]?.valeur ?? null])) }));
   return (
-    <section aria-label="Évolution sur 6 mois" style={card}>
-      <div style={{ ...titre, marginBottom: 10 }}>Évolution sur 6 mois — conso théorique, variation de stock et livraisons [L]</div>
+    <section aria-label={`Évolution sur ${nbMois} mois`} style={card}>
+      <div style={{ ...titre, marginBottom: 10 }}>Évolution sur {nbMois} mois — conso théorique, variation de stock et livraisons [L]</div>
       <div style={{ height: 230 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={lignes} barGap={3} barCategoryGap="22%" margin={{ top: 4, right: 8, bottom: 0, left: 8 }}>

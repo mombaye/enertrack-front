@@ -28,7 +28,7 @@ import {
 
 import { FT } from "./theme";
 import { GLOBAL_STYLES } from "./ui";
-import { ConsoPeriodPicker, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
+import { ConsoPeriodPicker, periodLabel, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
 import { lazyPage, PageLoading } from "@/routes/lazyPage";
 
 // Un fichier par onglet : seul le code de l'onglet ouvert est téléchargé.
@@ -139,7 +139,7 @@ export default function FuelTrackingPage() {
   const [headerHeight, setHeaderHeight] = useState(0);
 
   // Suivis Stock et Commande Fuel (22/12/2026) n'affichent pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
-  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE" && activeTab !== "CONSOMMATION";
+  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE" && activeTab !== "CONSOMMATION" && activeTab !== "DASHBOARD";
   useEffect(() => {
     const el = headerRef.current;
     if (!el) { setHeaderHeight(0); return; }
@@ -276,29 +276,6 @@ export default function FuelTrackingPage() {
             <div style={{ flex: 1 }} />
 
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {activeTab === "DASHBOARD" && (
-                <div title="Mois des indicateurs mensuels (tendance du Dashboard, couverture GE)" style={{ display: "flex", alignItems: "center", gap: 7, border: `1px solid ${FT.border}`, background: FT.slateL, borderRadius: 9, padding: "5px 10px" }}>
-                  <Calendar size={14} color={FT.textSub} aria-hidden />
-                  <input
-                    aria-label="Mois de début"
-                    type="month"
-                    value={fromMonth ?? ""}
-                    max={toMonth ?? undefined}
-                    onChange={(e) => setFromMonth(e.target.value)}
-                    style={{ border: "none", outline: "none", background: "transparent", fontSize: 12.5, color: FT.text, fontWeight: 700 }}
-                  />
-                  <span style={{ color: FT.textSub, fontSize: 12 }}>à</span>
-                  <input
-                    aria-label="Mois de fin"
-                    type="month"
-                    value={toMonth ?? ""}
-                    min={fromMonth ?? undefined}
-                    max={currentCalendarMonth()}
-                    onChange={(e) => setToMonth(e.target.value)}
-                    style={{ border: "none", outline: "none", background: "transparent", fontSize: 12.5, color: FT.text, fontWeight: 700 }}
-                  />
-                </div>
-              )}
               {<button
                 type="button"
                 onClick={() => { consommationQ.refetch(); qc.invalidateQueries(); }}
@@ -327,6 +304,12 @@ export default function FuelTrackingPage() {
               stockLoading={stockQ.isLoading}
               stockError={stockQ.isError}
               onNavigateTab={setActiveTab}
+              period={consoPeriod}
+              periode={consoPeriod.debut && consoPeriod.fin ? periodLabel(consoPeriod.debut, consoPeriod.fin) : undefined}
+              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={setConsoPeriod} />}
+              sources={sources}
+              onActualiser={() => { consommationQ.refetch(); qc.invalidateQueries(); }}
+              actualisation={consommationQ.isFetching || dashboardQ.isFetching || stockQ.isFetching}
             />
           </div>
         )}
