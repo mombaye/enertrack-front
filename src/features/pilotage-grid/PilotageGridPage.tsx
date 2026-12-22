@@ -12,6 +12,7 @@ import { StateBox } from "./PgUi";
 import { DATASET_KEYS, DATASET_LABELS, PG_SECTIONS, type PgDatasetKey } from "./sections";
 import { PaiementsSection } from "./sections/PaiementsSection";
 import { SyntheseSection } from "./sections/SyntheseSection";
+import FicheSite360 from "@/features/fiche-site-360/FicheSite360";
 
 const btn = { display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, border: "1px solid #D3DCD9", background: "#fff", fontSize: 12.5, fontWeight: 800, color: "#16262E", cursor: "pointer" } as const;
 const FILTER_KEYS: Array<keyof PgFilterState> = ["region", "porteur", "tarif", "tension", "from", "to"];
@@ -49,6 +50,13 @@ export default function PilotageGridPage() {
   const openSite = (siteKey: string) => navigate(`/pilotage-grid/fiche-site?site=${encodeURIComponent(siteKey)}`);
   const refreshAll = () => { qc.invalidateQueries(); };
   const ready = !!metaQ.data && missing.length === 0;
+
+  // Fiche site 360 (retours CG, lot 2) : vue par défaut de « Fiche site » ; la fiche GRID d'origine (cos φ, bonus/malus) reste
+  // accessible par « Fiche GRID détaillée » (?vue=detail).
+  const vue360 = section.tab === "fic" && params.get("vue") !== "detail";
+  if (vue360) {
+    return <FicheSite360 siteId={params.get("site")} onChoisir={(id) => setParams({ site: id })} />;
+  }
 
   let content;
   if (!ready) content = null;
@@ -90,6 +98,10 @@ export default function PilotageGridPage() {
         </div>
       )}
 
+      {section.tab === "fic" && (
+        <button type="button" style={{ ...btn, alignSelf: "flex-start" }}
+          onClick={() => { const n = new URLSearchParams(params); n.delete("vue"); setParams(n); }}>← Fiche site 360 (GRID + Fuel)</button>
+      )}
       {ready && native && WITH_FILTERS.has(section.tab) && <PgFilterBar facets={facetsQ.data} value={filters} onChange={setFilters} />}
       {content}
 
