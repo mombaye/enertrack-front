@@ -6,7 +6,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 
 export type OngletFusion = { to: string; label: string; roles?: string[] };
-export type Fusion = { id: string; titre: string; sousTitre: string; onglets: OngletFusion[] };
+export type Fusion = { id: string; titre: string; sousTitre: string; onglets: OngletFusion[]; sansBarreSur?: string[] };
 
 export const FUSIONS: Fusion[] = [
   {
@@ -23,6 +23,8 @@ export const FUSIONS: Fusion[] = [
       { to: "/modules/suivi-carburant/commandes", label: "Cycle de commande (5 étapes)" },
       { to: "/modules/suivi-carburant/estimation-commande", label: "Étape 1 · Estimation des besoins" },
     ],
+    // 22/12/2026 (demande utilisateur) : sur l'écran du cycle, les deux onglets sont dans le bandeau « ESCO SN · Commande Fuel ».
+    sansBarreSur: ["/modules/suivi-carburant/commandes"],
   },
 ];
 
@@ -35,7 +37,7 @@ export function OngletsFusion() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const f = fusionDe(pathname);
-  if (!f) return null;
+  if (!f || f.sansBarreSur?.includes(pathname)) return null;
   const role = user?.role ?? "";
   const visibles = f.onglets.filter((o) => !o.roles || o.roles.includes(role));
   return (

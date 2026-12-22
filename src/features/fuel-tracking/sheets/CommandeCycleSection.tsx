@@ -5,6 +5,8 @@
 // Ouvre le MOIS EN COURS par défaut (critère A8). Les droits sont contrôlés côté serveur.
 import { useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { FUSIONS } from "@/layouts/fusions";
 import { AlertTriangle, CheckCircle2, Circle, Download, FileSpreadsheet, ListChecks, Loader2, MapPin, ShoppingCart, Table2, Truck } from "lucide-react";
 import {
   calculerCommandeCycle, cloturerCommande, gelerCommande, getCommandeCycle, saisirCommandeLigne, telechargerBonCommande, validerOpsCommande,
@@ -235,6 +237,8 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
     ZONES: "Zones de livraison et stock en excès", OPS: "Référence Ops — fichier de commande importé (jusqu'à la bascule)",
   };
   const k = d?.kpis;
+  const pr = d?.parametres as Record<string, unknown> | undefined;
+  const retro = pr?.retroactif === true && typeof pr.date_calcul === "string" ? pr.date_calcul : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, opacity: q.isFetching && q.isPlaceholderData ? 0.6 : 1 }}>
       <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -243,6 +247,7 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
           <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
             Synthèse Commande du Fuel Manager · {d?.existe && k ? `${k.sites.toLocaleString("fr-FR")} sites` : "besoin non calculé"}
             {d?.calcule_le ? ` · calculé le ${new Date(d.calcule_le).toLocaleDateString("fr-FR")}` : ""}{d?.gelee ? " · commande gelée" : ""}
+            {retro ? ` · mois passé : refait au ${new Date(retro).toLocaleDateString("fr-FR")} avec les relevés et livraisons connus à cette date` : ""}
           </div>
         </div>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700 }}>
@@ -251,6 +256,18 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
         </label>
         <SourcePill label="Snowflake" ok={sources?.snowflake?.connected} />
         <SourcePill label="ENOC" ok={sources?.enoc?.connected} />
+        <nav aria-label="Commande Fuel" style={{ display: "flex", gap: 4, width: "100%", borderBottom: "1px solid rgba(255,255,255,.18)" }}>
+          {(FUSIONS.find((f) => f.id === "commandes-carburant")?.onglets ?? []).map((o) => {
+            const actif = o.to === "/modules/suivi-carburant/commandes";
+            return (
+              <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
+                    style={{ padding: "7px 12px", fontSize: 13, fontWeight: 700, textDecoration: "none", marginBottom: -1,
+                             color: actif ? "#fff" : FT.textOnDarkSub, borderBottom: `2px solid ${actif ? "#fff" : "transparent"}` }}>
+                {o.label}
+              </Link>
+            );
+          })}
+        </nav>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: "100%" }}>
           <BoutonBandeau icon={<ListChecks size={15} />} label="Cycle & actions" onClick={() => setFenetre({ f: "CYCLE" })} />
           {d?.existe && <BoutonBandeau icon={<Table2 size={15} />} label="Détail par site" onClick={() => setFenetre({ f: "SITES", filtre: { page: 1 } })} />}
