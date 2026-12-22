@@ -138,8 +138,8 @@ export default function FuelTrackingPage() {
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
-  // Suivis Stock n'affiche pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
-  const showHeader = activeTab !== "STOCK";
+  // Suivis Stock et Commande Fuel (22/12/2026) n'affichent pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
+  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE";
   useEffect(() => {
     const el = headerRef.current;
     if (!el) { setHeaderHeight(0); return; }
@@ -387,9 +387,7 @@ export default function FuelTrackingPage() {
 
         {activeTab === "COMMANDE" && (
           <div className="ft-fade" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <CommandeCycleSection />
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#334155" }}>Référence Ops — fichier de commande importé (jusqu'à la bascule)</div>
-            <CommandeSheet
+            <CommandeCycleSection sources={sources} referenceOps={<CommandeSheet
               data={commandeQ.data}
               loading={commandeQ.isLoading}
               isError={commandeQ.isError}
@@ -400,8 +398,8 @@ export default function FuelTrackingPage() {
               }}
               page={commandePage}
               onPageChange={setCommandePage}
-              stickyTop={headerHeight}
-            />
+              stickyTop={0}
+            />} />
           </div>
         )}
 

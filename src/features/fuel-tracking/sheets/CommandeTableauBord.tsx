@@ -48,7 +48,7 @@ function Ligne({ r }: { r: CommandeSyntheseFM }) {
   );
 }
 
-function SyntheseCommande({ d, peut }: { d: CommandeCycle; peut: boolean }) {
+export function SyntheseCommande({ d, peut }: { d: CommandeCycle; peut: boolean }) {
   const s = d.synthese!;
   const qc = useQueryClient();
   const [val, setVal] = useState<Record<string, string>>(() => Object.fromEntries(s.ajustements.map((a) => [a.cle, a.total_l == null ? "" : String(a.total_l)])));
@@ -114,7 +114,7 @@ function SyntheseCommande({ d, peut }: { d: CommandeCycle; peut: boolean }) {
   );
 }
 
-function SuiviLivraisons({ d }: { d: CommandeCycle }) {
+export function SuiviLivraisons({ d }: { d: CommandeCycle }) {
   const l = d.suivi_livraisons!;
   const items: Array<[string, string, string?]> = [
     ["Quantité commandée validée", `${n0(l.commande_l)} L`, `${n0(l.sites_commandes)} sites · ${l.source_commande ?? "aucune commande trouvée"}`],
@@ -138,7 +138,7 @@ function SuiviLivraisons({ d }: { d: CommandeCycle }) {
   );
 }
 
-function Zones({ d }: { d: CommandeCycle }) {
+export function Zones({ d }: { d: CommandeCycle }) {
   const z = d.zones!;
   return (
     <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
@@ -168,17 +168,6 @@ function Zones({ d }: { d: CommandeCycle }) {
           </table>
         </div>
       </Card>
-    </div>
-  );
-}
-
-export function CommandeTableauBord({ d }: { d: CommandeCycle }) {
-  if (!d.existe || !d.synthese) return null;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 14 }}>
-      <SyntheseCommande key={`${d.mois}-${JSON.stringify(d.synthese.ajustements)}`} d={d} peut={d.droits.valider} />
-      {d.suivi_livraisons && <SuiviLivraisons d={d} />}
-      {d.zones && <Zones d={d} />}
     </div>
   );
 }
