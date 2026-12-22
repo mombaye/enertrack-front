@@ -50,4 +50,16 @@ describe("menu GRID / FUEL", () => {
     expect(fusionDe("/modules/suivi-carburant/consommations")).toBeUndefined();
     expect(fusionDe("/modules/suivi-carburant/stock")).toBeUndefined();
   });
+
+  it("Factures & certification : une entrée pour 4 écrans, administration Base Factures à part", () => {
+    const liens = DOMAINES.flatMap((d) => d.rubriques.flatMap((r) => r.liens));
+    const lien = liens.find((l) => l.label === "Factures & certification")!;
+    for (const p of ["/certification", "/billing/suivi", "/billing/sonatel", "/dossier-grid-v11/synthese"]) {
+      expect(lienActif(lien, p)).toBe(true);
+      expect(fusionDe(p)?.id).toBe("factures");
+    }
+    expect(lienActif(lien, "/billing/sonatel/config")).toBe(false);
+    expect(fusionDe("/billing/sonatel/config")).toBeUndefined();
+    expect(liens.some((l) => ["Suivi Facturation", "Base Factures", "Certification", "Dossier GRID v1.1"].includes(l.label))).toBe(false);
+  });
 });

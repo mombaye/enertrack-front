@@ -64,7 +64,7 @@ function Liste({ liens, collapsed }: { liens: NavLien[]; collapsed: boolean }) {
   return (
     <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
       {liens.map((l) => (
-        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} />
+        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} aussiExact={l.aussiExact} />
       ))}
     </ul>
   );
@@ -143,14 +143,14 @@ function DomaineMenu({ domaine, collapsed, ouvert, basculer }: {
 }
 
 // ─── Single nav link ───────────────────────────────────────────────────────────
-function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi }: {
+function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi, aussiExact }: {
   to: string; icon: React.ReactNode; label: string;
-  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean; aussi?: string[];
+  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean; aussi?: string[]; aussiExact?: string[];
 }) {
   const [hov, setHov] = useState(false);
   // Page fusionnée : le lien reste allumé sur ses autres onglets (adresses `aussi`).
   const { pathname } = useLocation();
-  const surOnglet = !!aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`));
+  const surOnglet = !!aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`)) || !!aussiExact?.includes(pathname);
 
   return (
     <li style={{ listStyle: "none", position: "relative" }}>

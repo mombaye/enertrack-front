@@ -4,11 +4,22 @@
 // Suivis Consommations et Suivis Stock restent deux écrans séparés, sans changement (demande du 21/12/2026).
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
+import { FT } from "@/features/fuel-tracking/theme";
 
-export type OngletFusion = { to: string; label: string; roles?: string[] };
+/** `sousAdresses` : l'onglet couvre aussi ses sous-pages (ex. /dossier-grid-v11/synthese, /dossier-grid-v11/exigences). */
+export type OngletFusion = { to: string; label: string; roles?: string[]; sousAdresses?: boolean };
 export type Fusion = { id: string; titre: string; sousTitre: string; onglets: OngletFusion[]; sansBarreSur?: string[] };
 
 export const FUSIONS: Fusion[] = [
+  {
+    id: "factures", titre: "Factures & certification", sousTitre: "Campagnes de certification, suivi et base des factures Sénélec, dossier GRID v1.1",
+    onglets: [
+      { to: "/certification", label: "Certification" },
+      { to: "/billing/suivi", label: "Suivi Facturation" },
+      { to: "/billing/sonatel", label: "Base Factures" },
+      { to: "/dossier-grid-v11", label: "Dossier GRID v1.1", sousAdresses: true },
+    ],
+  },
   {
     id: "tarifs", titre: "Tarifs, puissance & pénalités", sousTitre: "Optimisation de la puissance et du tarif, pénalités, changements de tarif",
     onglets: [
@@ -28,8 +39,12 @@ export const FUSIONS: Fusion[] = [
   },
 ];
 
+export function ongletCouvre(o: OngletFusion, pathname: string): boolean {
+  return o.to === pathname || (!!o.sousAdresses && pathname.startsWith(`${o.to}/`));
+}
+
 export function fusionDe(pathname: string): Fusion | undefined {
-  return FUSIONS.find((f) => f.onglets.some((o) => o.to === pathname));
+  return FUSIONS.find((f) => f.onglets.some((o) => ongletCouvre(o, pathname)));
 }
 
 /** Barre d'onglets de la page fusionnée qui contient l'adresse courante (rien sinon). */
@@ -40,18 +55,18 @@ export function OngletsFusion() {
   if (!f || f.sansBarreSur?.includes(pathname)) return null;
   const role = user?.role ?? "";
   const visibles = f.onglets.filter((o) => !o.roles || o.roles.includes(role));
+  // Même bandeau que les écrans Fuel et Pilotage ESCO (dégradé bleu, titre « ESCO SN · … », onglets blancs).
   return (
-    <div className="mb-3 rounded-2xl border border-slate-200 bg-white px-4 pt-3 shadow-sm">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h1 className="text-lg font-bold text-slate-900" style={{ fontFamily: "Outfit, sans-serif" }}>{f.titre}</h1>
-        <span className="text-xs text-slate-500">{f.sousTitre}</span>
-      </div>
-      <nav aria-label={f.titre} className="mt-2 flex flex-wrap gap-1">
+    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px 0", marginBottom: 14 }}>
+      <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {f.titre}</h1>
+      <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>{f.sousTitre}</div>
+      <nav aria-label={f.titre} style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 10, borderTop: "1px solid rgba(255,255,255,.18)" }}>
         {visibles.map((o) => {
-          const actif = o.to === pathname;
+          const actif = ongletCouvre(o, pathname);
           return (
             <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${actif ? "border-[#003c71] text-[#003c71]" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              style={{ padding: "9px 12px", fontSize: 13, fontWeight: 700, textDecoration: "none",
+                       color: actif ? "#fff" : FT.textOnDarkSub, borderBottom: `3px solid ${actif ? "#fff" : "transparent"}` }}>
               {o.label}
             </Link>
           );

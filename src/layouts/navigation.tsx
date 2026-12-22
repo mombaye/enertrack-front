@@ -8,8 +8,9 @@ import {
   Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
 
-/** `aussi` : autres adresses de la même page fusionnée (onglets), qui allument aussi ce lien. */
-export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean; aussi?: string[] };
+/** `aussi` : autres adresses de la même page fusionnée (onglets), qui allument aussi ce lien (sous-adresses comprises).
+ * `aussiExact` : idem, adresse exacte seulement (ex. /billing/sonatel, sans sa page d'administration /billing/sonatel/config). */
+export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean; aussi?: string[]; aussiExact?: string[] };
 export type NavRubrique = { titre: string; liens: NavLien[] };
 export type NavDomaine = { id: "GRID" | "FUEL"; titre: string; sousTitre: string; icon: ReactNode; couleur: string; rubriques: NavRubrique[] };
 
@@ -23,10 +24,9 @@ export const DOMAINES: NavDomaine[] = [
     id: "GRID", titre: "GRID", sousTitre: "Électricité Senelec", icon: <Zap />, couleur: "#38bdf8",
     rubriques: [
       { titre: "Facturation", liens: [
-        { to: "/billing/suivi", icon: <TrendingUp />, label: "Suivi Facturation", end: true },
-        { to: "/billing/sonatel", icon: <Receipt />, label: "Base Factures", end: true },
-        { to: "/certification", icon: <ShieldCheck />, label: "Certification", end: true },
-        { to: "/dossier-grid-v11", icon: <ListChecks />, label: "Dossier GRID v1.1" },
+        // Page fusionnée (retours CG, lot 1, 22/12/2026) : certification, suivi facturation, base factures et dossier v1.1, en onglets.
+        { to: "/certification", icon: <ShieldCheck />, label: "Factures & certification", end: true,
+          aussi: ["/dossier-grid-v11"], aussiExact: ["/billing/suivi", "/billing/sonatel"] },
       ] },
       { titre: "Consommation & estimation", liens: [
         { to: "/financial/suivi-conso", icon: <BarChart2 />, label: "Suivi Conso", end: true },
@@ -90,6 +90,7 @@ export const BO_LIENS: NavLien[] = [
 /** Le lien correspond-il à l'adresse courante (même règle que NavLink) ? */
 export function lienActif(lien: NavLien, pathname: string): boolean {
   if (lien.aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return true;
+  if (lien.aussiExact?.includes(pathname)) return true;
   return lien.end ? pathname === lien.to : pathname === lien.to || pathname.startsWith(`${lien.to}/`);
 }
 
