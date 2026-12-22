@@ -2533,13 +2533,10 @@ export async function getConsommationsPeriodes() {
 export async function downloadConsoExport(kind: "controle_complet" | "anomalies_fuel" | "priorites_donnees" | "rapport_imports", params: ConsoFilters) {
   const res = await api.get<Blob>(`${BASE}/consommations/export/${kind}/`, { params: cleanParams(params), responseType: "blob" });
   const cd = String(res.headers["content-disposition"] ?? "");
-  const name = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `${kind}.csv`;
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  const csvName = /filename="?([^";]+)"?/.exec(cd)?.[1] ?? `${kind}.csv`;
+  // Le serveur renvoie du CSV ; l'utilisateur reçoit un fichier Excel (.xlsx), même contenu.
+  const { csvVersExcel } = await import("../features/fuel-tracking/exportExcel");
+  const name = await csvVersExcel(res.data, csvName, kind);
   return { name, rows: Number(res.headers["x-row-count"] ?? NaN) };
 }
 

@@ -7,6 +7,7 @@ import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactN
 import type { ConsoResponse, ConsoRow, DroitsFuel, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { Fleche } from "./VueEnsemble";
+import { telechargerExcel } from "../exportExcel";
 
 type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefined;
 
@@ -80,10 +81,9 @@ export function valeursSite(r: ConsoRow) {
   };
 }
 
+// Exports locaux au format Excel (.xlsx).
 function csv(nom: string, entetes: string[], lignes: Array<Array<string | number | null | undefined>>) {
-  const esc = (x: string | number | null | undefined) => { const t = x == null ? "" : String(x); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const blob = new Blob(["﻿" + [entetes, ...lignes].map((l) => l.map(esc).join(";")).join("\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; a.click(); URL.revokeObjectURL(a.href);
+  telechargerExcel(nom, entetes, lignes);
 }
 
 // ─────────────────────────────── En-tête, bandeau « tous les sites » ───────────────────────────────
@@ -214,7 +214,7 @@ export function DrillSites({ cle, rows, onClose, onSite }: { cle: DrillKey; rows
           <select aria-label="Région" value={reg} onChange={(e) => setReg(e.target.value)} style={{ fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }}>
             <option value="">Région ▾</option>{regions.map((x) => <option key={x}>{x}</option>)}
           </select>
-          <button type="button" style={pill(false)} onClick={() => csv(`sites_${cle}.csv`, ["Site", "Nom", "Région", "Théorique (L)", "Variation (L)", dern],
+          <button type="button" style={pill(false)} onClick={() => csv(`sites_${cle}.xlsx`, ["Site", "Nom", "Région", "Théorique (L)", "Variation (L)", dern],
             vis.map((x) => [x.r.site_id, x.r.site_name, x.v.region, x.v.theo, x.v.retenue, x.dernier]))}>⤓ Exporter</button>
         </div>
         <div style={{ overflow: "auto" }}>
@@ -1103,7 +1103,7 @@ export function SyntheseAnalyses({ rows, seuils, onSite }: { rows: ConsoRow[]; s
                 <button key={k} type="button" aria-pressed={filtA === k} onClick={() => setFiltA(k)} style={pill(filtA === k)}>{l} · {n.toLocaleString("fr-FR")}</button>
               ))}
               <input aria-label="Rechercher un site dans l'analyse" placeholder="⌕ Rechercher un site…" value={qA} onChange={(e) => setQA(e.target.value)} style={{ fontSize: 12, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
-              <button type="button" style={pill(false)} onClick={() => csv(`analyse_${A.num}.csv`, ["Site", ...A.cols.map((c) => c[0]), "Alerte", "Certification", "Détail de l'alerte"],
+              <button type="button" style={pill(false)} onClick={() => csv(`analyse_${A.num}.xlsx`, ["Site", ...A.cols.map((c) => c[0]), "Alerte", "Certification", "Détail de l'alerte"],
                 detail.map((r) => [r.site_id, ...A.cols.map((c) => c[1](r)), A.get(r) ?? "n.d.", certLib(A.get(r)), A.detail(r) ?? ""]))}>⤓ Exporter le détail</button>
             </div>
             <div style={{ overflow: "auto", maxHeight: 460 }}>
