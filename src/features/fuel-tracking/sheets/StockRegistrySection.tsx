@@ -7,7 +7,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FolderInput, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
+import { ArrowLeft, ClipboardList, FolderInput, ListChecks, ListOrdered, Scale, Search, Settings2, SlidersHorizontal, Table2, Truck, Warehouse } from "lucide-react";
 import {
   decideStockObservation,
   getStockRegistry,
@@ -46,6 +46,7 @@ import { StockImportsSection } from "./StockImportsSection";
 import { EnocTypeConfig, TankModelLibrary } from "./StockReferences";
 import { StockWorkQueue, type QueueTarget } from "./StockWorkQueue";
 import { StockEnocMovements } from "./StockEnocMovements";
+import { StockRefueling } from "./StockRefueling";
 import { StockPeriodBalance } from "./StockPeriodBalance";
 import { FileAnalysisCard, StockPriorities, StockReadings, TanksToProcess } from "./StockMvpViews";
 import { BilanMoisCard, CuvesCritiquesCard } from "./StockBilanMois";
@@ -87,7 +88,7 @@ function Profile({ v }: { v: string }) {
 }
 
 type Decision = { row: StockRegistryRow; decision: "valider" | "rejeter" } | null;
-type View = "DASHBOARD" | "SITES" | "BILAN" | "READINGS" | "TANKS" | "PRIORITIES" | "QUEUE" | "ENOC" | "IMPORTS" | "SETTINGS";
+type View = "DASHBOARD" | "SITES" | "BILAN" | "READINGS" | "TANKS" | "PRIORITIES" | "QUEUE" | "ENOC" | "REFUEL" | "IMPORTS" | "SETTINGS";
 type Quick = "TOUS" | "ACTION" | "RETENU" | "AUCUNE_DONNEE";
 
 const ACTION_LABEL: Record<NonNullable<StockRegistryRow["prochaine_action_type"]>, string> = {
@@ -122,6 +123,7 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
     { key: "PRIORITIES", label: "Priorités", icon: <ListOrdered size={15} />, sub: "Actions de fiabilisation classées par impact en litres." },
     { key: "QUEUE", label: `À traiter${counters.data ? ` (${fmt.format(toTreat)})` : ""}`, icon: <ListChecks size={15} />, sub: "Choisir une catégorie : chaque ligne dit quoi corriger et comment." },
     { key: "ENOC", label: "Mouvements ENOC", icon: <Truck size={15} />, sub: "Demandes, ravitaillements déclarés, éligibles et certifiés sont comptés séparément." },
+    { key: "REFUEL", label: "Suivi refueling", icon: <ClipboardList size={15} />, sub: "Journal des ravitaillements lu dans ENOC, au format du fichier « Suivi refueling », exportable en Excel." },
     { key: "IMPORTS", label: "Imports stock", icon: <FolderInput size={15} />, sub: "Lots reçus, rapport téléchargeable, analyse d'un fichier avant import." },
     { key: "SETTINGS", label: "Imports & paramètres", icon: <Settings2 size={15} />, sub: "Fichiers reçus, modèles de cuves, types ENOC et sources techniques." },
   ];
@@ -180,6 +182,7 @@ export function StockRegistrySection({ technical, sources }: { technical?: React
                         onOpenEnoc={(id) => { setEnocOpen(id); setView("ENOC"); }} />
       )}
       {view === "ENOC" && <StockEnocMovements openId={enocOpen} onOpened={() => setEnocOpen(null)} />}
+      {view === "REFUEL" && <StockRefueling />}
       {view === "SETTINGS" && (
         <>
           <StockImportsSection canValidate={canValidate} />
