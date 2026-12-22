@@ -442,10 +442,12 @@ export const GLOBAL_STYLES = `
     box-sizing: border-box;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   }
-  @keyframes ftFadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  /* « backwards » et non « both » : une animation de transform qui reste appliquée après sa fin fait placer les fenêtres
+     (position: fixed) par rapport à toute la page au lieu de l'écran → haut et bas coupés (22/12/2026). */
+  @keyframes ftFadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @keyframes ftSpin { to { transform: rotate(360deg); } }
   @keyframes ftShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-  .ft-fade { animation: ftFadeUp .25s ease-out both; }
+  .ft-fade { animation: ftFadeUp .25s ease-out backwards; }
   .ft-skel { background: linear-gradient(90deg, #EEF2F7 25%, #E2E9F2 50%, #EEF2F7 75%); background-size: 200% 100%; animation: ftShimmer 1.2s infinite; }
   .ft-spin { animation: ftSpin .75s linear infinite; }
   .fuelbook input, .fuelbook select, .fuelbook button { font-family: inherit; }
