@@ -6,8 +6,8 @@ import ControlesCertificationPanel from "@/features/grid-v11/ControlesCertificat
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldCheck, Wifi, WifiOff, Upload, FileSpreadsheet,
-  X, ChevronLeft, ChevronRight, Loader2, CheckCircle2,
-  AlertTriangle, RefreshCw, BarChart3, Filter,
+  X, ChevronRight, Loader2, CheckCircle2,
+  AlertTriangle, RefreshCw, BarChart3,
   Zap, Check, Database, Calendar, FileDown,
   Cpu, Receipt, Activity, TrendingUp, Trash2, ListChecks, RotateCcw,
   Search, History, MapPin, Clock, XCircle, Info,
@@ -25,6 +25,10 @@ import {
 import { api } from "@/services/api";
 import { toast } from "react-toastify";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import type { CSSProperties } from "react";
+import { FT } from "@/features/fuel-tracking/theme";
+import { GLOBAL_STYLES, Pager, Skeleton } from "@/features/fuel-tracking/ui";
+import { thCompact } from "@/features/fuel-tracking/sheets/SuivisConsoVues";
 
 // ─── Import billing ──────────────────────────────────────────────────────────
 async function importBillingFile(file: File, echeance: string) {
@@ -110,6 +114,29 @@ function pct(n: number, t: number) { return t === 0 ? 0 : Math.round((n / t) * 1
 
 type Step = "upload" | "certify" | "results";
 
+// ─── Éléments au design du module Fuel ─────────────────────────────────────────
+const carte: CSSProperties = { background: FT.card, border: FT.borderCrisp, borderRadius: FT.radius, boxShadow: FT.shadow };
+const etiquetteMaj: CSSProperties = { fontSize: 11, fontWeight: 800, color: FT.textSub, letterSpacing: ".05em", textTransform: "uppercase" };
+const etiquetteFiltre: CSSProperties = { fontSize: 11.5, fontWeight: 700, color: FT.textMid, marginBottom: 4 };
+const etiquetteFiltreBloc: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, fontWeight: 700, color: FT.textMid };
+const champ: CSSProperties = { height: 32, borderRadius: 8, border: `1px solid ${FT.border}`, background: "#fff", padding: "0 9px", fontSize: 12.5, color: FT.text };
+const pastille: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap" };
+const boutonBase: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, height: 34, padding: "0 13px", borderRadius: 9, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" };
+const boutonPlein: CSSProperties = { ...boutonBase, border: "none", background: FT.navy, color: "#fff" };
+const boutonContour: CSSProperties = { ...boutonBase, border: `1px solid ${FT.border}`, background: "#fff", color: FT.navy };
+const segment: CSSProperties = { display: "inline-flex", padding: 3, borderRadius: 10, background: "#fff", border: `1px solid ${FT.border}`, gap: 2 };
+const segmentBouton: CSSProperties = { height: 26, padding: "0 11px", borderRadius: 7, border: "none", background: "none", fontSize: 12, fontWeight: 700, color: FT.textMid, cursor: "pointer" };
+const segmentActif: CSSProperties = { background: FT.navy, color: "#fff" };
+const puce: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 10px", borderRadius: 999, border: `1px solid ${FT.border}`, background: "#fff",
+  fontSize: 11.5, fontWeight: 700, color: FT.textMid, cursor: "pointer" };
+// Lignes alternées et survol du tableau (les lignes gardent leur fond orange quand la mesure est à vérifier).
+const CERT_STYLES = `
+  .cert-table tbody tr:nth-child(even):not([class*="bg-orange"]) { background: ${FT.cardAlt}; }
+  .cert-table tbody tr:hover { background: ${FT.blueL} !important; }
+  .cert-table tbody td { border-bottom: 1px solid ${FT.border}; }
+  .cert-kpi-clic:hover { box-shadow: 0 4px 14px rgba(15,23,42,.10); }
+`;
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function StepBar({ current }: { current: Step }) {
@@ -138,12 +165,12 @@ function StepBar({ current }: { current: Step }) {
 
 function EfmsDot({ reachable, loading }: { reachable: boolean | undefined; loading: boolean }) {
   if (loading) return (
-    <div className="flex items-center gap-1.5 text-[11px] text-blue-200/70">
+    <div style={{ ...pastille, background: FT.slateL, color: FT.textMid }}>
       <Loader2 className="w-3 h-3 animate-spin" /> Snowflake…
     </div>
   );
   return (
-    <div className={`flex items-center gap-1.5 text-[11px] font-medium ${reachable ? "text-emerald-300" : "text-red-300"}`}>
+    <div style={{ ...pastille, background: reachable ? FT.greenL : FT.redL, color: reachable ? FT.green : FT.red }}>
       {reachable ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
       {reachable ? "Snowflake connecté" : "Snowflake hors ligne"}
     </div>
@@ -304,11 +331,11 @@ function CertProgress({ counters, status, progress }: { counters: Counters; stat
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-11">
+      <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(118px, 1fr))" }}>
         {kpis.map((k, i) => (
-          <div key={i} className="text-center py-2 px-1 rounded-lg bg-slate-50 border border-slate-100">
-            <div className={`text-lg font-bold tabular-nums ${k.cls}`}>{k.val}</div>
-            <div className="text-[10px] text-slate-400 leading-tight mt-0.5">{k.label}</div>
+          <div key={i} style={{ textAlign: "center", padding: "8px 6px", borderRadius: 10, background: FT.cardAlt, border: `1px solid ${FT.border}` }}>
+            <div className={`tabular-nums ${k.cls}`} style={{ fontSize: 19, fontWeight: 800 }}>{k.val.toLocaleString("fr-FR")}</div>
+            <div style={{ fontSize: 10.5, color: FT.textMid, lineHeight: 1.25, marginTop: 2 }}>{k.label}</div>
           </div>
         ))}
       </div>
@@ -811,14 +838,15 @@ function ResultRow({ result: listed }: { result: CertificationResult }) {
 function Kpi({ label, value, sub, tone = "text-slate-800", alert, onClick }: {
   label: string; value: string; sub?: string; tone?: string; alert?: "red" | "orange" | "amber"; onClick?: () => void;
 }) {
-  const ring = alert === "red" ? "border-red-300 bg-red-50" : alert === "orange" ? "border-orange-300 bg-orange-50"
-    : alert === "amber" ? "border-amber-300 bg-amber-50" : "border-slate-100 bg-slate-50";
+  const bord = alert === "red" ? FT.red : alert === "orange" ? FT.orange : alert === "amber" ? "#D97706" : null;
   const Tag = onClick ? "button" : "div";
   return (
-    <Tag onClick={onClick} className={`text-left rounded-lg border px-3 py-2 ${ring} ${onClick ? "hover:brightness-95 transition" : ""}`}>
-      <div className={`text-[17px] font-extrabold tabular-nums leading-tight ${tone}`}>{value}</div>
-      <div className="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">{label}</div>
-      {sub && <div className="text-[10px] text-slate-400 leading-tight">{sub}</div>}
+    <Tag onClick={onClick} className={onClick ? "cert-kpi-clic" : undefined}
+      style={{ textAlign: "left", borderRadius: 12, padding: "11px 13px", background: bord ? (alert === "red" ? FT.redL : FT.orangeL) : FT.card,
+               border: `1px solid ${FT.border}`, borderLeft: `4px solid ${bord ?? FT.navy}`, cursor: onClick ? "pointer" : "default" }}>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase", lineHeight: 1.25 }}>{label}</div>
+      <div className={`tabular-nums ${tone}`} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, marginTop: 4 }}>{value}</div>
+      {sub && <div style={{ fontSize: 11, color: FT.textMid, marginTop: 2, lineHeight: 1.3 }}>{sub}{onClick ? " →" : ""}</div>}
     </Tag>
   );
 }
@@ -838,9 +866,9 @@ function BatchDashboard({ batchId, status }: { batchId: number; status: string }
   const over = (v: number | null | undefined, max: number) => v != null && v > max;
 
   return (
-    <div className="mt-4">
-      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Tableau de bord de l'échéance</div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+    <div style={{ marginTop: 16 }}>
+      <div style={{ ...etiquetteMaj, marginBottom: 8 }}>Tableau de bord de l'échéance</div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))" }}>
         <Kpi label="Sites monitorés" value={sites ? numStr(sites.nb_sites_monitores) : sitesError ? "—" : "…"} sub="référentiel contrats" />
         <Kpi label="Sites avec facture" value={sites ? numStr(sites.nb_sites_avec_facture) : "…"} />
         <Kpi label="⚠ Sites sans facture" value={sites ? numStr(sites.nb_sites_sans_facture) : "…"}
@@ -957,6 +985,7 @@ export default function CertificationPage() {
   const [debouncedSiteQ, setDebouncedSiteQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setDebouncedSiteQ(siteQ.trim()), 350); return () => clearTimeout(t); }, [siteQ]);
   const [resultsPage, setResultsPage]     = useState(1);
+  const [pageSize, setPageSize]           = useState(RESULTS_PAGE_SIZE);
   const [summaryBatchId, setSummaryBatchId] = useState<number | null>(null);
   // Campagne à supprimer (fenêtre de confirmation ouverte tant que non null).
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
@@ -1074,14 +1103,14 @@ export default function CertificationPage() {
   };
   useEffect(() => { setResultsPage(1); }, [filtersKey]);
   const { data: resultsRaw, isLoading: loadingResults, isError: resultsError } = useQuery({
-    queryKey: ["cert-results", selectedBatchId, filtersKey, resultsPage],
-    queryFn: () => listCertResults({ ...filters, page: resultsPage, page_size: RESULTS_PAGE_SIZE }),
+    queryKey: ["cert-results", selectedBatchId, filtersKey, resultsPage, pageSize],
+    queryFn: () => listCertResults({ ...filters, page: resultsPage, page_size: pageSize }),
     enabled: selectedBatchId !== null,
     placeholderData: (prev) => prev,
   });
   const results: CertificationResult[] = Array.isArray(resultsRaw) ? resultsRaw : (resultsRaw as any)?.results ?? [];
   const resultsTotal: number = Array.isArray(resultsRaw) ? resultsRaw.length : (resultsRaw as any)?.count ?? results.length;
-  const resultsPages = Math.max(1, Math.ceil(resultsTotal / RESULTS_PAGE_SIZE));
+  const resultsPages = Math.max(1, Math.ceil(resultsTotal / pageSize));
   const selectedBatch = certBatches.find(b => b.id === selectedBatchId);
   const deleteTarget = deleteTargetId === null ? undefined : certBatches.find(b => b.id === deleteTargetId);
   const batchLabel = (b: { echeance: string; import_batch: number }) => (b.echeance !== "N/A" ? b.echeance : `#${b.import_batch}`);
@@ -1198,263 +1227,208 @@ export default function CertificationPage() {
   ];
   const toggleStatus = (st: string) => setStatusSel(sel => sel.includes(st) ? sel.filter(x => x !== st) : [...sel, st]);
 
+  const statutCampagne = (s: string) => s === "DONE" ? { t: "Terminée", f: FT.greenL, c: FT.green } : s === "RUNNING" || s === "PENDING" ? { t: "En cours", f: FT.blueL, c: FT.blue }
+    : s === "FAILED" ? { t: "Échec", f: FT.redL, c: FT.red } : { t: s, f: FT.slateL, c: FT.textMid };
+
   return (
-    <div className="min-h-screen bg-[#F5F5F3]">
-      <main className="px-6 py-6 space-y-4">
+    <div className="fuelbook" style={{ display: "grid", gap: 14 }}>
+      <style>{GLOBAL_STYLES + CERT_STYLES}</style>
 
-        {/* ── Header simple (même design que Tableau de bord / Suivi Facturation) ── */}
-        <div className="bg-white rounded-[20px] shadow-[0_1px_3px_rgba(15,23,42,.04),0_8px_28px_rgba(15,23,42,.06)]">
-          <div className="px-6 py-5 flex items-start justify-between gap-3 flex-wrap">
-            <div>
-              <h1 className="text-[22px] font-extrabold text-slate-900 tracking-tight leading-tight">Certification</h1>
-              <p className="text-[13px] text-slate-500 mt-1">Validation Sénélec × FMS Grid/ACM · statuts, alertes mesure et export.</p>
-            </div>
-            <div className="flex items-center gap-3">
-              <EfmsDot reachable={efms?.efms_reachable} loading={efmsLoading} />
-              <button onClick={openImportModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-950 text-white font-bold text-[13px] rounded-xl hover:bg-slate-800 transition-all shadow-lg shadow-slate-950/20">
-                <Upload className="w-3.5 h-3.5" /> Importer une facture
-              </button>
-            </div>
+      {/* ── Campagnes : sélection, état Snowflake, import (le titre est dans le bandeau « Factures & certification ») ── */}
+      <section aria-label="Campagnes de certification" style={{ ...carte, padding: "12px 16px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <span style={etiquetteMaj}>Campagne</span>
+        {certBatches.length === 0 ? (
+          <span style={{ fontSize: 12.5, color: FT.textSub }}>Aucune campagne</span>
+        ) : (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: "1 1 300px" }}>
+            {certBatches.map(b => {
+              const active = selectedBatchId === b.id;
+              return (
+                <div key={b.id} style={{ display: "inline-flex", alignItems: "stretch", borderRadius: 999, overflow: "hidden", fontSize: 12, fontWeight: 700,
+                  border: `1px solid ${active ? FT.navy : FT.border}`, background: active ? FT.navy : "#fff", color: active ? "#fff" : FT.textMid }}>
+                  <button onClick={() => setSelectedBatchId(b.id)} aria-pressed={active} style={{ padding: "5px 6px 5px 12px", background: "none", border: "none", color: "inherit", fontWeight: 700, cursor: "pointer" }}>
+                    {batchLabel(b)} <span style={{ fontWeight: 600, opacity: .65 }}>({b.total})</span>
+                  </button>
+                  <button onClick={() => setDeleteTargetId(b.id)} aria-label={`Supprimer la campagne ${batchLabel(b)}`} title="Supprimer cette campagne"
+                    style={{ padding: "0 9px 0 6px", background: "none", border: "none", borderLeft: `1px solid ${active ? "rgba(255,255,255,.25)" : FT.border}`, color: "inherit", opacity: .7, cursor: "pointer" }}>
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
+        )}
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <EfmsDot reachable={efms?.efms_reachable} loading={efmsLoading} />
+          <button onClick={() => refetchBatches()} aria-label="Actualiser les campagnes" title="Actualiser" style={boutonContour}><RefreshCw className="w-3.5 h-3.5" /></button>
+          <button onClick={openImportModal} style={boutonPlein}><Upload className="w-3.5 h-3.5" /> Importer une facture</button>
         </div>
+      </section>
 
-        {/* ── Liste des campagnes + résultats ── */}
-        <div className="space-y-3">
+      {!selectedBatchId ? (
+        <div style={{ ...carte, minHeight: 240, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: FT.textSub }}>
+          <BarChart3 className="w-8 h-8" style={{ opacity: .35 }} />
+          <div style={{ fontSize: 13, fontWeight: 600 }}>Sélectionnez une campagne</div>
+        </div>
+      ) : (
+        <>
+          {/* ── Campagne sélectionnée : avancement et tableau de bord ── */}
+          {selectedBatch && (
+            <section aria-label="Campagne sélectionnée" style={{ ...carte, padding: "16px 18px" }} className="ft-fade">
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: FT.text }}>Échéance {selectedBatch.echeance}</h2>
+                    {(() => { const s = statutCampagne(selectedBatch.status); return <span style={{ ...pastille, background: s.f, color: s.c }}>{s.t}</span>; })()}
+                  </div>
+                  <div style={{ fontSize: 12, color: FT.textSub, marginTop: 3 }}>
+                    Lancée par {selectedBatch.launched_by_username ?? "—"} · {fmtDT(selectedBatch.launched_at)}
+                    {selectedBatch.finished_at && <> · fin {fmtDT(selectedBatch.finished_at)}</>}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {canResume(selectedBatch) && (
+                    <button onClick={() => resumeMut.mutate(selectedBatch.id)} disabled={resumeMut.isPending}
+                      title="Calcule uniquement les factures encore en attente — rien n'est supprimé" style={boutonContour}>
+                      {resumeMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />} Reprendre le calcul
+                    </button>
+                  )}
+                  <button onClick={() => setSummaryBatchId(selectedBatch.id)} disabled={selectedBatch.status !== "DONE"}
+                    title={selectedBatch.status !== "DONE" ? "Disponible à la fin du calcul" : undefined}
+                    style={{ ...boutonContour, opacity: selectedBatch.status !== "DONE" ? .45 : 1 }}>
+                    <ListChecks className="w-3.5 h-3.5" /> Résumé
+                  </button>
+                  <button onClick={() => setDeleteTargetId(selectedBatch.id)} aria-label={`Supprimer la campagne ${selectedBatch.echeance}`}
+                    style={{ ...boutonContour, borderColor: "#FCA5A5", color: FT.red }}>
+                    <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                  </button>
+                </div>
+              </div>
+              <CertProgress status={selectedBatch.status} counters={selectedBatch} progress={selectedBatch.progress} />
+              <BatchDashboard batchId={selectedBatch.id} status={selectedBatch.status} />
+              {selectedBatch.status === "DONE" && <div style={{ marginTop: 14 }}><ControlesCertificationPanel batchId={selectedBatch.id} /></div>}
+            </section>
+          )}
 
-          {/* sélecteur campagne */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest shrink-0">Campagne</span>
-              {certBatches.length === 0 ? (
-                <span className="text-[11px] text-slate-400">Aucune campagne</span>
-              ) : (
-                <div className="flex gap-1.5 flex-wrap">
-                  {certBatches.map(b => {
-                    const active = selectedBatchId === b.id;
-                    return (
-                      <div key={b.id} className={`inline-flex items-stretch rounded border text-[11px] font-semibold transition-all ${
-                        active ? "bg-slate-950 text-white border-slate-950" : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
-                      }`}>
-                        <button onClick={() => setSelectedBatchId(b.id)} aria-pressed={active} className="pl-2.5 pr-1.5 py-1">
-                          {batchLabel(b)}
-                          <span className="ml-1 text-[10px] text-slate-400">({b.total})</span>
-                        </button>
-                        <button onClick={() => setDeleteTargetId(b.id)}
-                          aria-label={`Supprimer la campagne ${batchLabel(b)}`} title="Supprimer cette campagne"
-                          className={`px-1.5 border-l ${active ? "border-slate-700 text-slate-400 hover:text-red-400" : "border-slate-200 text-slate-400 hover:text-red-600 hover:bg-red-50"} rounded-r transition`}>
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    );
-                  })}
+          {/* ── Factures de la campagne : filtres (cahier v4 §3.3), tableau, pagination serveur ── */}
+          <section aria-label="Factures de la campagne" style={{ ...carte, overflow: "hidden" }}>
+            <div style={{ padding: "14px 16px 0", display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: FT.text }}>Factures de la campagne</h2>
+              <span style={{ fontSize: 12, color: FT.textSub }}>{resultsTotal.toLocaleString("fr-FR")} résultat{resultsTotal > 1 ? "s" : ""}{filtersActive ? " · filtrés" : ""}</span>
+              {selectedBatch?.status === "DONE" && (
+                <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                  <button onClick={() => handleExport("xlsx")} disabled={isExporting} style={{ ...boutonPlein, background: FT.green }}>
+                    {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />} Export Excel
+                  </button>
+                  <button onClick={() => handleExport("csv")} disabled={isExporting} style={{ ...boutonContour, borderColor: FT.green, color: FT.green }}>CSV</button>
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <button onClick={() => refetchBatches()} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 transition"><RefreshCw className="w-3.5 h-3.5" /></button>
-              <button onClick={openImportModal} className="flex items-center gap-1 text-[11px] font-semibold text-slate-600 px-3 py-1.5 rounded-lg hover:bg-slate-100 border border-slate-200 transition">
-                <Upload className="w-3 h-3" /> Nouveau batch
-              </button>
-            </div>
-          </div>
 
-          {!selectedBatchId ? (
-            <div className="bg-white rounded-xl border border-slate-200 min-h-[280px] flex flex-col items-center justify-center p-12 text-center shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
-              <BarChart3 className="w-8 h-8 text-slate-200 mb-2.5" />
-              <div className="text-[13px] text-slate-400 font-medium">Sélectionnez une campagne</div>
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-[0_1px_3px_rgba(0,0,0,0.04)] overflow-hidden">
-
-              {/* entête batch */}
-              {selectedBatch && (
-                <div className="px-6 py-5 border-b border-slate-100">
-                  <div className="flex items-start justify-between mb-5 flex-wrap gap-2">
-                    <div>
-                      <h3 className="text-[15px] font-bold text-slate-900">Échéance {selectedBatch.echeance}</h3>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
-                        {selectedBatch.launched_by_username ?? "—"} · {fmtDT(selectedBatch.launched_at)}
-                        {selectedBatch.finished_at && <> · fin {fmtDT(selectedBatch.finished_at)}</>}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {canResume(selectedBatch) && (
-                        <button onClick={() => resumeMut.mutate(selectedBatch.id)} disabled={resumeMut.isPending}
-                          title="Calcule uniquement les factures encore en attente — rien n'est supprimé"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-50 transition">
-                          {resumeMut.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />} Reprendre le calcul
-                        </button>
-                      )}
-                      <button onClick={() => setSummaryBatchId(selectedBatch.id)} disabled={selectedBatch.status !== "DONE"}
-                        title={selectedBatch.status !== "DONE" ? "Disponible à la fin du calcul" : undefined}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition">
-                        <ListChecks className="w-3 h-3" /> Résumé
-                      </button>
-                      <button onClick={() => setDeleteTargetId(selectedBatch.id)}
-                        aria-label={`Supprimer la campagne ${selectedBatch.echeance}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-[11px] font-semibold text-red-600 hover:bg-red-50 transition">
-                        <Trash2 className="w-3 h-3" /> Supprimer
-                      </button>
-                      <span className={`text-[11px] px-2.5 py-1 rounded font-bold border ${
-                        selectedBatch.status === "DONE"    ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                        selectedBatch.status === "RUNNING" ? "bg-sky-50 text-sky-700 border-sky-200" :
-                        "bg-slate-50 text-slate-500 border-slate-200"
-                      }`}>{selectedBatch.status}</span>
-                    </div>
+            <div style={{ margin: "12px 16px", padding: "12px 14px", borderRadius: 12, background: FT.slateL, border: `1px solid ${FT.border}`, display: "grid", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <div style={etiquetteFiltre}>Catégorie</div>
+                  <div role="radiogroup" aria-label="Catégorie de statut" style={segment}>
+                    {CATEGORY_FILTERS.map(f => (
+                      <button key={f.val} role="radio" aria-checked={category === f.val} onClick={() => setCategory(f.val)}
+                        style={{ ...segmentBouton, ...(category === f.val ? segmentActif : null) }}>{f.label}</button>
+                    ))}
                   </div>
-                  <CertProgress status={selectedBatch.status} counters={selectedBatch} progress={selectedBatch.progress} />
-                  <BatchDashboard batchId={selectedBatch.id} status={selectedBatch.status} />
-                  {selectedBatch.status === "DONE" && <ControlesCertificationPanel batchId={selectedBatch.id} />}
                 </div>
-              )}
-
-              {/* filtres — cahier v4 §3.3 */}
-              <div className="px-5 py-3 border-b border-slate-100 space-y-2 bg-slate-50/50">
-                <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Catégorie de statut">
-                  <Filter className="w-3 h-3 text-slate-300 shrink-0" />
-                  {CATEGORY_FILTERS.map(f => (
-                    <button key={f.val} role="radio" aria-checked={category === f.val} onClick={() => setCategory(f.val)}
-                      className={`px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
-                        category === f.val ? "bg-slate-950 text-white border-slate-950" : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"
-                      }`}>{f.label}</button>
-                  ))}
-                  <span className="mx-1 h-4 w-px bg-slate-200" />
-                  <div className="relative">
-                    <Search className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
-                    <input value={siteQ} onChange={e => setSiteQ(e.target.value)} placeholder="Site / Site_ID" aria-label="Rechercher un site"
-                      className="pl-6 pr-2 py-0.5 w-40 rounded border border-slate-200 text-[11px] bg-white focus:outline-none focus:ring-1 focus:ring-sky-400" />
-                  </div>
-                  <label className="flex items-center gap-1 text-[11px] text-slate-500">
-                    Période du
-                    <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} aria-label="Début de période"
-                      className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white" />
-                    au
-                    <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} aria-label="Fin de période"
-                      className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white" />
-                  </label>
-                  <select value={decisionF} onChange={e => setDecisionF(e.target.value as any)} aria-label="Décision de validation"
-                    className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] bg-white text-slate-600">
-                    <option value="">Décision : toutes</option>
+                <label style={etiquetteFiltreBloc}>Rechercher
+                  <span style={{ position: "relative", display: "block" }}>
+                    <Search className="w-3.5 h-3.5" style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: FT.textSub }} />
+                    <input value={siteQ} onChange={e => setSiteQ(e.target.value)} placeholder="Site / Site_ID" aria-label="Rechercher un site" style={{ ...champ, paddingLeft: 28, width: 180 }} />
+                  </span>
+                </label>
+                <label style={etiquetteFiltreBloc}>Période du
+                  <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} aria-label="Début de période" style={champ} />
+                </label>
+                <label style={etiquetteFiltreBloc}>au
+                  <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} aria-label="Fin de période" style={champ} />
+                </label>
+                <label style={etiquetteFiltreBloc}>Décision
+                  <select value={decisionF} onChange={e => setDecisionF(e.target.value as any)} aria-label="Décision de validation" style={champ}>
+                    <option value="">Toutes</option>
                     <option value="PENDING">En attente de décision</option>
                     <option value="APPROVED">Approuvé</option>
                     <option value="REJECTED">Rejeté</option>
                   </select>
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-500" title="Écart absolu entre HTVA Sénélec et HTVA recalculé">
-                    Variation montant ≥ <span className="tabular-nums font-semibold text-slate-700 w-9">{variationMin} %</span>
-                    <input type="range" min={0} max={100} step={1} value={variationMin} onChange={e => setVariationMin(Number(e.target.value))}
-                      aria-label="Variation montant minimale" className="w-24 accent-slate-900" />
-                  </label>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Statuts</span>
-                  {STATUS_CHOICES.map(st => {
-                    const on = statusSel.includes(st);
-                    return (
-                      <button key={st} onClick={() => toggleStatus(st)} aria-pressed={on}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10.5px] font-semibold transition ${
-                          on ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-500 border-slate-200 hover:border-slate-300"}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CFG[st]?.dot}`} />{STATUS_CFG[st]?.label ?? st}
-                      </button>
-                    );
-                  })}
-                  {/* ✅ v4 — toggle alerte mesure */}
-                  <button onClick={() => setOnlyAlerts(o => !o)} aria-pressed={onlyAlerts}
-                    className={`ml-1 flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
-                      onlyAlerts ? "bg-orange-500 text-white border-orange-500" : "bg-white text-orange-600 border-orange-200 hover:border-orange-300"
-                    }`}>
-                    <AlertTriangle className="w-3 h-3" /> Alertes mesure seulement
-                  </button>
-                  <button onClick={() => setOnlyIndex(o => !o)} aria-pressed={onlyIndex}
-                    className={`flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border transition-all ${
-                      onlyIndex ? "bg-amber-500 text-white border-amber-500" : "bg-white text-amber-700 border-amber-200 hover:border-amber-300"
-                    }`}>
-                    <Info className="w-3 h-3" /> Incohérences d'index
-                  </button>
-                  {filtersActive && (
-                    <button onClick={resetFilters} className="text-[11px] font-semibold text-slate-500 underline underline-offset-2 ml-1">Réinitialiser</button>
-                  )}
-
-                  <div className="ml-auto flex items-center gap-2">
-                    <span className="text-[11px] text-slate-400 tabular-nums">{resultsTotal.toLocaleString("fr-FR")} résultat{resultsTotal > 1 ? "s" : ""}</span>
-                    {selectedBatch?.status === "DONE" && (
-                      <>
-                        <button onClick={() => handleExport("xlsx")} disabled={isExporting}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold transition-all">
-                          {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileDown className="w-3 h-3" />} Export Excel
-                        </button>
-                        <button onClick={() => handleExport("csv")} disabled={isExporting}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 text-[11px] font-bold transition-all">
-                          CSV
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+                </label>
+                <label style={etiquetteFiltreBloc} title="Écart absolu entre HTVA Sénélec et HTVA recalculé">
+                  <span>Variation montant ≥ <b style={{ color: FT.text }}>{variationMin} %</b></span>
+                  <input type="range" min={0} max={100} step={1} value={variationMin} onChange={e => setVariationMin(Number(e.target.value))}
+                    aria-label="Variation montant minimale" style={{ width: 130, height: 32, accentColor: FT.navy }} />
+                </label>
               </div>
-
-              {/* table */}
-              <div className="overflow-x-auto" style={{ maxHeight: "560px", overflowY: "auto" }}>
-                {loadingResults ? (
-                  <div className="flex items-center justify-center py-16 text-slate-400 gap-2 text-[13px]">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Chargement…
-                  </div>
-                ) : resultsError ? (
-                  <div role="alert" className="flex flex-col items-center justify-center py-16 text-red-600">
-                    <AlertTriangle className="w-6 h-6 mb-2" />
-                    <span className="text-[13px]">Impossible de charger les résultats</span>
-                  </div>
-                ) : results.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                    <BarChart3 className="w-6 h-6 mb-2" />
-                    <span className="text-[13px]">Aucun résultat</span>
-                  </div>
-                ) : (
-                  <table className="w-full text-left">
-                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-100">
-                      <tr className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                        <th className="pl-4 pr-2 py-2.5 w-6" />
-                        <th className="px-3 py-2.5">Facture</th>
-                        <th className="px-3 py-2.5">Site</th>
-                        <th className="px-3 py-2.5">Période</th>
-                        <th className="px-3 py-2.5 text-right">Montant TTC</th>
-                        <th className="px-3 py-2.5">Statut</th>
-                        <th className="px-3 py-2.5 text-center">
-                          <span className="flex items-center justify-center gap-1"><Receipt className="w-3 h-3" /> Montant</span>
-                        </th>
-                        {/* ✅ "Source" — Grid primaire */}
-                        <th className="px-3 py-2.5 text-center">
-                          <span className="flex items-center justify-center gap-1"><Database className="w-3 h-3" /> Source</span>
-                        </th>
-                        <th className="px-3 py-2.5 text-center">Obs.</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {results.map(r => <ResultRow key={r.id} result={r} />)}
-                    </tbody>
-                  </table>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ ...etiquetteFiltre, marginBottom: 0, marginRight: 4 }}>Statuts</span>
+                {STATUS_CHOICES.map(st => {
+                  const on = statusSel.includes(st);
+                  return (
+                    <button key={st} onClick={() => toggleStatus(st)} aria-pressed={on}
+                      style={{ ...puce, ...(on ? { background: FT.navy, borderColor: FT.navy, color: "#fff" } : null) }}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${STATUS_CFG[st]?.dot}`} />{STATUS_CFG[st]?.label ?? st}
+                    </button>
+                  );
+                })}
+                <button onClick={() => setOnlyAlerts(o => !o)} aria-pressed={onlyAlerts}
+                  style={{ ...puce, borderColor: "#FDBA74", color: onlyAlerts ? "#fff" : FT.orange, background: onlyAlerts ? FT.orange : "#fff" }}>
+                  <AlertTriangle className="w-3 h-3" /> Alertes mesure seulement
+                </button>
+                <button onClick={() => setOnlyIndex(o => !o)} aria-pressed={onlyIndex}
+                  style={{ ...puce, borderColor: "#FCD34D", color: onlyIndex ? "#fff" : "#B45309", background: onlyIndex ? "#D97706" : "#fff" }}>
+                  <Info className="w-3 h-3" /> Incohérences d'index
+                </button>
+                {filtersActive && (
+                  <button onClick={resetFilters} style={{ background: "none", border: "none", color: FT.navy, fontSize: 12, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>Réinitialiser</button>
                 )}
               </div>
-              {resultsPages > 1 && (
-                <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span className="tabular-nums">
-                    {((resultsPage - 1) * RESULTS_PAGE_SIZE + 1).toLocaleString("fr-FR")}–{Math.min(resultsPage * RESULTS_PAGE_SIZE, resultsTotal).toLocaleString("fr-FR")} sur {resultsTotal.toLocaleString("fr-FR")}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setResultsPage(p => Math.max(1, p - 1))} disabled={resultsPage <= 1}
-                      aria-label="Page précédente"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 transition"><ChevronLeft className="w-3.5 h-3.5" /></button>
-                    <span className="px-2 tabular-nums font-semibold text-slate-700">Page {resultsPage} / {resultsPages}</span>
-                    <button onClick={() => setResultsPage(p => Math.min(resultsPages, p + 1))} disabled={resultsPage >= resultsPages}
-                      aria-label="Page suivante"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 transition"><ChevronRight className="w-3.5 h-3.5" /></button>
-                  </div>
+            </div>
+
+            <div className="cert-table" style={{ overflowX: "auto", maxHeight: 620, overflowY: "auto", borderTop: `1px solid ${FT.border}` }}>
+              {loadingResults ? (
+                <div style={{ padding: 16, display: "grid", gap: 8 }}><Skeleton h={36} /><Skeleton h={36} /><Skeleton h={36} /></div>
+              ) : resultsError ? (
+                <div role="alert" style={{ margin: 16, padding: "12px 14px", borderRadius: 10, background: FT.redL, color: FT.red, fontSize: 13, display: "flex", alignItems: "center", gap: 8 }}>
+                  <AlertTriangle className="w-4 h-4" /> Impossible de charger les résultats
                 </div>
+              ) : results.length === 0 ? (
+                <div style={{ padding: "48px 16px", textAlign: "center", color: FT.textSub, fontSize: 13 }}>
+                  <BarChart3 className="w-6 h-6" style={{ margin: "0 auto 6px", opacity: .4 }} />Aucun résultat
+                </div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                  <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
+                    <tr>
+                      <th style={{ ...thCompact, width: 28 }} aria-label="Détail" />
+                      <th style={{ ...thCompact, textAlign: "left" }}>Facture</th>
+                      <th style={{ ...thCompact, textAlign: "left" }}>Site</th>
+                      <th style={{ ...thCompact, textAlign: "left" }}>Période</th>
+                      <th style={{ ...thCompact, textAlign: "right" }}>Montant TTC</th>
+                      <th style={{ ...thCompact, textAlign: "left" }}>Statut</th>
+                      <th style={thCompact}>Montant</th>
+                      <th style={thCompact}>Source</th>
+                      <th style={thCompact}>Obs.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {results.map(r => <ResultRow key={r.id} result={r} />)}
+                  </tbody>
+                </table>
               )}
             </div>
-          )}
-        </div>
-      </main>
+            {resultsTotal > 0 && (
+              <div style={{ padding: "10px 16px", borderTop: `1px solid ${FT.border}` }}>
+                <Pager page={resultsPage} totalPages={resultsPages} hasPrev={resultsPage > 1} hasNext={resultsPage < resultsPages}
+                  onPrev={() => setResultsPage(p => Math.max(1, p - 1))} onNext={() => setResultsPage(p => Math.min(resultsPages, p + 1))}
+                  pageSize={pageSize} onPageSizeChange={(n) => { setPageSize(n); setResultsPage(1); }} pageSizeOptions={[25, 50, 100]} />
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {/* ── Modal import + certification ── */}
       <CertSummaryDialog
