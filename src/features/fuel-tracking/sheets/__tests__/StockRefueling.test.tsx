@@ -5,15 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Tickets ENOC servis par l'API des mouvements ENOC (aucune autre adresse attendue).
 const appels: Array<Record<string, unknown>> = [];
 let tickets: Array<Record<string, unknown>> = [];
+let peutValider = false;
+const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
 vi.mock("@/services/api", () => ({
-  api: { get: (url: string, cfg?: { params?: Record<string, unknown> }) => {
+  api: { post: (url: string, body: Record<string, unknown>) => { posts.push({ url, body }); return Promise.resolve({ data: {} }); },
+         get: (url: string, cfg?: { params?: Record<string, unknown> }) => {
     if (!url.includes("stock/enoc/mouvements")) return Promise.reject(new Error(`inattendu : ${url}`));
     const p = cfg?.params ?? {};
     appels.push(p);
     const limit = Number(p.limit ?? 25), page = Number(p.page ?? 1), total = tickets.length, totalPages = Math.max(1, Math.ceil(total / limit));
     return Promise.resolve({ data: {
       data: tickets.slice((page - 1) * limit, page * limit), pagination: { page, limit, total, totalPages, hasNext: page < totalPages, hasPrev: page > 1 },
-      totaux: {}, facettes: { zones: ["THIES"] }, can_validate: false, regles: [],
+      totaux: {}, facettes: { zones: ["THIES"] }, can_validate: peutValider, regles: [],
     } });
   } },
 }));
@@ -41,14 +44,25 @@ const afficher = () => render(
   </QueryClientProvider>,
 );
 
-beforeEach(() => { appels.length = 0; telecharger.mockClear(); tickets = [carte, ponction]; });
+beforeEach(() => { appels.length = 0; posts.length = 0; peutValider = false; telecharger.mockClear(); tickets = [carte, ponction]; });
 
 describe("Suivi refueling", () => {
   it("un ticket = une ligne ; une Ponction = retrait au site source + ajout au site destinataire (quantité approuvée)", () => {
-    expect(lignesRefueling(carte as unknown as EnocMovementRow)).toMatchObject([{ action: "Ajout", quantite: 120, siteId: "THS_0051", source: "Carte Total" }]);
+    expect(lignesRefueling(carte as unknown as EnocMovementRow)).toMatchObject([{ action: "Ajout", source: "Carte Total", v: { quantite: 120, siteId: "THS_0051" } }]);
     const [r, a] = lignesRefueling(ponction as unknown as EnocMovementRow);
-    expect(r).toMatchObject({ action: "Retrait", siteId: "NDM_0101", autreSite: "MBR_0010", quantite: -30, avantL: 500, apresL: 470 });
-    expect(a).toMatchObject({ action: "Ajout", siteId: "MBR_0010", autreSite: "NDM_0101", quantite: 30 });
+    expect(r).toMatchObject({ action: "Retrait", v: { siteId: "NDM_0101", autreSite: "MBR_0010", quantite: -30, avantL: 500, apresL: 470 } });
+    expect(a).toMatchObject({ action: "Ajout", v: { siteId: "MBR_0010", autreSite: "NDM_0101", quantite: 30 } });
+    // La quantité d'une Ponction (approuvée dans ENOC) n'est pas corrigeable ; le site source l'est.
+    expect(r.champs.quantite).toBeUndefined();
+    expect(r.champs.siteId).toBe("site_source");
+  });
+
+  it("une correction remplace la valeur affichée, la valeur ENOC reste connue", () => {
+    const [l] = lignesRefueling({ ...carte, corrections: { niveau_apres_cm: 75.5, ticket_fms: "6271131" }, corrige_par: "ed" } as unknown as EnocMovementRow);
+    expect(l.v.apresCm).toBe(75.5);
+    expect(l.enoc.apresCm).toBe(14);
+    expect(l.v.ticketFms).toBe("6271131");
+    expect(l.corriges).toEqual(["apresCm", "ticketFms"]);
   });
 
   it("affiche le journal du mois, les valeurs absentes en « — » et filtre par source", async () => {
@@ -74,5 +88,27 @@ describe("Suivi refueling", () => {
     expect(entetes[0]).toBe("Réf. ENOC");
     expect(lignes).toHaveLength(150);
     expect(appels.filter((p) => p.limit === 100).map((p) => p.page)).toEqual([1, 2]);
+  });
+});
+
+describe("Suivi refueling — corrections", () => {
+  it("le crayon n’apparaît que pour les valideurs", async () => {
+    afficher();
+    await screen.findByText("THS_0051");
+    expect(screen.queryByRole("button", { name: /Corriger THS_0051/ })).toBeNull();
+  });
+
+  it("enregistre la correction d'un champ avec son motif", async () => {
+    peutValider = true;
+    afficher();
+    fireEvent.click(await screen.findByRole("button", { name: /Corriger THS_0051/ }));
+    fireEvent.change(screen.getByLabelText("Jauge après (cm)"), { target: { value: "75,5" } });
+    fireEvent.click(screen.getByRole("button", { name: /Enregistrer/ }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Le motif est obligatoire.");
+    expect(posts).toHaveLength(0);
+    fireEvent.change(screen.getByPlaceholderText(/jauge relue/), { target: { value: "Jauge relue sur la photo" } });
+    fireEvent.click(screen.getByRole("button", { name: /Enregistrer/ }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({ url: "/fuel-tracking/stock/enoc/mouvements/1/corriger/", body: { champ: "niveau_apres_cm", valeur: "75,5", motif: "Jauge relue sur la photo" } });
   });
 });

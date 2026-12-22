@@ -1602,7 +1602,16 @@ export type EnocMovementRow = {
   date_comptable?: string | null;
   date_source?: EnocDateSource;
   quantite_integree_l?: number | null;
+  // Corrections de suivi (vue Suivi refueling, affichage seulement) : seuls les champs corrigés sont présents.
+  corrections?: Partial<Record<EnocChampCorrigeable, number | string>>;
+  corrige_par?: string | null;
+  corrige_le?: string | null;
 };
+
+/** Champs d'un ticket ENOC que l'Energy Desk peut corriger dans « Suivi refueling » (affichage seulement, aucun calcul). */
+export type EnocChampCorrigeable =
+  | "niveau_avant_l" | "niveau_apres_l" | "niveau_avant_cm" | "niveau_apres_cm" | "quantite_reelle_l" | "compteur_avant_h" | "compteur_apres_h"
+  | "niveau_source_avant_l" | "niveau_source_apres_l" | "niveau_source_avant_cm" | "niveau_source_apres_cm" | "site_source" | "ticket_fms" | "explication";
 
 export type EnocTotal = { label: string; count: number; quantite_reelle_l: number | null; sans_quantite: number; base?: string };
 
@@ -1677,6 +1686,12 @@ export async function getEnocMovement(id: number) {
 
 export async function reconcileEnocMovement(id: number, decision: "rapprocher" | "rejeter" | "acquitter", reason: string, evidence: string) {
   const { data } = await api.post<EnocMovementRow>(`${BASE}/stock/enoc/mouvements/${id}/rapprocher/`, { decision, reason, evidence });
+  return data;
+}
+
+/** Correction de suivi d'un champ (valeur vide = retour à la valeur ENOC). Motif obligatoire, tracé côté serveur. */
+export async function corrigerEnocMovement(id: number, champ: EnocChampCorrigeable, valeur: string | null, motif: string) {
+  const { data } = await api.post<EnocMovementRow>(`${BASE}/stock/enoc/mouvements/${id}/corriger/`, { champ, valeur, motif });
   return data;
 }
 
