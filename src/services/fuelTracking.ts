@@ -2732,10 +2732,18 @@ export type CommandeLigne = {
   justifie_par: string | null; justifie_le: string | null; bloquant: boolean; livre_l: number | null;
   ecart_l: number | null; ecart_pct: number | null; ticket: boolean;
   // colonnes du fichier du Fuel Manager (Suivis commande)
-  batch: string | null; mois_ref: string | null; conso_mois_ref_l: number | null; conso_fin_mois_l: number | null; non_livre_l: number | null;
+  batch: string | null; typologie_resumee: string | null; zone: string | null; mois_ref: string | null; conso_mois_ref_l: number | null; conso_fin_mois_l: number | null; non_livre_l: number | null;
   stock_debut_l: number | null; besoin_rationnel_l: number | null; commande_sans_marge_l: number | null; marge_prevue_l: number | null;
   capacite_exploitable_l: number | null; plafonne_cuve: boolean;
 };
+/** Ligne de la Synthèse Commande du Fuel Manager (saison hivernale : null = non calculée). */
+export type CommandeSyntheseFM = CommandeSyntheseLigne & {
+  commande_normale_l: number; commande_hivernale_l: number | null; commande_normale_prev_l: number; commande_hivernale_prev_l: number | null;
+};
+export async function saisirAjustementsCommande(mois: string, body: Record<string, string>) {
+  const { data } = await api.post(`${BASE}/commandes/cycle/ajustements/`, { mois, ...body });
+  return data;
+}
 /** Ligne de synthèse (par catégorie / typologie) : mois vs M-1, même forme que la synthèse du fichier importé. */
 export type CommandeSyntheseLigne = Pick<FuelCommandeSyntheseRow, "label" | "is_total_row" | "nb_sites" | "total_l" | "nb_sites_prev" | "total_prev_l" | "ecart_sites" | "ecart_qte_l">;
 export type CommandeCycle = {
@@ -2750,7 +2758,23 @@ export type CommandeCycle = {
     bascule: { ecart_pct: number | null; sites_compares: number; seuil_pct: number; mois_requis: number; conforme: boolean | null };
   };
   controles_typologie?: Array<{ typologie: string; quantite_l: number; m1_l: number; ecart_pct: number; justification: string | null }>;
-  synthese?: { mois_prev: string; source_prev: string; categorie: CommandeSyntheseLigne[]; typologie: CommandeSyntheseLigne[] };
+  synthese?: {
+    mois_prev: string; source_prev: string; categorie: CommandeSyntheseFM[]; typologie: CommandeSyntheseFM[];
+    ajustements: Array<{ cle: string; label: string; total_l: number | null; total_prev_l: number | null }>;
+    total_commande: { label: string; nb_sites: number; nb_sites_prev: number; total_l: number; total_prev_l: number; ecart_sites: number; ecart_qte_l: number };
+    check_l: number; check_prev_l: number;
+  };
+  suivi_livraisons?: {
+    mois: string; source_commande: string | null; sites_commandes: number; commande_l: number; livre_total_l: number; livre_sur_commande_l: number;
+    nb_livraisons: number; sites_livres: number; sites_non_livres: number; taux_realisation_pct: number | null; livre_hors_commande_l: number;
+  };
+  zones?: {
+    seuil_l: number; nb_sites_exces: number; exces_total_l: number;
+    zones: Array<{ zone: string; sites: number; sites_a_commander: number; commande_l: number; sites_exces: number; exces_l: number }>;
+    sites_exces: Array<{ site_id: string; site_name: string; zone: string | null; typologie: string | null; stock_debut_l: number | null;
+      besoin_rationnel_l: number | null; stock_final_estime_l: number; utilisable_l: number }>;
+  };
+  ajustements_libelles?: Record<string, string>;
   total?: number; lignes?: CommandeLigne[]; page?: number; limit?: number;
 };
 export async function getCommandeCycle(params: { mois?: string; statut?: string; controle?: string; ticket?: boolean; search?: string; page?: number; limit?: number }) {

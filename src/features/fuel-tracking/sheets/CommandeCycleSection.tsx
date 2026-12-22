@@ -12,7 +12,7 @@ import {
 import { Card, Pager, SheetTitle, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { monthLabel } from "../helpers";
-import { SyntheseTable } from "./CommandeSheet";
+import { CommandeTableauBord } from "./CommandeTableauBord";
 
 const L = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v).toLocaleString("fr-FR")} L`);
 const LJ = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} L/j`);
@@ -141,19 +141,7 @@ export function CommandeCycleSection() {
             })}
             <input aria-label="Rechercher un site" placeholder="Site…" value={filtre.search ?? ""} onChange={(e) => setFiltre((x) => ({ ...x, search: e.target.value, page: 1 }))} style={{ fontSize: 12, padding: "2px 6px" }} />
           </div>
-          {d.synthese && (
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 12 }}>
-              <div style={{ flex: "1 1 480px", minWidth: 420 }}>
-                <SyntheseTable title="Synthèse par catégorie / batch — commande calculée" rows={d.synthese.categorie} currentLabel={monthLabel(d.mois)} prevLabel={monthLabel(d.synthese.mois_prev)} />
-              </div>
-              <div style={{ flex: "1 1 480px", minWidth: 420 }}>
-                <SyntheseTable title="Synthèse par typologie facturée — commande calculée" rows={d.synthese.typologie} currentLabel={monthLabel(d.mois)} prevLabel={monthLabel(d.synthese.mois_prev)} />
-              </div>
-              <div style={{ flexBasis: "100%", fontSize: 11.5, color: FT.textSub }}>
-                {monthLabel(d.synthese.mois_prev)} : {d.synthese.source_prev === "cycle" ? "quantités validées du cycle précédent" : "fichier Ops importé"}.
-              </div>
-            </div>
-          )}
+          <CommandeTableauBord d={d} />
           {(d.controles_typologie ?? []).length > 0 && (
             <div style={{ marginBottom: 10, padding: 10, borderRadius: 10, background: FT.orangeL, fontSize: 12.5 }}>
               <b>Écart par typologie facturée de plus de 20 % par rapport à M-1</b> (justification requise avant la validation Ops) :
