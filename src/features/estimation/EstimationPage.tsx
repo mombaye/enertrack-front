@@ -106,7 +106,7 @@ function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; is
     </tr>
   );
   const th = (h: string) => (
-    <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".07em" }}>{h}</th>
+    <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#fff", background: "#1F3864", textTransform: "uppercase", letterSpacing: ".06em" }}>{h}</th>
   );
   return (
     <div style={{ padding: "14px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -402,7 +402,7 @@ function ComparisonTab({
           background: "#0891b2", color: "white", border: "none",
           fontSize: 13, fontWeight: 700, cursor: "pointer",
           boxShadow: "0 4px 12px rgba(8,145,178,.25)",
-          fontFamily: "'DM Sans', sans-serif",
+          fontFamily: "inherit",
         }}
       >
         <FileSpreadsheet size={14}/> Importer maintenant
@@ -426,13 +426,13 @@ function ComparisonTab({
             { label: "Correspondances",    value: s.matched,         color: "#059669" },
           ].map(k => (
             <div key={k.label} style={{
-              background: "#f8faff", borderRadius: 12, padding: "12px 14px",
+              background: "#f8faff", borderRadius: 10, padding: "12px 14px",
               border: "1px solid rgba(30,58,138,.07)",
             }}>
               <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 4 }}>
                 {k.label}
               </div>
-              <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 22, fontWeight: 800, color: k.color }}>
+              <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
                 {k.value.toLocaleString("fr-FR")}
               </div>
             </div>
@@ -440,8 +440,8 @@ function ComparisonTab({
         </div>
         {/* Score bar — aucun site comparable : « non calculable » (pas 0 %) */}
         {s.match_pct == null ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-            <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 16, fontWeight: 800, color: "#64748b", flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+            <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 16, fontWeight: 800, color: "#64748b", flexShrink: 0 }}>
               Non calculable
             </div>
             <div style={{ fontSize: 11.5, color: "#64748b" }}>
@@ -452,13 +452,13 @@ function ComparisonTab({
           const pct = s.match_pct;
           const tone = pct >= 90 ? ["#f0fdf4", "#bbf7d0", "#059669"] : pct >= 70 ? ["#fffbeb", "#fde68a", "#d97706"] : ["#fef2f2", "#fecaca", "#dc2626"];
           return (
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 12, background: tone[0], border: `1px solid ${tone[1]}` }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 10, background: tone[0], border: `1px solid ${tone[1]}` }}>
               <div style={{ flex: 1 }}>
                 <div style={{ height: 8, background: "rgba(0,0,0,.06)", borderRadius: 99, overflow: "hidden" }}>
                   <div style={{ height: "100%", width: `${pct}%`, borderRadius: 99, background: tone[2], transition: "width .4s" }}/>
                 </div>
               </div>
-              <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, fontWeight: 800, color: tone[2], flexShrink: 0 }}>
+              <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 20, fontWeight: 800, color: tone[2], flexShrink: 0 }}>
                 {pct.toFixed(1)}%
               </div>
               <div style={{ fontSize: 11.5, color: "#64748b", flexShrink: 0 }}>
@@ -483,7 +483,7 @@ function ComparisonTab({
                 background: "white",
                 color: src === "enertrack" ? "#7c3aed" : "#0891b2",
                 borderColor: src === "enertrack" ? "#7c3aed" : "#0891b2",
-                fontFamily: "'DM Sans', sans-serif",
+                fontFamily: "inherit",
               }}
             >
               Tout {src === "enertrack" ? "EnerTrack" : "Externe"}
@@ -499,10 +499,10 @@ function ComparisonTab({
             style={{
               display: "flex", alignItems: "center", gap: 6,
               padding: "6px 14px", borderRadius: 8, border: "none",
-              background: "#7c3aed", color: "white",
+              background: "#0B1F4D", color: "white",
               fontSize: 11.5, fontWeight: 700, cursor: "pointer",
-              boxShadow: "0 3px 8px rgba(124,58,237,.25)",
-              fontFamily: "'DM Sans', sans-serif",
+              boxShadow: "none",
+              fontFamily: "inherit",
             }}
           >
             <Download size={12}/> Exporter les choix
@@ -514,9 +514,9 @@ function ComparisonTab({
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
-            <tr style={{ background: "#f8faff", borderBottom: "1px solid rgba(30,58,138,.07)" }}>
+            <tr style={{ background: "#1F3864" }}>
               {["Site", "EnerTrack conso", "Fichier ext. conso", "Écart conso", "EnerTrack montant", "Fichier ext. montant", "Écart montant", "Match", "Source retenue"].map(h => (
-                <th key={h} style={{ padding: "9px 12px", textAlign: "left", fontSize: 10, fontWeight: 700, color: h === "Source retenue" ? "#7c3aed" : "#64748b", textTransform: "uppercase", letterSpacing: ".06em", whiteSpace: "nowrap" }}>
+                <th key={h} style={{ padding: "9px 12px", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: ".06em", whiteSpace: "nowrap" }}>
                   {h}
                 </th>
               ))}
@@ -535,10 +535,10 @@ function ComparisonTab({
                       <div style={{ fontSize: 10.5, color: "#94a3b8", maxWidth: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.site_name}</div>
                       {r.enertrack_source && <SourceBadge source={r.enertrack_source} />}
                     </td>
-                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: chosen === "enertrack" ? "#7c3aed" : "#94a3b8", opacity: chosen === "enertrack" ? 1 : 0.45 }}>
+                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: chosen === "enertrack" ? "#7c3aed" : "#94a3b8", opacity: chosen === "enertrack" ? 1 : 0.45 }}>
                       {r.enertrack_conso !== null ? `${fmt.format(Math.round(r.enertrack_conso))} kWh` : <span style={{ color: "#94a3b8", fontFamily: "'DM Sans'" }}>—</span>}
                     </td>
-                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: chosen === "external" ? "#0891b2" : "#94a3b8", opacity: chosen === "external" ? 1 : 0.45 }}>
+                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: chosen === "external" ? "#0891b2" : "#94a3b8", opacity: chosen === "external" ? 1 : 0.45 }}>
                       {r.external_conso !== null ? `${fmt.format(Math.round(r.external_conso))} kWh` : <span style={{ color: "#94a3b8", fontFamily: "'DM Sans'" }}>—</span>}
                     </td>
                     <td style={{ padding: "9px 12px", whiteSpace: "nowrap" }}>
@@ -547,10 +547,10 @@ function ComparisonTab({
                         <div style={{ fontSize: 10, color: "#94a3b8" }}>{r.ecart_conso > 0 ? "+" : ""}{fmt.format(Math.round(r.ecart_conso))} kWh</div>
                       )}
                     </td>
-                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: chosen === "enertrack" ? "#7c3aed" : "#94a3b8", opacity: chosen === "enertrack" ? 1 : 0.45 }}>
+                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: chosen === "enertrack" ? "#7c3aed" : "#94a3b8", opacity: chosen === "enertrack" ? 1 : 0.45 }}>
                       {r.enertrack_montant !== null ? `${fmt.format(Math.round(r.enertrack_montant))} F` : <span style={{ color: "#94a3b8", fontFamily: "'DM Sans'" }}>—</span>}
                     </td>
-                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: chosen === "external" ? "#0891b2" : "#94a3b8", opacity: chosen === "external" ? 1 : 0.45 }}>
+                    <td style={{ padding: "9px 12px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: chosen === "external" ? "#0891b2" : "#94a3b8", opacity: chosen === "external" ? 1 : 0.45 }}>
                       {r.external_montant !== null ? `${fmt.format(Math.round(r.external_montant))} F` : <span style={{ color: "#94a3b8", fontFamily: "'DM Sans'" }}>—</span>}
                     </td>
                     <td style={{ padding: "9px 12px", whiteSpace: "nowrap" }}>
@@ -573,7 +573,7 @@ function ComparisonTab({
                               padding: "4px 9px", borderRadius: 7,
                               border: `1.5px solid ${src === "enertrack" ? "#7c3aed" : "#0891b2"}`,
                               fontSize: 10.5, fontWeight: 700, cursor: "pointer",
-                              fontFamily: "'DM Sans', sans-serif",
+                              fontFamily: "inherit",
                               transition: "all .12s",
                               background: chosen === src ? (src === "enertrack" ? "#7c3aed" : "#0891b2") : "white",
                               color: chosen === src ? "white" : (src === "enertrack" ? "#7c3aed" : "#0891b2"),
@@ -806,7 +806,7 @@ export default function EstimationPage() {
     background: "#f8faff", border: "1.5px solid #dde5ff",
     borderRadius: 8, padding: "8px 12px",
     fontSize: 13, color: "#1e3a8a",
-    fontFamily: "'DM Sans', sans-serif", outline: "none",
+    fontFamily: "inherit", outline: "none",
   };
 
   // ── Résumé du batch sélectionné
@@ -831,14 +831,8 @@ export default function EstimationPage() {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
-        .ep * { font-family: 'DM Sans', sans-serif; box-sizing: border-box; }
+        .ep * { box-sizing: border-box; }
         @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes ep-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
-        .ep-card { animation: ep-in .4s cubic-bezier(.22,1,.36,1) both; }
-        .ep-card:nth-child(1) { animation-delay: .04s; }
-        .ep-card:nth-child(2) { animation-delay: .08s; }
-        .ep-card:nth-child(3) { animation-delay: .12s; }
         .ep-row { transition: background .12s; }
         .ep-row:hover { background: #f8faff !important; }
         .ep input:focus, .ep select:focus {
@@ -851,21 +845,20 @@ export default function EstimationPage() {
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
         <div className="ep-card" style={{
-          background: "white", borderRadius: 20,
+          background: "white", borderRadius: 10,
           border: "1px solid rgba(30,58,138,.08)",
-          boxShadow: "0 1px 3px rgba(30,58,138,.04), 0 8px 32px rgba(30,58,138,.06)",
+          boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
           overflow: "hidden", position: "relative",
         }}>
-          <div style={{ height: 3, background: "linear-gradient(90deg,#7c3aed,#a78bfa,#E8401C,transparent)", position: "absolute", top: 0, left: 0, right: 0 }}/>
-          <div style={{ padding: "22px 28px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+          <div style={{ padding: "14px 16px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
             <div>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(124,58,237,.08)", border: "1px solid rgba(124,58,237,.18)", borderRadius: 100, padding: "3px 10px", marginBottom: 8 }}>
-                <Calculator size={11} color="#7c3aed"/>
-                <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: ".12em", color: "#7c3aed", textTransform: "uppercase" }}>Estimation</span>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#EBF2FF", borderRadius: 100, padding: "3px 10px", marginBottom: 6 }}>
+                <Calculator size={11} color="#0B1F4D"/>
+                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: "#0B1F4D", textTransform: "uppercase" }}>Estimation</span>
               </div>
-              <h1 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 23, fontWeight: 800, color: "#0f172a", letterSpacing: "-.03em", margin: 0, lineHeight: 1.2 }}>
+              <h2 style={{ fontSize: 15.5, fontWeight: 800, color: "#0B1220", margin: 0, lineHeight: 1.25 }}>
                 Provisions mensuelles
-              </h1>
+              </h2>
               <p style={{ fontSize: 13, color: "#64748b", marginTop: 5, margin: "5px 0 0" }}>
                 Estimation de la consommation et du montant pour chaque site actif — sources ACM, Grid, Historique Sénélec.
               </p>
@@ -895,12 +888,12 @@ export default function EstimationPage() {
                 style={{
                   display: "flex", alignItems: "center", gap: 7,
                   padding: "9px 20px", borderRadius: 10,
-                  background: launchMut.isPending ? "#94a3b8" : "#7c3aed",
+                  background: launchMut.isPending ? "#94a3b8" : "#0B1F4D",
                   color: "white", border: "none",
                   fontSize: 13, fontWeight: 700,
                   cursor: launchMut.isPending ? "not-allowed" : "pointer",
-                  boxShadow: launchMut.isPending ? "none" : "0 4px 12px rgba(124,58,237,.3)",
-                  fontFamily: "'DM Sans', sans-serif",
+                  boxShadow: "none",
+                  fontFamily: "inherit",
                   transition: "all .18s",
                 }}
               >
@@ -919,7 +912,7 @@ export default function EstimationPage() {
                   background: "white",
                   color: "#475569", border: "1.5px solid rgba(0,0,0,.1)",
                   fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  fontFamily: "'DM Sans', sans-serif",
+                  fontFamily: "inherit",
                 }}
               >
                 <Upload size={14} />
@@ -934,7 +927,7 @@ export default function EstimationPage() {
                   background: "white",
                   color: "#0891b2", border: "1.5px solid rgba(8,145,178,.25)",
                   fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  fontFamily: "'DM Sans', sans-serif",
+                  fontFamily: "inherit",
                 }}
               >
                 <FileSpreadsheet size={14} />
@@ -960,7 +953,7 @@ export default function EstimationPage() {
                   border: "none",
                   fontSize: 13, fontWeight: 700, cursor: batches.some(b => b.status === "DONE") ? "pointer" : "not-allowed",
                   boxShadow: batches.some(b => b.status === "DONE") ? "0 4px 12px rgba(124,58,237,.28)" : "none",
-                  fontFamily: "'DM Sans', sans-serif",
+                  fontFamily: "inherit",
                   transition: "all .18s",
                 }}
               >
@@ -977,9 +970,9 @@ export default function EstimationPage() {
 
           {/* Colonne gauche : liste des batchs */}
           <div className="ep-card" style={{
-            background: "white", borderRadius: 16,
+            background: "white", borderRadius: 10,
             border: "1px solid rgba(30,58,138,.08)",
-            boxShadow: "0 1px 3px rgba(30,58,138,.04)",
+            boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
             overflow: "hidden", display: "flex", flexDirection: "column",
           }}>
             <div style={{ padding: "14px 16px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1011,7 +1004,7 @@ export default function EstimationPage() {
                       key={b.id}
                       onClick={() => { setSelectedBatch(b); setResultPage(1); setFilterSource(""); setChosenSource({}); }}
                       style={{
-                        padding: "11px 12px", borderRadius: 12, marginBottom: 4,
+                        padding: "11px 12px", borderRadius: 10, marginBottom: 4,
                         cursor: "pointer", transition: "all .15s",
                         background: isSelected ? "#f0f4ff" : "transparent",
                         border: `1px solid ${isSelected ? "rgba(30,58,138,.2)" : "transparent"}`,
@@ -1020,7 +1013,7 @@ export default function EstimationPage() {
                       onMouseLeave={e => { if (!isSelected) (e.currentTarget as HTMLDivElement).style.background = "transparent"; }}
                     >
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 800, color: "#0f172a" }}>
+                        <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 14, fontWeight: 800, color: "#0f172a" }}>
                           {getMonthName(b.month)} {b.year}
                         </span>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1092,7 +1085,7 @@ export default function EstimationPage() {
 
             {!selectedBatch ? (
               <div className="ep-card" style={{
-                background: "white", borderRadius: 16,
+                background: "white", borderRadius: 10,
                 border: "1px solid rgba(30,58,138,.08)",
                 padding: "60px 24px", textAlign: "center",
                 color: "#94a3b8",
@@ -1108,14 +1101,14 @@ export default function EstimationPage() {
                   <div className="ep-card" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
                     {batchKpis.map(k => (
                       <div key={k.label} style={{
-                        background: "white", borderRadius: 14, padding: "14px 16px",
+                        background: "white", borderRadius: 10, padding: "14px 16px",
                         border: "1px solid rgba(30,58,138,.08)",
-                        boxShadow: "0 1px 3px rgba(30,58,138,.04)",
+                        boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
                       }}>
                         <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
                           {k.label}
                         </div>
-                        <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 22, fontWeight: 800, color: k.color }}>
+                        <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
                           {k.value}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
@@ -1130,7 +1123,7 @@ export default function EstimationPage() {
                 {/* Running state */}
                 {(selectedBatch.status === "RUNNING" || selectedBatch.status === "PENDING") && (
                   <div className="ep-card" style={{
-                    background: selectedBatch.bloque ? "#fff7ed" : "#eff6ff", borderRadius: 14,
+                    background: selectedBatch.bloque ? "#fff7ed" : "#eff6ff", borderRadius: 10,
                     border: `1px solid ${selectedBatch.bloque ? "#fed7aa" : "#bfdbfe"}`, padding: "16px 20px",
                     display: "flex", alignItems: "center", gap: 12,
                   }}>
@@ -1172,9 +1165,9 @@ export default function EstimationPage() {
                 {/* Résultats */}
                 {selectedBatch.status === "DONE" && (
                   <div className="ep-card" style={{
-                    background: "white", borderRadius: 16,
+                    background: "white", borderRadius: 10,
                     border: "1px solid rgba(30,58,138,.08)",
-                    boxShadow: "0 1px 3px rgba(30,58,138,.04)",
+                    boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
                     overflow: "hidden",
                   }}>
                     {/* Tab bar */}
@@ -1196,7 +1189,7 @@ export default function EstimationPage() {
                               fontSize: 12.5, fontWeight: 700, cursor: "pointer",
                               color: activeTab === tab.key ? "#7c3aed" : "#64748b",
                               borderBottom: activeTab === tab.key ? "2px solid #7c3aed" : "2px solid transparent",
-                              fontFamily: "'DM Sans', sans-serif",
+                              fontFamily: "inherit",
                               transition: "color .15s",
                             }}
                           >
@@ -1233,11 +1226,11 @@ export default function EstimationPage() {
                           style={{
                             display: "flex", alignItems: "center", gap: 6,
                             padding: "7px 14px", borderRadius: 9,
-                            background: exporting ? "#94a3b8" : "#7c3aed",
+                            background: exporting ? "#94a3b8" : "#0B1F4D",
                             color: "white", border: "none",
                             fontSize: 12, fontWeight: 700, cursor: exporting ? "not-allowed" : "pointer",
-                            boxShadow: exporting ? "none" : "0 4px 10px rgba(124,58,237,.25)",
-                            fontFamily: "'DM Sans', sans-serif",
+                            boxShadow: "none",
+                            fontFamily: "inherit",
                             transition: "all .15s",
                           }}
                         >
@@ -1256,9 +1249,9 @@ export default function EstimationPage() {
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse" }}>
                         <thead>
-                          <tr style={{ background: "#f8faff", borderBottom: "1px solid rgba(30,58,138,.07)" }}>
+                          <tr style={{ background: "#1F3864" }}>
                             {["Site", "Source", "Conso estimée", "Montant estimé", "Étape", "Historique H", "Erreur"].map(h => (
-                              <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".07em", whiteSpace: "nowrap" }}>
+                              <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontSize: 10.5, fontWeight: 700, color: "#fff", textTransform: "uppercase", letterSpacing: ".06em", whiteSpace: "nowrap" }}>
                                 {h}
                               </th>
                             ))}
@@ -1284,14 +1277,14 @@ export default function EstimationPage() {
                                 {/* Conso */}
                                 <td style={{ padding: "10px 14px", whiteSpace: "nowrap" }}>
                                   {r.conso_estimee_kwh
-                                    ? <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: "#0f172a" }}>{fmt.format(Math.round(Number(r.conso_estimee_kwh)))} kWh</span>
+                                    ? <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: "#0f172a" }}>{fmt.format(Math.round(Number(r.conso_estimee_kwh)))} kWh</span>
                                     : <span style={{ color: "#94a3b8" }}>—</span>
                                   }
                                 </td>
                                 {/* Montant */}
                                 <td style={{ padding: "10px 14px", whiteSpace: "nowrap" }}>
                                   {r.montant_estime
-                                    ? <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 13, fontWeight: 800, color: "#7c3aed" }}>{money(r.montant_estime)}</span>
+                                    ? <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: "#7c3aed" }}>{money(r.montant_estime)}</span>
                                     : <span style={{ color: "#94a3b8" }}>—</span>
                                   }
                                 </td>
@@ -1387,7 +1380,7 @@ export default function EstimationPage() {
         <DialogContent
           className="p-0 gap-0 border-0"
           style={{
-            background: "white", borderRadius: 24, padding: 32,
+            background: "white", borderRadius: 10, padding: 32,
             maxWidth: 500, width: "100%",
             boxShadow: "0 32px 80px rgba(0,0,0,.22)",
           }}
@@ -1414,7 +1407,7 @@ export default function EstimationPage() {
                   onClick={() => importInputRef.current?.click()}
                   style={{
                     border: `2px dashed ${importFile ? "rgba(5,150,105,.4)" : "rgba(124,58,237,.2)"}`,
-                    borderRadius: 16, padding: "28px 20px", textAlign: "center",
+                    borderRadius: 10, padding: "28px 20px", textAlign: "center",
                     cursor: "pointer",
                     background: importFile ? "rgba(5,150,105,.03)" : "rgba(248,250,252,1)",
                     marginBottom: 16,
@@ -1449,7 +1442,7 @@ export default function EstimationPage() {
  
                 {/* Déroulé */}
                 <div style={{
-                  padding: "10px 14px", borderRadius: 12, marginBottom: 14,
+                  padding: "10px 14px", borderRadius: 10, marginBottom: 14,
                   background: "rgba(124,58,237,.05)",
                   border: "1px solid rgba(124,58,237,.12)",
                   fontSize: 11.5, color: "#5b21b6", lineHeight: 1.55,
@@ -1474,7 +1467,7 @@ export default function EstimationPage() {
  
                 {importing && importPct === 100 && (
                   <div style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8,
-                    padding: "10px 14px", borderRadius: 12,
+                    padding: "10px 14px", borderRadius: 10,
                     background: "rgba(124,58,237,.05)", border: "1px solid rgba(124,58,237,.12)" }}>
                     <Loader2 size={14} color="#7c3aed" style={{ animation: "spin 1s linear infinite" }}/>
                     <span style={{ fontSize: 12.5, color: "#7c3aed", fontWeight: 600 }}>
@@ -1484,7 +1477,7 @@ export default function EstimationPage() {
                 )}
  
                 {importError && (
-                  <div style={{ padding: "10px 14px", borderRadius: 12, marginBottom: 14,
+                  <div style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 14,
                     background: "rgba(220,38,38,.07)", border: "1px solid rgba(220,38,38,.15)",
                     fontSize: 12.5, color: "#dc2626", fontWeight: 500 }}>
                     ⚠ {importError}
@@ -1493,7 +1486,7 @@ export default function EstimationPage() {
  
                 <div style={{ display: "flex", gap: 10 }}>
                   <button onClick={() => setShowImport(false)} disabled={importing}
-                    style={{ flex: 1, padding: "9px 0", borderRadius: 12,
+                    style={{ flex: 1, padding: "9px 0", borderRadius: 10,
                       border: "1.5px solid rgba(0,0,0,.1)", background: "white",
                       fontSize: 13, fontWeight: 600, color: "#374151",
                       cursor: importing ? "not-allowed" : "pointer" }}>
@@ -1502,8 +1495,8 @@ export default function EstimationPage() {
                   <button
                     disabled={!importFile || importing}
                     onClick={handleImportHistory}
-                    style={{ flex: 2, padding: "9px 0", borderRadius: 12, border: "none",
-                      background: importFile && !importing ? "#7c3aed" : "rgba(124,58,237,.25)",
+                    style={{ flex: 2, padding: "9px 0", borderRadius: 10, border: "none",
+                      background: importFile && !importing ? "#0B1F4D" : "rgba(11,31,77,.25)",
                       fontSize: 13, fontWeight: 600, color: "white",
                       cursor: importFile && !importing ? "pointer" : "not-allowed",
                       display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
@@ -1535,12 +1528,12 @@ export default function EstimationPage() {
                       <div key={s.label} style={{ padding: "8px 10px", borderRadius: 10,
                         background: "rgba(0,0,0,.03)", border: "1px solid rgba(0,0,0,.06)" }}>
                         <div style={{ fontSize: 18, fontWeight: 800, color: s.color,
-                          fontFamily: "'Outfit', sans-serif" }}>{s.value.toLocaleString("fr-FR")}</div>
+                          fontVariantNumeric: "tabular-nums" }}>{s.value.toLocaleString("fr-FR")}</div>
                         <div style={{ fontSize: 10.5, fontWeight: 600, color: "#94a3b8" }}>{s.label}</div>
                       </div>
                     ))}
                   </div>
-                  <div role="status" style={{ padding: "10px 14px", borderRadius: 12, textAlign: "left",
+                  <div role="status" style={{ padding: "10px 14px", borderRadius: 10, textAlign: "left",
                     background: "rgba(37,99,235,.06)", border: "1px solid rgba(37,99,235,.15)",
                     fontSize: 12.5, color: "#1e40af" }}>
                     {importResult.relaunched.already_running
@@ -1549,8 +1542,8 @@ export default function EstimationPage() {
                   </div>
                 </div>
                 <button onClick={() => setShowImport(false)}
-                  style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none",
-                    background: "#7c3aed", fontSize: 13, fontWeight: 600, color: "white",
+                  style={{ width: "100%", padding: "10px 0", borderRadius: 10, border: "none",
+                    background: "#0B1F4D", fontSize: 13, fontWeight: 600, color: "white",
                     cursor: "pointer" }}>
                   Voir la comparaison
                 </button>
@@ -1566,7 +1559,7 @@ export default function EstimationPage() {
           <DialogContent
             className="p-0 gap-0 border-0"
             style={{
-              background: "white", borderRadius: 24, padding: 32,
+              background: "white", borderRadius: 10, padding: 32,
               maxWidth: 500, width: "100%",
               boxShadow: "0 32px 80px rgba(0,0,0,.22)",
             }}
@@ -1590,7 +1583,7 @@ export default function EstimationPage() {
                   onClick={() => externalImportInputRef.current?.click()}
                   style={{
                     border: `2px dashed ${externalImportFile ? "rgba(8,145,178,.4)" : "rgba(8,145,178,.2)"}`,
-                    borderRadius: 16, padding: "28px 20px", textAlign: "center",
+                    borderRadius: 10, padding: "28px 20px", textAlign: "center",
                     cursor: "pointer",
                     background: externalImportFile ? "rgba(8,145,178,.03)" : "#f8fafc",
                     marginBottom: 16,
@@ -1624,7 +1617,7 @@ export default function EstimationPage() {
                 </div>
 
                 <div style={{
-                  padding: "10px 14px", borderRadius: 12, marginBottom: 14,
+                  padding: "10px 14px", borderRadius: 10, marginBottom: 14,
                   background: "rgba(8,145,178,.05)",
                   border: "1px solid rgba(8,145,178,.15)",
                   fontSize: 11.5, color: "#0e7490",
@@ -1634,7 +1627,7 @@ export default function EstimationPage() {
                 </div>
 
                 {externalImportError && (
-                  <div style={{ padding: "10px 14px", borderRadius: 12, marginBottom: 14,
+                  <div style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 14,
                     background: "rgba(220,38,38,.07)", border: "1px solid rgba(220,38,38,.15)",
                     fontSize: 12.5, color: "#dc2626", fontWeight: 500 }}>
                     ⚠ {externalImportError}
@@ -1643,7 +1636,7 @@ export default function EstimationPage() {
 
                 <div style={{ display: "flex", gap: 10 }}>
                   <button onClick={() => setShowExternalImport(false)} disabled={externalImporting}
-                    style={{ flex: 1, padding: "9px 0", borderRadius: 12,
+                    style={{ flex: 1, padding: "9px 0", borderRadius: 10,
                       border: "1.5px solid rgba(0,0,0,.1)", background: "white",
                       fontSize: 13, fontWeight: 600, color: "#374151",
                       cursor: externalImporting ? "not-allowed" : "pointer" }}>
@@ -1652,7 +1645,7 @@ export default function EstimationPage() {
                   <button
                     disabled={!externalImportFile || externalImporting}
                     onClick={handleExternalImport}
-                    style={{ flex: 2, padding: "9px 0", borderRadius: 12, border: "none",
+                    style={{ flex: 2, padding: "9px 0", borderRadius: 10, border: "none",
                       background: externalImportFile && !externalImporting ? "#0891b2" : "rgba(8,145,178,.25)",
                       fontSize: 13, fontWeight: 600, color: "white",
                       cursor: externalImportFile && !externalImporting ? "pointer" : "not-allowed",
@@ -1678,7 +1671,7 @@ export default function EstimationPage() {
                   </p>
                 </div>
                 <button onClick={() => { setShowExternalImport(false); setActiveTab("comparaison"); }}
-                  style={{ width: "100%", padding: "10px 0", borderRadius: 12, border: "none",
+                  style={{ width: "100%", padding: "10px 0", borderRadius: 10, border: "none",
                     background: "#0891b2", fontSize: 13, fontWeight: 600, color: "white",
                     cursor: "pointer" }}>
                   Voir la comparaison

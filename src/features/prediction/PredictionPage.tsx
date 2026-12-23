@@ -53,6 +53,7 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "@/services/api";
+import { FT } from "@/features/fuel-tracking/theme";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // API types + helper
@@ -278,8 +279,8 @@ const C = {
   rose: { main: "#DB2777", light: "#FCE7F3", dark: "#9D174D" },
 };
 
-const HDR = "linear-gradient(135deg,#010E2A 0%,#032566 54%,#0A3D96 100%)";
-const PAGE_BG = "linear-gradient(180deg,#F8FAFC 0%,#EEF4FF 100%)";
+const HDR = FT.headerGrad;   // dégradé des écrans Fuel (23/12/2026)
+const PAGE_BG = "transparent";
 const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -418,7 +419,7 @@ function HelpTip({ text, light = false }: { text: string; light?: boolean }) {
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
-    <div style={{ background: "rgba(255,255,255,.94)", border: `1px solid ${C.slate[200]}`, borderRadius: 20, boxShadow: "0 18px 45px rgba(15,23,42,.07)", overflow: "hidden", ...style }}>
+    <div style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, boxShadow: FT.shadow, overflow: "hidden", ...style }}>
       {children}
     </div>
   );
@@ -428,7 +429,7 @@ function SectionTitle({ icon, title, subtitle, right }: { icon: ReactNode; title
   return (
     <div style={{ padding: "16px 18px", borderBottom: `1px solid ${C.slate[100]}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ width: 36, height: 36, borderRadius: 13, background: C.blue[50], color: C.blue[700], display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</div>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: C.blue[50], color: C.blue[700], display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</div>
         <div>
           <div style={{ fontSize: 15, fontWeight: 950, color: C.blue[950], letterSpacing: "-.02em" }}>{title}</div>
           {subtitle ? <div style={{ fontSize: 11.5, color: C.slate[500], marginTop: 2 }}>{subtitle}</div> : null}
@@ -441,7 +442,7 @@ function SectionTitle({ icon, title, subtitle, right }: { icon: ReactNode; title
 
 function KpiCard({ label, value, sub, icon, accent, help, danger }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string; help?: string; danger?: boolean }) {
   return (
-    <div style={{ position: "relative", overflow: "hidden", borderRadius: 18, background: "rgba(255,255,255,.09)", border: "1px solid rgba(255,255,255,.14)", padding: "15px 16px", minHeight: 92, boxShadow: "inset 0 1px 0 rgba(255,255,255,.12)" }}>
+    <div style={{ position: "relative", overflow: "hidden", borderRadius: 10, background: "rgba(255,255,255,.09)", border: "1px solid rgba(255,255,255,.14)", padding: "15px 16px", minHeight: 92, boxShadow: "inset 0 1px 0 rgba(255,255,255,.12)" }}>
       <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 90% 12%,${accent}33,transparent 32%)` }} />
       <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12 }}>
         <div style={{ minWidth: 0 }}>
@@ -452,7 +453,7 @@ function KpiCard({ label, value, sub, icon, accent, help, danger }: { label: str
           <div style={{ fontSize: 22, fontWeight: 950, color: danger ? "#FCA5A5" : "#fff", marginTop: 8, letterSpacing: "-.03em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
           {sub ? <div style={{ fontSize: 11, color: "rgba(255,255,255,.48)", marginTop: 4 }}>{sub}</div> : null}
         </div>
-        <div style={{ width: 38, height: 38, borderRadius: 14, background: "rgba(255,255,255,.10)", color: accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
+        <div style={{ width: 38, height: 38, borderRadius: 10, background: "rgba(255,255,255,.10)", color: accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
       </div>
       <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: `linear-gradient(90deg,${accent},transparent)` }} />
     </div>
@@ -462,7 +463,7 @@ function KpiCard({ label, value, sub, icon, accent, help, danger }: { label: str
 function EmptyState({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div style={{ padding: 58, textAlign: "center", color: C.slate[500] }}>
-      <div style={{ width: 56, height: 56, borderRadius: 18, background: C.slate[100], margin: "0 auto 14px", display: "flex", alignItems: "center", justifyContent: "center", color: C.slate[400] }}>
+      <div style={{ width: 56, height: 56, borderRadius: 10, background: C.slate[100], margin: "0 auto 14px", display: "flex", alignItems: "center", justifyContent: "center", color: C.slate[400] }}>
         <Search size={23} />
       </div>
       <div style={{ fontSize: 15, fontWeight: 950, color: C.slate[700] }}>{title}</div>
@@ -501,7 +502,7 @@ function PeriodSelect({ startKey, endKey, onChange }: { startKey: number; endKey
 function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div style={{ background: "#fff", border: `1px solid ${C.slate[200]}`, borderRadius: 14, padding: "10px 12px", boxShadow: "0 16px 40px rgba(15,23,42,.14)", minWidth: 220 }}>
+    <div style={{ background: "#fff", border: `1px solid ${C.slate[200]}`, borderRadius: 10, padding: "10px 12px", boxShadow: "0 16px 40px rgba(15,23,42,.14)", minWidth: 220 }}>
       <div style={{ fontSize: 12, fontWeight: 950, color: C.blue[950], marginBottom: 8 }}>{label}</div>
       <div style={{ display: "grid", gap: 6 }}>
         {payload.filter((p: any) => p.value !== null && p.value !== undefined).map((p: any) => {
@@ -700,7 +701,7 @@ export default function PredictionForecastPage() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: PAGE_BG, color: C.slate[800] }}>
+    <div style={{ background: PAGE_BG, color: C.slate[800] }}>
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes fadeUp { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
@@ -708,15 +709,15 @@ export default function PredictionForecastPage() {
         .pred-input::placeholder { color: rgba(255,255,255,.45); }
       `}</style>
 
-      <div style={{ background: HDR, color: "#fff", padding: "22px 24px 18px", boxShadow: "0 18px 45px rgba(1,14,42,.24)" }}>
+      <div style={{ background: HDR, color: "#fff", padding: "14px 18px", borderRadius: FT.radius, boxShadow: FT.shadow }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
           <div>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 9px", background: "rgba(255,255,255,.10)", border: "1px solid rgba(255,255,255,.14)", borderRadius: 999, fontSize: 11, fontWeight: 950, color: "rgba(255,255,255,.72)" }}>
               <Sparkles size={13} /> Module prédiction · Conso intelligente
             </div>
-            <h1 style={{ margin: "12px 0 4px", fontSize: 28, lineHeight: 1.1, letterSpacing: "-.04em", fontWeight: 950 }}>
+            <h2 style={{ margin: "8px 0 2px", fontSize: 16, lineHeight: 1.25, fontWeight: 800 }}>
               Prévision consommation, météo & événements
-            </h1>
+            </h2>
             <div style={{ fontSize: 13, color: "rgba(255,255,255,.62)", maxWidth: 900 }}>
               Prévision hybride basée sur l’historique factures, eFMS, estimations, météo, saisonnalité annuelle et événements mensuels.
             </div>
@@ -874,7 +875,7 @@ export default function PredictionForecastPage() {
         {showHelp ? (
           <Card style={{ animation: "fadeUp .22s ease-out" }}>
             <div style={{ padding: "14px 16px", display: "flex", alignItems: "flex-start", gap: 13 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 14, background: C.blue[50], color: C.blue[700], display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Info size={19} /></div>
+              <div style={{ width: 38, height: 38, borderRadius: 10, background: C.blue[50], color: C.blue[700], display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Info size={19} /></div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
                   <div>
@@ -898,7 +899,7 @@ export default function PredictionForecastPage() {
         ) : null}
 
         {error ? (
-          <div style={{ padding: "14px 16px", borderRadius: 16, background: C.nok.light, border: `1px solid ${C.nok.mid}`, color: C.nok.dark, display: "flex", alignItems: "center", gap: 10, fontSize: 13, fontWeight: 800 }}>
+          <div style={{ padding: "14px 16px", borderRadius: 10, background: C.nok.light, border: `1px solid ${C.nok.mid}`, color: C.nok.dark, display: "flex", alignItems: "center", gap: 10, fontSize: 13, fontWeight: 800 }}>
             <AlertCircle size={18} /> {error}
           </div>
         ) : null}
@@ -988,7 +989,7 @@ export default function PredictionForecastPage() {
               </table>
 
               {bulkData.errors.length ? (
-                <div style={{ marginTop: 12, padding: 12, borderRadius: 14, background: C.warn.light, color: C.warn.dark, fontSize: 12 }}>
+                <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: C.warn.light, color: C.warn.dark, fontSize: 12 }}>
                   {bulkData.errors.length} site(s) non traités. Les détails sont disponibles dans l’export Excel.
                 </div>
               ) : null}
@@ -1040,7 +1041,7 @@ function HelpBox({ tone, icon, title, text }: { tone: "blue" | "cyan" | "warn" |
     warn: { bg: C.warn.light, color: C.warn.dark, border: C.warn.mid },
     purple: { bg: C.purple.light, color: C.purple.dark, border: "#DDD6FE" },
   }[tone];
-  return <div style={{ padding: 12, borderRadius: 14, background: map.bg, border: `1px solid ${map.border}` }}><div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 950, color: map.color }}>{icon} {title}</div><div style={{ fontSize: 11.5, color: map.color, marginTop: 5, lineHeight: 1.45 }}>{text}</div></div>;
+  return <div style={{ padding: 12, borderRadius: 10, background: map.bg, border: `1px solid ${map.border}` }}><div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 950, color: map.color }}>{icon} {title}</div><div style={{ fontSize: 11.5, color: map.color, marginTop: 5, lineHeight: 1.45 }}>{text}</div></div>;
 }
 
 function ForecastTab({ data, chartData, nextPrediction }: { data: PredictionResponse; chartData: any[]; nextPrediction: PredictionMonth | null }) {
@@ -1082,7 +1083,7 @@ function ForecastTab({ data, chartData, nextPrediction }: { data: PredictionResp
           <SectionTitle icon={<MapPin size={18} />} title="Événements détectés" subtitle="Sur la période prédite" />
           <div style={{ padding: 14, display: "grid", gap: 8, maxHeight: 280, overflow: "auto" }}>
             {data.predictions.flatMap((p) => (p.events || []).map((e) => ({ ...e, period: p.period }))).length ? data.predictions.flatMap((p) => (p.events || []).map((e) => ({ ...e, period: p.period }))).map((e, i) => (
-              <div key={`${e.name}-${e.period}-${i}`} style={{ padding: "10px 11px", borderRadius: 14, background: C.warn.light, border: `1px solid ${C.warn.mid}` }}>
+              <div key={`${e.name}-${e.period}-${i}`} style={{ padding: "10px 11px", borderRadius: 10, background: C.warn.light, border: `1px solid ${C.warn.mid}` }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
                   <strong style={{ color: C.warn.dark, fontSize: 12 }}>{cleanEventName(e.name)}</strong>
                   <span style={{ color: C.slate[500], fontSize: 11, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{e.period}</span>
@@ -1113,7 +1114,7 @@ function NextMonthCard({ p }: { p: PredictionMonth }) {
       </div>
 
       {p.is_partial_month ? (
-        <div style={{ padding: 12, borderRadius: 15, background: C.cyan.light, border: "1px solid #A5F3FC" }}>
+        <div style={{ padding: 12, borderRadius: 10, background: C.cyan.light, border: "1px solid #A5F3FC" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, fontWeight: 900, color: C.cyan.dark }}>
             <span>Mois partiel</span>
             <span>{p.observed_days || 0}j observés · {p.remaining_days || 0}j restants</span>
@@ -1137,7 +1138,7 @@ function NextMonthCard({ p }: { p: PredictionMonth }) {
 }
 
 function MiniMetric({ label, value, icon, color }: { label: string; value: string; icon: ReactNode; color: string }) {
-  return <div style={{ padding: 11, borderRadius: 14, background: C.slate[50], border: `1px solid ${C.slate[200]}` }}><div style={{ display: "flex", alignItems: "center", gap: 6, color, fontSize: 11, fontWeight: 950 }}>{icon} {label}</div><div style={{ marginTop: 5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontWeight: 950, color: C.slate[800], fontSize: 12 }}>{value}</div></div>;
+  return <div style={{ padding: 11, borderRadius: 10, background: C.slate[50], border: `1px solid ${C.slate[200]}` }}><div style={{ display: "flex", alignItems: "center", gap: 6, color, fontSize: 11, fontWeight: 950 }}>{icon} {label}</div><div style={{ marginTop: 5, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontWeight: 950, color: C.slate[800], fontSize: 12 }}>{value}</div></div>;
 }
 
 function DetailsTab({ predictions }: { predictions: PredictionMonth[] }) {
@@ -1237,7 +1238,7 @@ function FactorsTab({ predictions, historic }: { predictions: PredictionMonth[];
         <SectionTitle icon={<Sparkles size={18} />} title="Explications par mois" subtitle="Pourquoi le modèle prédit cette valeur" />
         <div style={{ padding: 14, display: "grid", gap: 10, maxHeight: 350, overflow: "auto" }}>
           {predictions.map((p) => (
-            <div key={p.period} style={{ padding: 12, borderRadius: 15, background: "#fff", border: `1px solid ${C.slate[200]}` }}>
+            <div key={p.period} style={{ padding: 12, borderRadius: 10, background: "#fff", border: `1px solid ${C.slate[200]}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
                 <strong style={{ color: C.blue[800], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{p.period}</strong>
                 <Badge tone={p.marge_ok ? "ok" : "nok"}>{fmtKwh(p.conso_pred)}</Badge>
@@ -1267,7 +1268,7 @@ function FactorsTab({ predictions, historic }: { predictions: PredictionMonth[];
 }
 
 function Th({ children, right, center }: { children: ReactNode; right?: boolean; center?: boolean }) {
-  return <th style={{ position: "sticky", top: 0, zIndex: 5, padding: "10px 12px", background: C.blue[900], color: "rgba(255,255,255,.88)", fontSize: 10, fontWeight: 950, textTransform: "uppercase", letterSpacing: ".08em", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.blue[700]}`, whiteSpace: "nowrap" }}>{children}</th>;
+  return <th style={{ position: "sticky", top: 0, zIndex: 5, padding: "10px 12px", background: "#1F3864", color: "#fff", fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".08em", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.blue[700]}`, whiteSpace: "nowrap" }}>{children}</th>;
 }
 
 function Td({ children, right, center }: { children: ReactNode; right?: boolean; center?: boolean }) {

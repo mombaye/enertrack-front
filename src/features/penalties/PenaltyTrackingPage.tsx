@@ -101,7 +101,7 @@ function Badge({
 }) {
   const styles = {
     default: "border-slate-200 bg-slate-50 text-slate-600",
-    blue: "border-blue-100 bg-blue-50 text-blue-900",
+    blue: "border-blue-100 bg-blue-50 text-[#0B1F4D]",
     red: "border-red-100 bg-red-50 text-red-700",
     amber: "border-amber-100 bg-amber-50 text-amber-700",
     green: "border-emerald-100 bg-emerald-50 text-emerald-700",
@@ -130,20 +130,20 @@ function KpiCard({
   tone?: "blue" | "red" | "amber" | "green";
 }) {
   const styles = {
-    blue: "bg-blue-50 text-blue-900",
+    blue: "bg-blue-50 text-[#0B1F4D]",
     red: "bg-red-50 text-red-700",
     amber: "bg-amber-50 text-amber-700",
     green: "bg-emerald-50 text-emerald-700",
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-[10px] border border-slate-200 border-l-4 border-l-[#1A56C4] bg-white px-4 py-3 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
             {label}
           </p>
-          <p className="mt-1.5 text-[22px] font-extrabold tracking-tight text-slate-950">
+          <p className="mt-1.5 text-[22px] font-extrabold tabular-nums text-[#0B1F4D]">
             {value}
           </p>
           {helper ? (
@@ -273,20 +273,20 @@ export default function PenaltyTrackingPage() {
   const totalImpact = totalCosphiPenalty + totalPenalty - totalCosphiBonus;
 
   return (
-    <div className="min-h-screen bg-[#F5F7FB] px-4 py-4 lg:px-6">
+    <div className="bg-[#F5F7FA]">
       <div className="mx-auto max-w-[1540px] space-y-4">
         {/* Header */}
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-5 p-5 xl:flex-row xl:items-center xl:justify-between">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-900">
+              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#0B1F4D]">
                 <ShieldAlert size={14} />
                 Module dédié
               </div>
 
-              <h1 className="mt-3 text-[26px] font-extrabold tracking-tight text-blue-900">
+              <h2 className="mt-2 text-[17px] font-extrabold text-[#0B1220]">
                 Suivi Pénalités
-              </h1>
+              </h2>
 
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
                 Analyse des bonus/malus Cos Phi et des pénalités Prime Fixe par site, contrat et mois.
@@ -295,7 +295,7 @@ export default function PenaltyTrackingPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 xl:w-[420px]">
-              <div className="rounded-2xl bg-blue-900 px-4 py-3 text-white">
+              <div className="rounded-[10px] bg-[#0B1F4D] px-4 py-3 text-white">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-100">
                   Impact total
                 </p>
@@ -305,7 +305,7 @@ export default function PenaltyTrackingPage() {
                 <p className="text-xs text-blue-100">sur la période</p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-4 py-3">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                   Sites impactés
                 </p>
@@ -319,7 +319,7 @@ export default function PenaltyTrackingPage() {
         </div>
 
         {/* Filters */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <SectionTitle
               title="Filtres d’analyse"
@@ -392,7 +392,7 @@ export default function PenaltyTrackingPage() {
 
               <button
                 onClick={() => q.refetch()}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-900 px-4 text-sm font-extrabold text-white transition hover:bg-blue-800"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0B1F4D] px-4 text-sm font-extrabold text-white transition hover:bg-blue-800"
               >
                 {q.isFetching ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -442,7 +442,7 @@ export default function PenaltyTrackingPage() {
 
         {/* Top cards */}
         {topRows.length > 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 md:flex-row md:items-center md:justify-between">
               <SectionTitle
                 title="Top impacts"
@@ -459,7 +459,7 @@ export default function PenaltyTrackingPage() {
               {topRows.map((row, idx) => (
                 <div
                   key={`${row.period}-${row.site_id}-${row.numero_compte_contrat}-${idx}`}
-                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                  className="rounded-[10px] border border-slate-200 bg-slate-50 p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -473,7 +473,7 @@ export default function PenaltyTrackingPage() {
                     <Badge tone="blue">{row.period}</Badge>
                   </div>
 
-                  <p className="mt-4 text-xl font-extrabold text-blue-900">
+                  <p className="mt-4 text-xl font-extrabold text-[#0B1F4D]">
                     {money(row.total_penalty)} FCFA
                   </p>
 
@@ -499,7 +499,7 @@ export default function PenaltyTrackingPage() {
         )}
 
         {/* Results */}
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 xl:flex-row xl:items-center xl:justify-between">
             <SectionTitle
               title="Détail des sites impactés"
@@ -518,7 +518,7 @@ export default function PenaltyTrackingPage() {
                     onClick={() => setSortBy(key as "total" | "cosphi" | "penalty")}
                     className={`h-8 rounded-lg px-3 text-xs font-extrabold transition ${
                       sortBy === key
-                        ? "bg-blue-900 text-white shadow-sm"
+                        ? "bg-[#0B1F4D] text-white shadow-sm"
                         : "text-slate-600 hover:bg-white"
                     }`}
                   >
@@ -545,13 +545,13 @@ export default function PenaltyTrackingPage() {
           {q.isLoading ? (
             <div className="flex min-h-[260px] items-center justify-center">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-                <Loader2 size={18} className="animate-spin text-blue-900" />
+                <Loader2 size={18} className="animate-spin text-[#0B1F4D]" />
                 Chargement des pénalités...
               </div>
             </div>
           ) : rows.length === 0 ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+              <div className="flex h-12 w-12 items-center justify-center rounded-[10px] bg-slate-100 text-slate-500">
                 <SlidersHorizontal size={20} />
               </div>
               <h3 className="mt-4 text-base font-extrabold text-slate-950">
@@ -564,8 +564,8 @@ export default function PenaltyTrackingPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1180px]">
-                <thead className="bg-slate-50">
-                  <tr className="text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                <thead className="bg-[#1F3864]">
+                  <tr className="text-left text-[11px] font-bold uppercase tracking-[0.08em] text-white">
                     <th className="border-b border-slate-200 px-4 py-3">Mois</th>
                     <th className="border-b border-slate-200 px-4 py-3">Site</th>
                     <th className="border-b border-slate-200 px-4 py-3">Contrat</th>
@@ -635,7 +635,7 @@ export default function PenaltyTrackingPage() {
                           </span>
                         </td>
 
-                        <td className="border-b border-slate-200 px-4 py-3 text-right font-extrabold text-blue-900">
+                        <td className="border-b border-slate-200 px-4 py-3 text-right font-extrabold text-[#0B1F4D]">
                           {money(row.total_penalty)}
                         </td>
 

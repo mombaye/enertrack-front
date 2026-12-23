@@ -79,7 +79,7 @@ function Badge({
 }) {
   const styles = {
     default: "border-slate-200 bg-slate-50 text-slate-600",
-    blue: "border-blue-100 bg-blue-50 text-blue-900",
+    blue: "border-blue-100 bg-blue-50 text-[#0B1F4D]",
     green: "border-emerald-100 bg-emerald-50 text-emerald-700",
     amber: "border-amber-100 bg-amber-50 text-amber-700",
     red: "border-red-100 bg-red-50 text-red-700",
@@ -108,19 +108,19 @@ function KpiCard({
   tone?: "blue" | "green" | "slate";
 }) {
   const iconStyles = {
-    blue: "bg-blue-50 text-blue-900",
+    blue: "bg-blue-50 text-[#0B1F4D]",
     green: "bg-emerald-50 text-emerald-700",
     slate: "bg-slate-100 text-slate-600",
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-[10px] border border-slate-200 border-l-4 border-l-[#1A56C4] bg-white px-4 py-3 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
             {label}
           </p>
-          <p className="mt-1.5 text-[22px] font-extrabold tracking-tight text-slate-950">
+          <p className="mt-1.5 text-[22px] font-extrabold tabular-nums text-[#0B1F4D]">
             {value}
           </p>
           {helper ? (
@@ -385,20 +385,20 @@ export default function OptimizationPage() {
 
 
   return (
-    <div className="min-h-screen bg-[#F5F7FB] px-4 py-4 lg:px-6">
+    <div className="bg-[#F5F7FA]">
       <div className="space-y-4">
         {/* Header */}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-900">
+              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#0B1F4D]">
                 <ShieldCheck size={14} />
                 Module 3
               </div>
 
-              <h1 className="mt-3 text-[26px] font-extrabold tracking-tight text-blue-900">
+              <h2 className="mt-2 text-[17px] font-extrabold text-[#0B1220]">
                 Optimisation Puissance & Tarif
-              </h1>
+              </h2>
 
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
                 Analyse globale du parc éligible, identification des contrats à
@@ -408,7 +408,7 @@ export default function OptimizationPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:w-[360px]">
-              <div className="rounded-2xl bg-blue-900 px-4 py-3 text-white">
+              <div className="rounded-[10px] bg-[#0B1F4D] px-4 py-3 text-white">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-100">
                   Dernier batch
                 </p>
@@ -420,7 +420,7 @@ export default function OptimizationPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-4 py-3">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                   Dernier calcul
                 </p>
@@ -437,7 +437,7 @@ export default function OptimizationPage() {
 
        
         {/* Launch */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="grid gap-5 xl:grid-cols-[1fr_auto] xl:items-start">
             <div className="pt-5 xl:pt-6">
               <SectionTitle
@@ -482,7 +482,7 @@ export default function OptimizationPage() {
                   onClick={() => setEligibleOnly((v) => !v)}
                   className={`h-11 w-full rounded-xl border px-3 text-sm font-bold transition ${
                     eligibleOnly
-                      ? "border-blue-900 bg-blue-900 text-white"
+                      ? "border-blue-900 bg-[#0B1F4D] text-white"
                       : "border-slate-200 bg-slate-50 text-slate-700"
                   }`}
                 >
@@ -498,7 +498,7 @@ export default function OptimizationPage() {
                 <button
                   onClick={() => runMutation.mutate()}
                   disabled={runMutation.isPending}
-                  className="h-11 w-full rounded-xl bg-blue-900 px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="h-11 w-full rounded-xl bg-[#0B1F4D] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span className="flex items-center justify-center gap-2">
                     {runMutation.isPending ? (
@@ -566,7 +566,7 @@ export default function OptimizationPage() {
 
         {/* Top opportunities */}
         {topRows.length > 0 ? (
-          <div className="rounded-2xl border border-emerald-100 bg-white shadow-sm">
+          <div className="rounded-[10px] border border-emerald-100 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4">
               <SectionTitle
                 title="Top opportunités"
@@ -582,7 +582,7 @@ export default function OptimizationPage() {
               {topRows.map((row) => (
                 <div
                   key={row.id}
-                  className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4"
+                  className="rounded-[10px] border border-emerald-100 bg-emerald-50/60 p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -615,7 +615,7 @@ export default function OptimizationPage() {
                     </div>
                     <div>
                       <p className="text-slate-400">Optim.</p>
-                      <p className="font-bold text-blue-900">
+                      <p className="font-bold text-[#0B1F4D]">
                         {num(row.ps_optimized, 1)}
                       </p>
                     </div>
@@ -627,7 +627,7 @@ export default function OptimizationPage() {
         ) : null}
 
         {/* Results */}
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 xl:flex-row xl:items-center xl:justify-between">
             <SectionTitle
               title="Résultats de l’optimisation puissance & tarif"
@@ -651,7 +651,7 @@ export default function OptimizationPage() {
                     }}
                     className={`rounded-xl px-3 py-2 text-xs font-extrabold transition ${
                       viewMode === key
-                        ? "bg-blue-900 text-white shadow-sm"
+                        ? "bg-[#0B1F4D] text-white shadow-sm"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
@@ -705,7 +705,7 @@ export default function OptimizationPage() {
 
           {!latestBatch?.id ? (
             <div className="flex min-h-[240px] flex-col items-center justify-center px-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-900">
+              <div className="flex h-12 w-12 items-center justify-center rounded-[10px] bg-blue-50 text-[#0B1F4D]">
                 <Target size={20} />
               </div>
               <h3 className="mt-4 text-base font-extrabold text-slate-950">
@@ -718,7 +718,7 @@ export default function OptimizationPage() {
           ) : resultsQuery.isLoading ? (
             <div className="flex min-h-[240px] items-center justify-center">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-600">
-                <Loader2 size={18} className="animate-spin text-blue-900" />
+                <Loader2 size={18} className="animate-spin text-[#0B1F4D]" />
                 Chargement des résultats...
               </div>
             </div>
@@ -736,8 +736,8 @@ export default function OptimizationPage() {
             <>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1220px]">
-                  <thead className="bg-slate-50">
-                    <tr className="text-left text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                  <thead className="bg-[#1F3864]">
+                    <tr className="text-left text-[11px] font-bold uppercase tracking-[0.08em] text-white">
                       <th className="border-b border-slate-200 px-4 py-3">
                         Contrat
                       </th>
@@ -818,7 +818,7 @@ export default function OptimizationPage() {
                             {num(row.pmax_avg, 1)}
                           </td>
 
-                          <td className="border-b border-slate-200 px-4 py-3 text-right font-extrabold text-blue-900">
+                          <td className="border-b border-slate-200 px-4 py-3 text-right font-extrabold text-[#0B1F4D]">
                             {num(row.ps_optimized, 1)}
                           </td>
 
@@ -897,7 +897,7 @@ export default function OptimizationPage() {
         </div>
 
         {latestBatch?.status === "FAILED" || latestBatch?.error_message ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
+          <div className="rounded-[10px] border border-red-200 bg-red-50 p-4">
             <div className="flex items-start gap-3">
               <AlertTriangle size={18} className="mt-0.5 text-red-600" />
               <div>
