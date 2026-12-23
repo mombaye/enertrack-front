@@ -1,7 +1,8 @@
 // Pilotage Grid — la partie choisie dans la barre latérale s'affiche à droite. Sections natives (React + calculs serveur) ; les autres
 // utilisent provisoirement l'interface d'origine alimentée par la base.
 import { useCallback, useMemo, useState } from "react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { fusionDe } from "@/layouts/fusions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Upload } from "lucide-react";
 import { FT } from "@/features/fuel-tracking/theme";
@@ -14,6 +15,9 @@ import { StateBox } from "./PgUi";
 import { DATASET_KEYS, DATASET_LABELS, PG_SECTIONS, type PgDatasetKey } from "./sections";
 import { PaiementsSection } from "./sections/PaiementsSection";
 import { SyntheseSection } from "./sections/SyntheseSection";
+import { NonParvenuesSection } from "./sections/NonParvenuesSection";
+import { EfficaciteSection } from "./sections/EfficaciteSection";
+import { ChangementsTarifSection } from "./sections/ChangementsTarifSection";
 import FicheSite360 from "@/features/fiche-site-360/FicheSite360";
 
 const btn = { display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, border: `1px solid ${FT.border}`, background: FT.card, fontSize: 12.5, fontWeight: 800, color: FT.navy, cursor: "pointer" } as const;
@@ -30,6 +34,8 @@ export default function PilotageGridPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
+  // Page affichée sous un bandeau de fusion (ex. « Tarifs, puissance & pénalités ») : pas de second bandeau bleu.
+  const dansFusion = !!fusionDe(useLocation().pathname);
   const [modal, setModal] = useState<PgDatasetKey | null>(null);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
 
@@ -67,25 +73,33 @@ export default function PilotageGridPage() {
   if (!ready) content = null;
   else if (section.tab === "syn") content = <SyntheseSection filters={filters} onOpenSite={openSite} />;
   else if (section.tab === "pay") content = <PaiementsSection filters={filters} onOpenSite={openSite} />;
+  // Lot 3 (23/12/2026) : portées en React au design Fuel, mêmes calculs que l'interface d'origine.
+  else if (section.tab === "gap") content = <NonParvenuesSection filters={filters} onOpenSite={openSite} />;
+  else if (section.tab === "eff") content = <EfficaciteSection onOpenSite={openSite} />;
+  else if (section.tab === "tar") content = <ChangementsTarifSection onOpenSite={openSite} />;
   else content = <LegacyFrame key={metas.map((m) => `${m.key}:${m.version}`).join("|")} metas={metas} tab={section.tab} siteKey={params.get("site")} />;
 
-  const native = section.tab === "syn" || section.tab === "pay";
+  const native = ["syn", "pay", "gap", "eff", "tar"].includes(section.tab);
 
   return (
     <div className="fuelbook" style={{ display: "flex", flexDirection: "column", minHeight: "calc(100vh - 40px)", gap: 12 }}>
       <style>{GLOBAL_STYLES}</style>
       {/* En-tête au design du module Fuel (23/12/2026) : bandeau dégradé « ESCO SN · … », mêmes boutons qu'avant. */}
-      <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      <div style={dansFusion
+        ? { background: FT.card, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, borderRadius: FT.radius, padding: "10px 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }
+        : { background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {section.label}</h1>
-          <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
+          {dansFusion
+            ? <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: FT.text }}>{section.label}</h2>
+            : <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {section.label}</h1>}
+          <div style={{ fontSize: 12.5, color: dansFusion ? FT.textMid : FT.textOnDarkSub, marginTop: 4 }}>
             Pilotage GRID · {metaQ.isLoading ? "chargement…" : lastUpdate ? `données en base, dernière mise à jour : ${lastUpdate}` : "aucune donnée en base"}
           </div>
         </div>
-        <button type="button" style={btnClair} onClick={() => setModal(section.datasets[0])} title="Importer un fichier pour mettre à jour les données, voir l'historique">
+        <button type="button" style={dansFusion ? { ...btn, height: 34 } : btnClair} onClick={() => setModal(section.datasets[0])} title="Importer un fichier pour mettre à jour les données, voir l'historique">
           <Upload size={15} aria-hidden /> Importer / mettre à jour
         </button>
-        <button type="button" style={btnPlein} disabled={!metas.some((m) => m.disponible)} title="Télécharger toute la base utilisée (zip JSON + manifeste)"
+        <button type="button" style={dansFusion ? { ...btn, height: 34, background: FT.navy, color: "#fff", border: "none" } : btnPlein} disabled={!metas.some((m) => m.disponible)} title="Télécharger toute la base utilisée (zip JSON + manifeste)"
           onClick={() => exportPgBase().then((n) => setExportMsg(`${n} téléchargé.`)).catch((e) => setExportMsg(pgApiError(e)))}>
           <Download size={15} aria-hidden /> Exporter la base
         </button>
