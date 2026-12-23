@@ -6,7 +6,8 @@
 
 import { createContext, useContext, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Clock3, Fuel, Info, SlidersHorizontal, ListTree, Search, Truck } from "lucide-react";
+import { ArrowLeft, Clock3, Download, Fuel, Info, SlidersHorizontal, ListTree, Search, Truck } from "lucide-react";
+import { exporterStockProjection } from "./StockProjectionExport";
 import {
   getStockProjection,
   getStockProjectionDetail,
@@ -245,11 +246,39 @@ function Header({ d, onDetail, sources }: { d: StockProjectionDashboard; onDetai
       <span style={{ fontSize: 12.5, fontWeight: 700, background: "rgba(255,255,255,.14)", padding: "6px 12px", borderRadius: 999 }}>● Données au {dm(d.date_donnees)}</span>
       <SourcePill label="Snowflake" status={sources?.snowflake} />
       <SourcePill label="ENOC" status={sources?.enoc} withTime />
+      <BoutonExporter />
       <button type="button" onClick={onDetail}
               style={{ height: 38, padding: "0 16px", borderRadius: 10, border: "none", background: "#fff", color: FT.navy, fontWeight: 800, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
         <ListTree size={16} /> Plus de détail
       </button>
     </div>
+  );
+}
+
+/** Exporte tout le parc (sans filtre) au format du fichier « Projection Stock & Sites à risque v5 » : Dashboard + onglets 1 à 5. */
+function BoutonExporter() {
+  const [etape, setEtape] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  async function exporter() {
+    setErreur(null);
+    setEtape("Préparation…");
+    try {
+      await exporterStockProjection(setEtape);
+    } catch {
+      setErreur("L'export n'a pas pu lire toutes les données. Réessayer.");
+    } finally {
+      setEtape(null);
+    }
+  }
+  return (
+    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+      <button type="button" onClick={exporter} disabled={!!etape} aria-busy={!!etape}
+              title="Classeur Excel au format du fichier « Projection Stock & Sites à risque » : Dashboard, DG RunTime, Fuel Consumption, Fuel Deliveries, Fuel Stock, Sites critiques (tout le parc, sans filtre)"
+              style={{ height: 38, padding: "0 16px", borderRadius: 10, border: "1px solid rgba(255,255,255,.55)", background: "transparent", color: "#fff", fontWeight: 800, fontSize: 13, cursor: etape ? "wait" : "pointer", display: "inline-flex", alignItems: "center", gap: 8, opacity: etape ? 0.8 : 1 }}>
+        <Download size={16} /> {etape ? "Export en cours…" : "Exporter"}
+      </button>
+      {(etape || erreur) && <span role="status" style={{ fontSize: 11, color: erreur ? "#fecaca" : FT.textOnDarkSub }}>{erreur ?? etape}</span>}
+    </span>
   );
 }
 
