@@ -65,7 +65,7 @@ describe("Vue Direction : écarts à expliquer et calendrier de clôture", () =>
     fireEvent.click(screen.getByText("Geler et envoyer"));
     await screen.findByText("Télécharger le fichier Finance");
     expect(envoi).toHaveBeenLastCalledWith("2026-11", "relevé tardif");
-    expect(screen.getByText(/mois gelé$/, { selector: "div" })).toBeTruthy();
+    expect(screen.getByText(/mail envoyé · mois gelé$/)).toBeTruthy();
     expect((screen.getByText("Exporter vers l'ERP") as HTMLButtonElement).disabled).toBe(false);
   });
 
