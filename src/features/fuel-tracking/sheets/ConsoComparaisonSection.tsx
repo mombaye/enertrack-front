@@ -252,6 +252,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
     queryKey: ["consommations", params], queryFn: () => getConsommations(params), placeholderData: keepPreviousData,
     retry: 1, staleTime: 60_000,
     refetchInterval: (query) => {
+      if (query.state.data?.calcul_en_cours) return 5000;   // période longue calculée en tâche de fond (simulation, 23/12/2026)
       const n = query.state.data?.sources_en_attente ?? 0;
       if (!n) { pendingSince.current = null; return false; }
       pendingSince.current ??= Date.now();
@@ -318,6 +319,17 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   );
 
   if (q.isLoading) return <Skeleton h={420} />;
+  // Période de plus de 92 jours : le serveur la calcule en tâche de fond ; on garde le sélecteur pour pouvoir changer de période.
+  if (d?.calcul_en_cours) {
+    return <section aria-label="Suivis Consommations" style={{ display: "grid", gap: 14 }}>
+      {periodPicker && <div style={{ display: "flex", justifyContent: "flex-end" }}>{periodPicker}</div>}
+      <div role="status" aria-live="polite" style={{ display: "flex", gap: 12, alignItems: "center", padding: 16, borderRadius: FT.radius, background: FT.blueL, color: FT.text, fontSize: 13.5 }}>
+        <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", border: `2px solid ${FT.blue}`, borderTopColor: "transparent", animation: "spin 1s linear infinite", flex: "none" }} />
+        <span><strong>Simulation en cours.</strong> {d.detail}</span>
+      </div>
+      <style>{"@keyframes spin{to{transform:rotate(360deg)}}"}</style>
+    </section>;
+  }
   // Aucun bilan de stock calculé : l'API répond { detail, rows: [], periode: null } sans indicateurs. État vide
   // expliqué, et non « API incompatible » (faux diagnostic constaté le 14/12/2026 sur une base sans bilan).
   if (d && !d.kpis && !d.periode) {

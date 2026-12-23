@@ -2478,6 +2478,8 @@ export type MoisAnalyse = { mois_n: string | null; mois_n_libelle: string | null
   mois_n1: string | null; mois_n1_libelle: string | null; jours_mois_n1: number | null };
 
 export type ConsoResponse = {
+  /** Période de plus de 92 jours en cours de calcul en tâche de fond (réponse 202, sans indicateurs). */
+  calcul_en_cours?: boolean;
   perimetre_ge?: PerimetreGe;
   avertissement_sources?: string | null;
   /** Ligne de totaux du tableau : {bloc: {champ: {total, sites}}} sur tous les sites du filtre (null si indisponible). */
