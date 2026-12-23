@@ -83,7 +83,8 @@ export function Fleche({ actif, couleur }: { actif: boolean; couleur?: string })
   );
 }
 
-export function EtapesCloture({ data }: { data: VueEnsembleData }) {
+/** compact : version étroite (vue Direction, à côté de « Écarts à expliquer ») — mêmes cartes et flèches, plus petites. */
+export function EtapesCloture({ data, compact = false }: { data: VueEnsembleData; compact?: boolean }) {
   const n = data.cloture.length;
   const faites = data.cloture.filter((e) => e.etat === "fait").length;
   const enCours = data.cloture.filter((e) => e.etat === "en_cours").length;
@@ -101,7 +102,7 @@ export function EtapesCloture({ data }: { data: VueEnsembleData }) {
       </div>
       <ol aria-label={`Clôture de ${moisLib(data.mois)}`}
         style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", alignItems: "stretch",
-                 gridTemplateColumns: data.cloture.map((_, k) => (k ? "34px minmax(0,1fr)" : "minmax(0,1fr)")).join(" ") }}>
+                 gridTemplateColumns: data.cloture.map((_, k) => (k ? `${compact ? 20 : 34}px minmax(0,1fr)` : "minmax(0,1fr)")).join(" ") }}>
         {data.cloture.map((e, k) => {
           const st = ETAT[e.etat] ?? ETAT.a_venir;
           const actif = e.etat !== "a_venir";
@@ -109,17 +110,17 @@ export function EtapesCloture({ data }: { data: VueEnsembleData }) {
           return (
             <Fragment key={e.cle}>
               {k > 0 && <li aria-hidden style={{ display: "flex" }}><Fleche actif={actif} /></li>}
-              <li style={{ display: "grid", gap: 8, alignContent: "start", justifyItems: "center", textAlign: "center", padding: "16px 12px 14px",
+              <li style={{ display: "grid", gap: compact ? 6 : 8, alignContent: "start", justifyItems: "center", textAlign: "center", padding: compact ? "12px 6px 10px" : "16px 12px 14px",
                            borderRadius: 14, border: `1.5px ${actif ? "solid" : "dashed"} ${actif ? st.color : "#C9D1DD"}`,
                            background: actif ? (fait ? "rgba(22,163,74,.06)" : "rgba(29,95,224,.06)") : FT.card,
                            boxShadow: e.etat === "en_cours" ? `0 0 0 4px rgba(29,95,224,.10)` : "none" }}>
-                <span aria-hidden style={{ width: 40, height: 40, borderRadius: 40, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 15,
+                <span aria-hidden style={{ width: compact ? 30 : 40, height: compact ? 30 : 40, borderRadius: 40, display: "grid", placeItems: "center", fontWeight: 800, fontSize: compact ? 13 : 15,
                                            background: actif ? st.color : FT.slateL, color: actif ? "#fff" : FT.textSub }}>{k + 1}</span>
                 <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".04em", textTransform: "uppercase", padding: "2px 8px", borderRadius: 999,
                                color: actif ? st.color : FT.textSub, background: actif ? "#fff" : FT.slateL, border: `1px solid ${actif ? st.color : FT.border}` }}>
                   {st.lib}</span>
-                <span style={{ fontSize: 14, fontWeight: 800, color: FT.text, lineHeight: 1.25 }}>{e.libelle}</span>
-                <span style={{ fontSize: 12, color: FT.textSub, lineHeight: 1.35 }}>{e.detail}</span>
+                <span style={{ fontSize: compact ? 12.5 : 14, fontWeight: 800, color: FT.text, lineHeight: 1.25 }}>{e.libelle}</span>
+                <span style={{ fontSize: compact ? 11.5 : 12, color: FT.textSub, lineHeight: 1.35 }}>{e.detail}</span>
               </li>
             </Fragment>
           );

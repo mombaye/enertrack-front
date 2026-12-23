@@ -1403,13 +1403,13 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
           </div>
         </div>
       </div>
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))" }}>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
         <EcartsAExpliquer ecart={v("ecart_theorique_l") ?? (mp?.delta_l != null ? Math.abs(mp.delta_l) : null)} vol={vol}
           negatifs={cert?.non_certifies.variation_negative ?? null}
           bouclage={vue?.bilan?.lignes.find((l) => l.cle === "check_l")?.valeur ?? null} liens={liens} />
+        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} mois={moisCloture}
+          etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
       </div>
-      <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} mois={moisCloture}
-        etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
     </section>
   );
 }
@@ -1479,24 +1479,24 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur }:
   const raisonEnvoi = !mois ? "La clôture se fait sur un mois entier : choisissez un mois dans le sélecteur de période."
     : !termine ? "Le mois n'est pas terminé." : !peut ? "Réservé au Fuel Manager (ou rôle ESCO Carburant) et aux administrateurs." : undefined;
   const raisonErp = !env ? "Envoyez d'abord le mois à la Finance." : !peut ? "Réservé au Fuel Manager (ou rôle ESCO Carburant) et aux administrateurs." : undefined;
-  const btn = (actif: boolean, plein: boolean): CSSProperties => ({ flex: "0 1 260px", padding: "11px 14px", borderRadius: 10, fontSize: 13.5, fontWeight: 800,
+  const btn = (actif: boolean, plein: boolean): CSSProperties => ({ flex: "1 1 180px", padding: "11px 14px", borderRadius: 10, fontSize: 13.5, fontWeight: 800,
     cursor: actif ? "pointer" : "not-allowed", opacity: actif ? 1 : 0.55, border: plein ? "none" : `1px solid ${FT.border}`,
     background: plein ? FT.navy : FT.card, color: plein ? "#fff" : FT.text });
   return (
     <div style={card}>
       <Titre>Calendrier de clôture{mois ? ` — ${moisLib(mois) ?? mois}` : ""}</Titre>
       {erreur && <Note tone={FT.redL}>État de la clôture indisponible (erreur serveur).</Note>}
-      {/* Même schéma que « Avancement de la clôture » (Vue d'ensemble) : cartes reliées par des flèches horizontales. */}
+      {/* Même schéma que « Avancement de la clôture » (Vue d'ensemble), version compacte : cartes reliées par des flèches horizontales. */}
       {!etapes.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>n.d. pour cette période.</div> : (
         <div style={{ overflowX: "auto" }}>
-          <div style={{ minWidth: 720 }}>
-            <EtapesCloture data={{ mois: mois ?? "", cloture: etapes.map((e) => ({ cle: e.cle, libelle: DESC[e.cle] ?? e.libelle, detail: sousDe(e), etat: etatDe(e.cle, e.etat) })) } as unknown as VueEnsembleData} />
+          <div style={{ minWidth: 520 }}>
+            <EtapesCloture compact data={{ mois: mois ?? "", cloture: etapes.map((e) => ({ cle: e.cle, libelle: DESC[e.cle] ?? e.libelle, detail: sousDe(e), etat: etatDe(e.cle, e.etat) })) } as unknown as VueEnsembleData} />
           </div>
         </div>
       )}
       {env?.mail_statut === "NON_CONFIGURE" && <Note tone={FT.orangeL}>Aucune adresse Finance configurée : le mois est gelé mais aucun mail n'est parti. Téléchargez le fichier Finance pour l'envoyer.</Note>}
       {env?.mail_statut === "ECHEC" && <Note tone={FT.redL}>Le mail n'a pas pu partir ({env.mail_detail ?? "erreur"}) : le mois reste gelé, téléchargez le fichier Finance.</Note>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16, justifyContent: "flex-end" }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
         {env
           ? <button type="button" onClick={() => void finance()} style={btn(true, true)}>Télécharger le fichier Finance</button>
           : <button type="button" disabled={!!raisonEnvoi || chargement} title={raisonEnvoi} onClick={() => setConfirmer(true)} style={btn(!raisonEnvoi && !chargement, true)}>Envoyer à la Finance</button>}
