@@ -1236,7 +1236,9 @@ export function SyntheseInventaire({ rows }: { rows: ConsoRow[] }) {
 }
 
 // ─────────────────────────────── Vue « Direction » ───────────────────────────────
-export function VueDirection({ d }: { d: ConsoResponse | undefined }) {
+export type DirectionLiens = { onAnalyse?: () => void; onDrill?: (cle: DrillKey) => void; onBilan?: () => void };
+
+export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; liens?: DirectionLiens }) {
   const [prix, setPrix] = useState("");
   const p = parseFloat(prix.replace(",", ".")) || 0;
   const F = (l: number | null) => (p && l != null ? `${Math.round(l * p).toLocaleString("fr-FR")} FCFA` : "— FCFA");
@@ -1388,6 +1390,80 @@ export function VueDirection({ d }: { d: ConsoResponse | undefined }) {
           </div>
         </div>
       </div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
+        <EcartsAExpliquer ecart={v("ecart_theorique_l") ?? (mp?.delta_l != null ? Math.abs(mp.delta_l) : null)} vol={vol}
+          negatifs={cert?.non_certifies.variation_negative ?? null}
+          bouclage={vue?.bilan?.lignes.find((l) => l.cle === "check_l")?.valeur ?? null} liens={liens} />
+        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} />
+      </div>
     </section>
+  );
+}
+
+// « Écarts à expliquer » (maquette Direction, demande du 23/12/2026) : chiffres déjà calculés, liens vers les listes existantes.
+function EcartsAExpliquer({ ecart, vol, negatifs, bouclage, liens }: { ecart: number | null; vol: number | null; negatifs: number | null;
+                            bouclage: number | null; liens: DirectionLiens }) {
+  const lien = (txt: string, f?: () => void) => f
+    ? <button type="button" onClick={f} style={{ all: "unset", cursor: "pointer", color: FT.navy, fontWeight: 700, textDecoration: "underline" }}>{txt}</button>
+    : <span style={{ color: FT.textSub }}>—</span>;
+  const lignes: Array<[string, string, ReactNode, boolean?]> = [
+    ["Écart conso théorique / variation de stock", fr(ecart, ""), lien("Analyse", liens.onAnalyse)],
+    ["dont quantité probablement volée", fr(vol, ""), lien("Liste", liens.onDrill && (() => liens.onDrill!("vole"))), true],
+    ["Sites en variation négative (livraison absente d'ENOC ?)", negatifs == null ? "n.d." : `${negatifs.toLocaleString("fr-FR")} sites`, lien("Liste", liens.onDrill && (() => liens.onDrill!("neg")))],
+    ["Contrôle de bouclage du bilan matière", fr(bouclage, ""), lien("Détail", liens.onBilan)],
+  ];
+  return (
+    <div style={card}>
+      <Titre>Écarts à expliquer</Titre>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={th}>Poste</th><th style={{ ...th, textAlign: "right" }}>Litres</th><th style={th}>Suite</th></tr></thead>
+        <tbody>
+          {lignes.map(([l, val, suite, rouge]) => (
+            <tr key={l}><td style={td}>{l}</td><td style={{ ...num, color: rouge && val !== "n.d." ? FT.red : FT.text, fontWeight: 700 }}>{val}</td><td style={td}>{suite}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// « Calendrier de clôture » : étapes renvoyées par le serveur (vue d'ensemble). L'envoi Finance (gel J+3) et l'export ERP n'ont pas
+// encore de circuit : boutons affichés désactivés, rien n'est envoyé.
+function CalendrierCloture({ etapes, aTraiter }: { etapes: Array<{ cle: string; libelle: string; detail: string; etat: string }>; aTraiter: number | null }) {
+  const DESC: Record<string, string> = { releves: "J+1 · Relevés de stock collectés", validation: "Validation Energy Desk et Fuel Manager",
+    envoi: "J+3 · Chiffre envoyé à la Finance", erp: "Export ERP · stock valorisé au dernier prix" };
+  const SOUS: Record<string, string> = { envoi: "verrouillage de la clôture", erp: "avant le comité de direction" };
+  const inactif = "Circuit pas encore disponible dans EnerTrack (gel J+3 et export ERP à venir) : rien n'est envoyé.";
+  const btn: CSSProperties = { flex: "1 1 180px", padding: "11px 14px", borderRadius: 10, fontSize: 13.5, fontWeight: 800, cursor: "not-allowed", opacity: 0.55 };
+  return (
+    <div style={card}>
+      <Titre>Calendrier de clôture</Titre>
+      {!etapes.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>n.d. pour cette période.</div> : (
+        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>
+          {etapes.map((e, i) => {
+            const fait = e.etat === "fait", cours = e.etat === "en_cours";
+            const sous = e.cle === "validation" && aTraiter != null ? `${aTraiter.toLocaleString("fr-FR")} sites encore à traiter`
+              : e.cle === "releves" ? e.detail.replace(/(\d[\d\s ]*) \/ (\d[\d\s ]*) sites relevés/, "$1 sites relevés sur $2") : SOUS[e.cle] ?? e.detail;
+            return (
+              <li key={e.cle} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                <span aria-hidden style={{ width: 30, height: 30, borderRadius: 30, flex: "none", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800,
+                  background: fait ? FT.green : cours ? FT.orange : FT.card, color: fait || cours ? "#fff" : FT.textSub,
+                  border: fait || cours ? "none" : `2px solid ${FT.border}` }}>{fait ? "✓" : i + 1}</span>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: FT.text }}>{DESC[e.cle] ?? e.libelle}
+                    <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}> — {fait ? "fait" : cours ? "en cours" : "à venir"}</span></div>
+                  <div style={{ fontSize: 12, color: FT.textSub }}>{sous}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+        <button type="button" disabled title={inactif} style={{ ...btn, border: "none", background: FT.navy, color: "#fff" }}>Envoyer à la Finance</button>
+        <button type="button" disabled title={inactif} style={{ ...btn, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }}>Exporter vers l'ERP</button>
+      </div>
+      <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Envoi Finance et export ERP : circuit à venir, boutons inactifs.</div>
+    </div>
   );
 }

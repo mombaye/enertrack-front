@@ -269,7 +269,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const d = q.data;
   // Vues de la maquette qui lisent tous les sites (À qualifier, Synthèse analyses, Synthèse inventaire) : même filtre, une page de 1 000
   const tousParams: ConsoFilters = { ...params, page: 1, page_size: 1000 };
-  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification" || onglet === "repartition" || drill !== null)) || vue === "analyses" || vue === "inventaire";
+  const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification" || onglet === "repartition")) || drill !== null || vue === "analyses" || vue === "inventaire";
   const tous = useQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), enabled: besoinTous, staleTime: 60_000, retry: 1 });
   const seuilLib = (s: { code: string; options: Array<{ code: string; libelle: string }> } | undefined) => s?.options.find((o) => o.code === s.code)?.libelle;
   // Page suivante préchargée : le clic sur « Suivant » affiche ses sites sans attente.
@@ -401,7 +401,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
       {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} />}
       {/* Direction : le bloc « Synthèse conso fuel » (KpiSynthese) est retiré de cette vue à la demande du 22/12/2026. */}
-      {vue === "direction" && <VueDirection d={d} />}
+      {vue === "direction" && <VueDirection d={d} liens={{ onAnalyse: () => setVue("analyses"), onDrill: setDrill,
+                                                           onBilan: () => { setVue("analyste"); setOnglet("ensemble"); } }} />}
       {vue === "analyste" && onglet === "certification" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
         <OngletCertification d={d} rows={tous.data?.rows} peutProposer={droits?.role_fuel === "ENERGY_DESK_LOCAL" || tousDroits} />
