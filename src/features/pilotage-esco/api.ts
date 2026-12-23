@@ -33,7 +33,8 @@ export interface BlocCertification {
 }
 
 export type Statut = "OUVERT" | "EN_COURS" | "CLOS";
-export type Source = "MARGE_NOK" | "CERTIFICATION";
+export type Source = "MARGE_NOK" | "CERTIFICATION" | "NON_PARVENUE" | "PENALITE_COSPHI" | "PENALITE_PUISSANCE"
+  | "TARIF_OPTIMISABLE" | "FUEL_RUPTURE" | "FUEL_NON_CERTIFIE";
 
 export interface Ticket {
   id: number;

@@ -11,6 +11,7 @@ import {
 import { api } from "@/services/api";
 import { useAuth } from "@/auth/AuthContext";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import MatriceEsco, { ROLES_ESCO } from "./MatriceEsco";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface AppUser {
@@ -21,6 +22,7 @@ interface AppUser {
   last_name: string;
   role: "admin" | "manager" | "analyst" | "bo";
   role_fuel?: string;
+  role_esco?: string;
   pays: string;
   is_active: boolean;
   date_joined: string;
@@ -154,13 +156,13 @@ type FormMode = "create" | "edit";
 interface FormData {
   username: string; email: string;
   first_name: string; last_name: string;
-  role: string; role_fuel: string; pays: string;
+  role: string; role_fuel: string; role_esco: string; pays: string;
   is_active: boolean;
   password: string; password2: string;
 }
 const EMPTY_FORM: FormData = {
   username:"", email:"", first_name:"", last_name:"",
-  role:"analyst", role_fuel:"", pays:"sen", is_active:true,
+  role:"analyst", role_fuel:"", role_esco:"", pays:"sen", is_active:true,
   password:"", password2:"",
 };
 
@@ -277,6 +279,17 @@ function UserModal({ mode, initial, onClose, onSave, loading }: {
             </select>
             <div id="role-fuel-aide" style={{ fontSize:11, color:"#64748b", marginTop:4, lineHeight:1.4 }}>
               {ROLES_FUEL.find(r => r.val === form.role_fuel)?.aide}
+            </div>
+          </div>
+
+          {/* Rôle ESCO (matrice de la maquette) : attribution des tickets et des alertes mail */}
+          <div>
+            <FieldLabel>Rôle ESCO</FieldLabel>
+            <select value={form.role_esco} onChange={e => set("role_esco", e.target.value)} style={inputStyle} aria-describedby="role-esco-aide">
+              {ROLES_ESCO.map(r => <option key={r.val} value={r.val}>{r.label}</option>)}
+            </select>
+            <div id="role-esco-aide" style={{ fontSize:11, color:"#64748b", marginTop:4, lineHeight:1.4 }}>
+              Reçoit les tickets de son rôle et l'alerte mail quotidienne. Les accès aux écrans ne changent pas.
             </div>
           </div>
 
@@ -498,7 +511,7 @@ export default function UsersPage() {
     if (!modal) return EMPTY_FORM;
     if (modal.mode === "create") return EMPTY_FORM;
     const u = modal.user!;
-    return { ...EMPTY_FORM, username:u.username, email:u.email, first_name:u.first_name, last_name:u.last_name, role:u.role, role_fuel:u.role_fuel ?? "", pays:u.pays, is_active:u.is_active };
+    return { ...EMPTY_FORM, username:u.username, email:u.email, first_name:u.first_name, last_name:u.last_name, role:u.role, role_fuel:u.role_fuel ?? "", role_esco:u.role_esco ?? "", pays:u.pays, is_active:u.is_active };
   }, [modal]);
 
   // Stats
@@ -677,6 +690,7 @@ export default function UsersPage() {
                     {/* Rôle */}
                     <td style={{ padding:"12px 16px" }}><RolePill role={u.role}/>
                       {u.role_fuel && <div style={{ fontSize:11, color:"#475569", marginTop:4 }}>Fuel : {ROLES_FUEL.find(r => r.val === u.role_fuel)?.label ?? u.role_fuel}</div>}
+                      {u.role_esco && <div style={{ fontSize:11, color:"#475569", marginTop:2 }}>ESCO : {ROLES_ESCO.find(r => r.val === u.role_esco)?.label ?? u.role_esco}</div>}
                     </td>
 
                     {/* Pays */}
@@ -735,6 +749,9 @@ export default function UsersPage() {
             </table>
           )}
         </div>
+
+        {/* Matrice des droits ESCO (maquette « Utilisateurs & rôles ») */}
+        <div style={{ marginTop: 16 }}><MatriceEsco /></div>
       </div>
 
       {/* ══ Modals ════════════════════════════════════════════════════════════ */}
