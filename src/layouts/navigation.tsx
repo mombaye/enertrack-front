@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import {
   AlertTriangle, BarChart2, Database, BookOpen, Building2, ClipboardList, Coins, CreditCard, Cpu,
   DollarSign, FileCheck, Gauge, FileSearch, FileText, FileX, Fuel, Home, LayoutDashboard, Leaf, ListChecks, MapPin, Receipt,
-  Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
+  RefreshCw, Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
 
 /** `aussi` : autres adresses de la même page fusionnée (onglets), qui allument aussi ce lien (sous-adresses comprises).
@@ -87,6 +87,8 @@ export const ADMINISTRATION: NavLien[] = [
   { to: "/billing/sonatel/config", icon: <Settings2 />, label: "Config Sonatel", adminOnly: true },
   { to: "/admin/sites", icon: <Building2 />, label: "Gestion des sites", adminOnly: true },
   { to: "/admin/base-complete", icon: <Database />, label: "Base complète", adminOnly: true },
+  // Maquette ESCO (écran ADMIN) : visible des rôles qui lisent le pilotage (admin, manager, analyste).
+  { to: "/admin/sources", icon: <RefreshCw />, label: "Sources & synchronisation" },
 ];
 
 /** Menu réduit du rôle Back Office : pas d'accès aux modules financiers ni à la certification. */

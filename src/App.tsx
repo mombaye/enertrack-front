@@ -37,6 +37,7 @@ const BillingTrackingPage = lazyPage(() => import("@/pages/BillingTrackingPage")
 const EstimationPage = lazyPage(() => import("@/features/estimation/EstimationPage"));
 const UsersPage = lazyPage(() => import("./features/users/Userspage"));
 const AdminSitesPage = lazyPage(() => import("./features/sites/admin/AdminSitesPage"));
+const SourcesPage = lazyPage(() => import("./features/sources/SourcesPage"));
 const BaseCompletePage = lazyPage(() => import("./features/sites/base/BaseCompletePage"));
 const FinancialPage = lazyPage(() => import("./features/financial/FinancialPage"));
 const MargeDashboardPage = lazyPage(() => import("./features/marge-dashboard/MargeDashboardPage"));
@@ -181,6 +182,11 @@ export default function App() {
                 {/* 21/12/2026 : base de sites unique GRID + Carburant (lecture seule) */}
                 <Route path="/admin/base-complete" element={<RouteGuard allowedRoles={["admin"]} />}>
                   <Route index element={<BaseCompletePage />} />
+                </Route>
+
+                {/* 23/12/2026 : Sources & synchronisation (maquette ESCO, écran ADMIN), lecture seule */}
+                <Route path="/admin/sources" element={<RouteGuard allowedRoles={["admin", "manager", "analyst"]} />}>
+                  <Route index element={<SourcesPage />} />
                 </Route>
 
                 <Route path="/users" element={<RouteGuard allowedRoles={["admin", "analyst"]} />}>
