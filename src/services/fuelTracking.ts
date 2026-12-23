@@ -2942,3 +2942,46 @@ export async function getDroitsFuel() {
   const { data } = await api.get<DroitsFuel>(`${BASE}/droits/`);
   return data;
 }
+
+// ─── Clôture carburant (vue Direction, 23/12/2026) : gel + envoi Finance, export ERP ─────────────
+export type EcartM1 = { libelle: string; envoye_l: number; aujourd_hui_l: number; ecart_l: number };
+export type ClotureEtat = {
+  mois: string; gele: boolean; peut_envoyer: boolean; destinataires_configures: number; prix_litre: number | null;
+  envoi: null | { par: string | null; le: string; sites_non_traites: number | null; justification: string | null; ecarts_m1: EcartM1[];
+    mail_statut: "ENVOYE" | "NON_CONFIGURE" | "ECHEC"; mail_libelle: string; mail_detail: string | null; nb_destinataires: number;
+    chiffres: Record<string, { libelle: string; valeur: number | null }> };
+  export_erp: null | { par: string | null; le: string; nb: number };
+};
+
+export async function getCloture(mois: string) {
+  const { data } = await api.get<ClotureEtat>(`${BASE}/cloture/`, { params: { mois } });
+  return data;
+}
+
+/** Gel du mois + mail Finance. Erreur 409 avec `ecarts_m1` : les chiffres de M-1 ont changé, une justification est demandée. */
+export async function envoyerCloture(mois: string, justification?: string) {
+  const { data } = await api.post<ClotureEtat>(`${BASE}/cloture/envoyer/`, { mois, justification: justification || "" });
+  return data;
+}
+
+async function telechargerBlob(url: string, params: Record<string, string>, defaut: string) {
+  try {
+    const res = await api.get<Blob>(url, { params, responseType: "blob" });
+    const nom = /filename="?([^";]+)"?/.exec(String(res.headers["content-disposition"] ?? ""))?.[1] ?? defaut;
+    const lien = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = lien;
+    a.download = nom;
+    a.click();
+    URL.revokeObjectURL(lien);
+    return nom;
+  } catch (e: unknown) {
+    const blob = (e as { response?: { data?: Blob } })?.response?.data;
+    let detail: string | undefined;
+    try { detail = blob ? (JSON.parse(await blob.text()) as { detail?: string }).detail : undefined; } catch { /* réponse non JSON */ }
+    throw new Error(detail ?? "Téléchargement impossible.");
+  }
+}
+
+export const telechargerClotureFinance = (mois: string) => telechargerBlob(`${BASE}/cloture/export-finance/`, { mois }, `cloture_carburant_${mois}_finance.xlsx`);
+export const exporterClotureErp = (mois: string) => telechargerBlob(`${BASE}/cloture/export-erp/`, { mois }, `export_erp_stock_${mois}.xlsx`);

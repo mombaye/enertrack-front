@@ -4,7 +4,9 @@
 // valeurs. Une valeur absente s'affiche « n.d. », jamais 0. Ce que la maquette montre sans source dans EnerTrack (actions,
 // circuit des pertes, gel J+3, prix du litre…) est affiché avec la mention « non disponible ».
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import type { ConsoResponse, ConsoRow, DroitsFuel, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
+import type { ClotureEtat, ConsoResponse, ConsoRow, DroitsFuel, EcartM1, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
+import { envoyerCloture, exporterClotureErp, getCloture, telechargerClotureFinance } from "@/services/fuelTracking";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
 import { Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
@@ -1238,7 +1240,16 @@ export function SyntheseInventaire({ rows }: { rows: ConsoRow[] }) {
 // ─────────────────────────────── Vue « Direction » ───────────────────────────────
 export type DirectionLiens = { onAnalyse?: () => void; onDrill?: (cle: DrillKey) => void; onBilan?: () => void };
 
+/** Mois AAAA-MM si la période affichée est un mois entier, sinon null (la clôture ne se fait que sur un mois). */
+export function moisEntier(debut?: string, fin?: string): string | null {
+  if (!debut || !fin || debut.slice(0, 7) !== fin.slice(0, 7) || debut.slice(8) !== "01") return null;
+  const [y, m] = [Number(fin.slice(0, 4)), Number(fin.slice(5, 7))];
+  return Number(fin.slice(8)) === new Date(y, m, 0).getDate() ? fin.slice(0, 7) : null;
+}
+
 export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; liens?: DirectionLiens }) {
+  const moisCloture = moisEntier(d?.periode?.debut, d?.periode?.fin);
+  const cloture = useQuery({ queryKey: ["fuel-cloture", moisCloture], queryFn: () => getCloture(moisCloture as string), enabled: !!moisCloture, staleTime: 30_000 });
   const [prix, setPrix] = useState("");
   const p = parseFloat(prix.replace(",", ".")) || 0;
   const F = (l: number | null) => (p && l != null ? `${Math.round(l * p).toLocaleString("fr-FR")} FCFA` : "— FCFA");
@@ -1354,7 +1365,9 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
       </div>
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
         <div style={card}>
-          <Titre sub="Lignes v1.1 : conso ESCO = conso retenue (variation brute − pertes validées)" right={<span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 999, background: FT.orangeL, color: FT.orange, fontWeight: 700 }}>Brouillon · non envoyé</span>}>
+          <Titre sub="Lignes v1.1 : conso ESCO = conso retenue (variation brute − pertes validées)" right={cloture.data?.envoi
+            ? <span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 999, background: FT.greenL, color: FT.green, fontWeight: 700 }}>Envoyé le {dateFr(cloture.data.envoi.le.slice(0, 10))} · mois gelé</span>
+            : <span style={{ fontSize: 11.5, padding: "2px 8px", borderRadius: 999, background: FT.orangeL, color: FT.orange, fontWeight: 700 }}>Brouillon · non envoyé</span>}>
             Chiffres transmis à la Finance — {mois}
           </Titre>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -1394,7 +1407,8 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
         <EcartsAExpliquer ecart={v("ecart_theorique_l") ?? (mp?.delta_l != null ? Math.abs(mp.delta_l) : null)} vol={vol}
           negatifs={cert?.non_certifies.variation_negative ?? null}
           bouclage={vue?.bilan?.lignes.find((l) => l.cle === "check_l")?.valeur ?? null} liens={liens} />
-        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} />
+        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} mois={moisCloture}
+          etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
       </div>
     </section>
   );
@@ -1427,23 +1441,55 @@ function EcartsAExpliquer({ ecart, vol, negatifs, bouclage, liens }: { ecart: nu
   );
 }
 
-// « Calendrier de clôture » : étapes renvoyées par le serveur (vue d'ensemble). L'envoi Finance (gel J+3) et l'export ERP n'ont pas
-// encore de circuit : boutons affichés désactivés, rien n'est envoyé.
-function CalendrierCloture({ etapes, aTraiter }: { etapes: Array<{ cle: string; libelle: string; detail: string; etat: string }>; aTraiter: number | null }) {
+// « Calendrier de clôture » (23/12/2026) : étapes 1-2 = vue d'ensemble du serveur ; étapes 3-4 = état réel de la clôture du mois
+// (gel + envoi Finance, export ERP). Droits : Fuel Manager, rôle ESCO Carburant, admin (contrôlés par l'API).
+function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur }: {
+  etapes: Array<{ cle: string; libelle: string; detail: string; etat: string }>; aTraiter: number | null; mois: string | null;
+  etat: ClotureEtat | undefined; chargement: boolean; erreur: boolean }) {
+  const qc = useQueryClient();
+  const [confirmer, setConfirmer] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [erp, setErp] = useState(false);
   const DESC: Record<string, string> = { releves: "J+1 · Relevés de stock collectés", validation: "Validation Energy Desk et Fuel Manager",
     envoi: "J+3 · Chiffre envoyé à la Finance", erp: "Export ERP · stock valorisé au dernier prix" };
-  const SOUS: Record<string, string> = { envoi: "verrouillage de la clôture", erp: "avant le comité de direction" };
-  const inactif = "Circuit pas encore disponible dans EnerTrack (gel J+3 et export ERP à venir) : rien n'est envoyé.";
-  const btn: CSSProperties = { flex: "1 1 180px", padding: "11px 14px", borderRadius: 10, fontSize: 13.5, fontWeight: 800, cursor: "not-allowed", opacity: 0.55 };
+  const env = etat?.envoi, ex = etat?.export_erp;
+  const termine = !!mois && new Date(`${mois}-01T00:00:00`) < new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const etatDe = (cle: string, serveur: string) => cle === "envoi" ? (env ? "fait" : termine ? "en_cours" : "a_venir")
+    : cle === "erp" ? (ex ? "fait" : env ? "en_cours" : "a_venir") : serveur;
+  const sousDe = (e: { cle: string; detail: string }) => {
+    if (e.cle === "validation") return aTraiter != null ? `${aTraiter.toLocaleString("fr-FR")} sites encore à traiter` : e.detail;
+    if (e.cle === "releves") return e.detail.replace(/(\d[\d\s ]*) \/ (\d[\d\s ]*) sites relevés/, "$1 sites relevés sur $2");
+    if (e.cle === "envoi") return env ? `envoyé le ${dateFr(env.le.slice(0, 10))} par ${env.par ?? "n.d."} · ${env.mail_libelle.toLowerCase()} · mois gelé`
+      : !mois ? "choisir un mois entier pour clôturer" : termine ? "verrouillage de la clôture : à faire" : "après la fin du mois";
+    if (e.cle === "erp") return ex ? `exporté le ${dateFr(ex.le.slice(0, 10))} par ${ex.par ?? "n.d."}${ex.nb > 1 ? ` (${ex.nb} exports)` : ""}`
+      : env ? `prix du litre : ${etat?.prix_litre != null ? `${etat.prix_litre.toLocaleString("fr-FR")} FCFA` : "n.d."}` : "après l'envoi à la Finance";
+    return e.detail;
+  };
+  const exporter = async () => {
+    if (!mois) return;
+    setErp(true); setMsg(null);
+    try { const nom = await exporterClotureErp(mois); setMsg(`Fichier ${nom} téléchargé.`); void qc.invalidateQueries({ queryKey: ["fuel-cloture", mois] }); }
+    catch (e) { setMsg((e as Error).message); } finally { setErp(false); }
+  };
+  const finance = async () => {
+    if (!mois) return;
+    try { await telechargerClotureFinance(mois); } catch (e) { setMsg((e as Error).message); }
+  };
+  const peut = !!etat?.peut_envoyer;
+  const raisonEnvoi = !mois ? "La clôture se fait sur un mois entier : choisissez un mois dans le sélecteur de période."
+    : !termine ? "Le mois n'est pas terminé." : !peut ? "Réservé au Fuel Manager (ou rôle ESCO Carburant) et aux administrateurs." : undefined;
+  const raisonErp = !env ? "Envoyez d'abord le mois à la Finance." : !peut ? "Réservé au Fuel Manager (ou rôle ESCO Carburant) et aux administrateurs." : undefined;
+  const btn = (actif: boolean, plein: boolean): CSSProperties => ({ flex: "1 1 180px", padding: "11px 14px", borderRadius: 10, fontSize: 13.5, fontWeight: 800,
+    cursor: actif ? "pointer" : "not-allowed", opacity: actif ? 1 : 0.55, border: plein ? "none" : `1px solid ${FT.border}`,
+    background: plein ? FT.navy : FT.card, color: plein ? "#fff" : FT.text });
   return (
     <div style={card}>
-      <Titre>Calendrier de clôture</Titre>
+      <Titre>Calendrier de clôture{mois ? ` — ${moisLib(mois) ?? mois}` : ""}</Titre>
+      {erreur && <Note tone={FT.redL}>État de la clôture indisponible (erreur serveur).</Note>}
       {!etapes.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>n.d. pour cette période.</div> : (
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>
           {etapes.map((e, i) => {
-            const fait = e.etat === "fait", cours = e.etat === "en_cours";
-            const sous = e.cle === "validation" && aTraiter != null ? `${aTraiter.toLocaleString("fr-FR")} sites encore à traiter`
-              : e.cle === "releves" ? e.detail.replace(/(\d[\d\s ]*) \/ (\d[\d\s ]*) sites relevés/, "$1 sites relevés sur $2") : SOUS[e.cle] ?? e.detail;
+            const st = etatDe(e.cle, e.etat), fait = st === "fait", cours = st === "en_cours";
             return (
               <li key={e.cle} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
                 <span aria-hidden style={{ width: 30, height: 30, borderRadius: 30, flex: "none", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800,
@@ -1452,18 +1498,74 @@ function CalendrierCloture({ etapes, aTraiter }: { etapes: Array<{ cle: string; 
                 <div>
                   <div style={{ fontSize: 13.5, fontWeight: 800, color: FT.text }}>{DESC[e.cle] ?? e.libelle}
                     <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}> — {fait ? "fait" : cours ? "en cours" : "à venir"}</span></div>
-                  <div style={{ fontSize: 12, color: FT.textSub }}>{sous}</div>
+                  <div style={{ fontSize: 12, color: FT.textSub }}>{sousDe(e)}</div>
                 </div>
               </li>
             );
           })}
         </ol>
       )}
+      {env?.mail_statut === "NON_CONFIGURE" && <Note tone={FT.orangeL}>Aucune adresse Finance configurée : le mois est gelé mais aucun mail n'est parti. Téléchargez le fichier Finance pour l'envoyer.</Note>}
+      {env?.mail_statut === "ECHEC" && <Note tone={FT.redL}>Le mail n'a pas pu partir ({env.mail_detail ?? "erreur"}) : le mois reste gelé, téléchargez le fichier Finance.</Note>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-        <button type="button" disabled title={inactif} style={{ ...btn, border: "none", background: FT.navy, color: "#fff" }}>Envoyer à la Finance</button>
-        <button type="button" disabled title={inactif} style={{ ...btn, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }}>Exporter vers l'ERP</button>
+        {env
+          ? <button type="button" onClick={() => void finance()} style={btn(true, true)}>Télécharger le fichier Finance</button>
+          : <button type="button" disabled={!!raisonEnvoi || chargement} title={raisonEnvoi} onClick={() => setConfirmer(true)} style={btn(!raisonEnvoi && !chargement, true)}>Envoyer à la Finance</button>}
+        <button type="button" disabled={!!raisonErp || erp} title={raisonErp} onClick={() => void exporter()} style={btn(!raisonErp && !erp, false)}>{erp ? "Export…" : "Exporter vers l'ERP"}</button>
       </div>
-      <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Envoi Finance et export ERP : circuit à venir, boutons inactifs.</div>
+      {(raisonEnvoi && !env) && <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>{raisonEnvoi}</div>}
+      {msg && <div role="status" style={{ fontSize: 12, color: FT.textMid, marginTop: 6 }}>{msg}</div>}
+      {confirmer && mois && etat && <ConfirmerEnvoi mois={mois} etat={etat} aTraiter={aTraiter} onFerme={() => setConfirmer(false)}
+        onEnvoye={(nouvel) => { qc.setQueryData(["fuel-cloture", mois], nouvel); setConfirmer(false); setMsg("Mois envoyé à la Finance et gelé."); }} />}
+    </div>
+  );
+}
+
+function ConfirmerEnvoi({ mois, etat, aTraiter, onFerme, onEnvoye }: { mois: string; etat: ClotureEtat; aTraiter: number | null;
+  onFerme: () => void; onEnvoye: (e: ClotureEtat) => void }) {
+  const [justif, setJustif] = useState("");
+  const [ecarts, setEcarts] = useState<EcartM1[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const m = useMutation({
+    mutationFn: () => envoyerCloture(mois, justif),
+    onSuccess: onEnvoye,
+    onError: (e: unknown) => {
+      const r = (e as { response?: { data?: { detail?: string; ecarts_m1?: EcartM1[] } } }).response?.data;
+      if (r?.ecarts_m1?.length) setEcarts(r.ecarts_m1);
+      setErreur(r?.detail ?? "Envoi impossible (erreur serveur).");
+    },
+  });
+  const bloque = !!ecarts && !justif.trim();
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Envoyer à la Finance" style={{ position: "fixed", inset: 0, background: "rgba(11,18,32,.45)", display: "grid", placeItems: "center", zIndex: 60 }}
+      onKeyDown={(e) => { if (e.key === "Escape") onFerme(); }}>
+      <div style={{ ...card, width: "min(560px, 92vw)", display: "grid", gap: 10 }}>
+        <div style={{ fontSize: 16, fontWeight: 800 }}>Envoyer {moisLib(mois) ?? mois} à la Finance</div>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: FT.text, display: "grid", gap: 4 }}>
+          <li>Le mois sera <b>gelé</b> : les chiffres du tableau Finance et les statuts de certification de chaque site sont figés, la certification des bilans du mois ne sera plus possible.</li>
+          <li>{etat.destinataires_configures ? `Un mail avec le fichier Excel partira vers ${etat.destinataires_configures} adresse(s) Finance.` : "Aucune adresse Finance configurée : aucun mail ne partira, le fichier sera à télécharger."}</li>
+          {aTraiter ? <li style={{ color: FT.orange, fontWeight: 700 }}>{aTraiter.toLocaleString("fr-FR")} site(s) ne sont pas encore certifiés : l'envoi reste possible, ce nombre sera enregistré avec l'envoi.</li> : null}
+        </ul>
+        {ecarts && (
+          <div style={{ display: "grid", gap: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: FT.red }}>Les chiffres du mois précédent ont changé depuis leur envoi</div>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Ligne</th><th style={{ ...th, textAlign: "right" }}>Envoyé</th><th style={{ ...th, textAlign: "right" }}>Aujourd'hui</th><th style={{ ...th, textAlign: "right" }}>Écart</th></tr></thead>
+              <tbody>{ecarts.map((x) => <tr key={x.libelle}><td style={td}>{x.libelle}</td><td style={num}>{fr(x.envoye_l, "")}</td><td style={num}>{fr(x.aujourd_hui_l, "")}</td><td style={{ ...num, color: FT.red }}>{signe(x.ecart_l, "")}</td></tr>)}</tbody>
+            </table>
+            <label style={{ fontSize: 12.5, display: "grid", gap: 4 }}>Justification (obligatoire)
+              <textarea value={justif} onChange={(e) => setJustif(e.target.value)} rows={3} style={{ fontSize: 13, padding: 8, borderRadius: 8, border: `1px solid ${FT.border}`, resize: "vertical" }} />
+            </label>
+          </div>
+        )}
+        {erreur && !ecarts && <Note tone={FT.redL}>{erreur}</Note>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button type="button" onClick={onFerme} style={pill(false)}>Annuler</button>
+          <button type="button" disabled={m.isPending || bloque} onClick={() => { setErreur(null); m.mutate(); }}
+            style={{ ...pill(true), opacity: m.isPending || bloque ? 0.55 : 1, cursor: m.isPending || bloque ? "not-allowed" : "pointer" }}>
+            {m.isPending ? "Envoi…" : "Geler et envoyer"}</button>
+        </div>
+      </div>
     </div>
   );
 }
