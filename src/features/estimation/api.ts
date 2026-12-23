@@ -34,6 +34,32 @@ export interface EstimationBatch {
   fms_erreur?: string;
   repartition_etapes?: Record<string, number>;
   f_facteurs?: Record<string, [string, number]>;
+  // Corrections v1.1 (note Energy Desk du 22/12/2026)
+  s_brut?: string | null;
+  s_periode?: string;
+  s_hors_bornes?: boolean;
+  s_valide_le?: string | null;
+  s_valide_par_nom?: string | null;
+  rapport?: RapportBatch | Record<string, never>;
+  lance_auto?: boolean;
+}
+
+/** A1 / A8 : rapport publié avec chaque batch (vide pour un batch antérieur au 22/12/2026). */
+export interface RapportBatch {
+  attendus?: number;
+  estimes?: number;
+  non_estimes?: number;
+  nc_par_motif?: Record<string, number>;
+  par_perimetre?: Record<string, number>;
+  hors_scope?: number;
+  provision_gm_mois?: string;
+  provision_gm_nb?: number;
+  provision_gm_absents_sans_motif?: number;
+  sites_inconnus_provision_gm?: string[];
+  hors_scope_avec_facture_ou_provision?: string[];
+  indicateurs?: Record<string, number>;
+  s?: { retenu: string | null; brut: string | null; nb_sites: number | null; periode: string; hors_bornes: boolean; valide: boolean };
+  fiabilite?: number | null;
 }
 
 export interface EstimationResult {
@@ -91,6 +117,22 @@ export interface EstimationResult {
   load_w?: string | null;
   f_utilise?: string | null;
   c27_ecart?: string | null;
+  // Corrections v1.1 (22/12/2026) : K brut, origine de F, périmètre, motif, diagnostic
+  k_brut?: string | null;
+  f_source?: string | null;
+  perimetre?: "IN_SCOPE" | "FACTURE_6M" | "PROVISION_GM" | "HORS_SCOPE" | null;
+  motif_nc?: string | null;
+  diagnostic?: {
+    reference_outlier_kwh?: string | null;
+    factures_suspectes?: string[];
+    k_brut?: string | null;
+    k_periodes?: [string, string][];
+    f_site?: string | null;
+    f_site_brut?: string | null;
+    f_site_n?: number | null;
+    f_site_load?: string | null;
+    f_site_periodes?: [string, string][];
+  };
 }
 
 // ES-11 / C25 : provision face aux factures certifiées
@@ -171,6 +213,12 @@ export const arreterBatch = async (id: number): Promise<{ batch_id: number; labe
 /** Supprime un lot « Échoué » et ses résultats (refusé pour un lot en cours ou terminé). */
 export const supprimerBatch = async (id: number): Promise<{ detail: string; label: string }> => {
   const { data } = await api.delete(`/estimation/batches/${id}/`);
+  return data;
+};
+
+/** A3 : validation par l'Energy Desk d'un coefficient S brut hors [0,90 ; 1,10]. */
+export const validerS = async (id: number): Promise<EstimationBatch> => {
+  const { data } = await api.post(`/estimation/batches/${id}/valider-s/`);
   return data;
 };
 
