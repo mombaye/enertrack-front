@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu, X } from "lucide-react";
 import camusatLogo from "@/assets/images/camusat-logo.png";
 import { useAuth } from "@/auth/AuthContext";
+import { accesEsco } from "@/auth/droitsEsco";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { ACCUEIL, ADMINISTRATION, ANCRES_MENU, BO_LIENS, DOMAINES, domaineCourant, lienActif, type NavDomaine, type NavLien, type NavRubrique } from "./navigation";
@@ -61,9 +62,12 @@ function SectionLabel({ title, collapsed }: { title: string; collapsed: boolean 
 
 // ─── Liste de liens (accueil, administration, Back Office) ─────────────────────
 function Liste({ liens, collapsed }: { liens: NavLien[]; collapsed: boolean }) {
+  const { user } = useAuth();
+  // Rôle ESCO : on masque les liens des modules que la matrice ne couvre pas (même règle que RouteGuard).
+  const visibles = liens.filter((l) => accesEsco(user, l.to));
   return (
     <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
-      {liens.map((l) => (
+      {visibles.map((l) => (
         <NavItem key={l.to + (l.ancre ?? "")} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} aussiExact={l.aussiExact} ancre={l.ancre} />
       ))}
     </ul>

@@ -1,6 +1,8 @@
 // Détail d'un ticket Pilotage ESCO : informations, historique complet (qui / quand / quoi) et actions.
 // Droits (contrôlés par l'API) : admin / manager ou responsable du ticket ; « prendre » et « commenter » ouverts à tous
-// les rôles de lecture ; la validation d'un gain est réservée à admin / manager.
+// les rôles de lecture ; la validation d'un gain est réservée à admin / manager ou au rôle ESCO « Validation » du module.
+import { MODULE_SOURCE } from "./api";
+import { niveauEsco } from "@/auth/droitsEsco";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
@@ -19,8 +21,10 @@ const ROLES = [
 export default function TicketDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const valideur = user?.role === "admin" || user?.role === "manager";
   const q = useQuery({ queryKey: ["esco", "ticket", id], queryFn: () => fetchTicket(id as number), enabled: id != null });
+  // Valideur : admin / manager, ou rôle ESCO avec « Validation » sur le module de la source (même règle que l'API).
+  const moduleTicket = q.data ? MODULE_SOURCE[q.data.source] : undefined;
+  const valideur = user?.role === "admin" || user?.role === "manager" || (!!moduleTicket && niveauEsco(user?.role_esco, moduleTicket) === "VALIDATION");
   const users = useQuery({ queryKey: ["esco", "utilisateurs"], queryFn: fetchUtilisateurs, enabled: id != null && valideur, staleTime: 600_000 });
   const [form, setForm] = useState<Record<string, string>>({});
   const [erreur, setErreur] = useState<string | null>(null);

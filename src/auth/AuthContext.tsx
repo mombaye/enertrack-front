@@ -9,6 +9,8 @@ export interface UserJWT {
   role: string;
   /** Lot R7 : rôle dans le module Fuel (vide = aucun). */
   role_fuel?: string;
+  /** Rôle ESCO (matrice de la maquette) ; vide = accès actuels inchangés. */
+  role_esco?: string;
   pays?: string;
   exp: number;
   [key: string]: any;

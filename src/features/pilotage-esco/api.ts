@@ -119,3 +119,9 @@ export const agirTicket = (id: number, corps: Record<string, unknown>) =>
 
 export const fetchUtilisateurs = () =>
   api.get<{ id: number; nom: string; role: string }[]>("/esco/utilisateurs/").then((r) => r.data);
+
+// Module de la matrice ESCO dont relève chaque source (même table que esco/droits.py MODULE_SOURCE).
+export const MODULE_SOURCE: Record<Source, "FINANCIER" | "FACTURATION" | "ENERGIE" | "CARBURANT"> = {
+  MARGE_NOK: "FINANCIER", CERTIFICATION: "FACTURATION", NON_PARVENUE: "FACTURATION", PENALITE_COSPHI: "ENERGIE",
+  PENALITE_PUISSANCE: "ENERGIE", TARIF_OPTIMISABLE: "ENERGIE", FUEL_RUPTURE: "CARBURANT", FUEL_NON_CERTIFIE: "CARBURANT",
+};
