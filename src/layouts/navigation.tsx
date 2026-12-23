@@ -3,15 +3,18 @@
 // chacun découpé en rubriques. Le Sidebar ne fait qu'afficher cette structure.
 import type { ReactNode } from "react";
 import {
-  AlertTriangle, BarChart2, Database, BookOpen, BrainCircuit, Building2, Calculator, ClipboardList, Coins, CreditCard, Cpu,
+  AlertTriangle, BarChart2, Database, BookOpen, Building2, ClipboardList, Coins, CreditCard, Cpu,
   DollarSign, FileCheck, Gauge, FileSearch, FileText, FileX, Fuel, Home, LayoutDashboard, Leaf, ListChecks, MapPin, Receipt,
   Repeat, Settings2, ShieldCheck, TrendingDown, TrendingUp, User, Zap,
 } from "lucide-react";
 
 /** `aussi` : autres adresses de la même page fusionnée (onglets), qui allument aussi ce lien (sous-adresses comprises).
  * `aussiExact` : idem, adresse exacte seulement (ex. /billing/sonatel, sans sa page d'administration /billing/sonatel/config). */
-export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean; aussi?: string[]; aussiExact?: string[] };
-export type NavRubrique = { titre: string; liens: NavLien[] };
+export type NavLien = { to: string; label: string; icon: ReactNode; end?: boolean; adminOnly?: boolean; aussi?: string[]; aussiExact?: string[];
+  /** Ancre d'une section de la page (ex. « tickets » pour /pilotage-esco#tickets) : le lien n'est allumé que sur cette ancre. */
+  ancre?: string };
+/** `replie` : rubrique fermée par défaut (pages gardées en arrière-plan, retours CG) ; ouverte d'office si l'écran courant y est. */
+export type NavRubrique = { titre: string; liens: NavLien[]; replie?: boolean };
 export type NavDomaine = { id: "GRID" | "FUEL"; titre: string; sousTitre: string; icon: ReactNode; couleur: string; rubriques: NavRubrique[] };
 
 export const ACCUEIL: NavLien[] = [
@@ -21,36 +24,40 @@ export const ACCUEIL: NavLien[] = [
 
 export const DOMAINES: NavDomaine[] = [
   {
+    // 23/12/2026 : rubriques de la maquette cible ESCO (Facturation GRID, Énergie) + retours du Grid Manager (« Retour CG sur
+    // le Mockup ») : les pages sans équivalent dans la maquette sont gardées en arrière-plan (« Autres pages GRID », replié).
     id: "GRID", titre: "GRID", sousTitre: "Électricité Senelec", icon: <Zap />, couleur: "#38bdf8",
     rubriques: [
-      { titre: "Facturation", liens: [
+      // Groupe « pilotage » de la maquette, placé dans GRID (demande du 23/12/2026).
+      { titre: "Pilotage", liens: [
+        { to: "/pilotage-esco", ancre: "tickets", icon: <AlertTriangle />, label: "Anomalies & tickets" },
+        { to: "/pilotage-grid/fiche-site", icon: <FileText />, label: "Fiche site 360" },
+      ] },
+      { titre: "Facturation GRID", liens: [
         // Page fusionnée (retours CG, lot 1, 22/12/2026) : certification, suivi facturation, base factures et dossier v1.1, en onglets.
         { to: "/certification", icon: <ShieldCheck />, label: "Factures & certification", end: true,
           aussi: ["/dossier-grid-v11"], aussiExact: ["/billing/suivi", "/billing/sonatel"] },
+        { to: "/pilotage-grid/paiements", icon: <CreditCard />, label: "Paiements" },
+        { to: "/pilotage-grid/non-parvenues", icon: <FileX />, label: "Non parvenues" },
       ] },
-      { titre: "Consommation & estimation", liens: [
-        { to: "/financial/suivi-conso", icon: <BarChart2 />, label: "Suivi Conso", end: true },
-        { to: "/modules/estimation", icon: <Calculator />, label: "Estimation", end: true },
-        { to: "/modules/prediction", icon: <BrainCircuit />, label: "Prédiction IA", end: true },
-      ] },
-      { titre: "Coûts & optimisation", liens: [
-        { to: "/modules/evaluation-financiere", icon: <DollarSign />, label: "Évaluation Financière" },
-        { to: "/modules/dashboard-marge", icon: <TrendingDown />, label: "Dashboard Marge" },
+      { titre: "Énergie", liens: [
+        // Page fusionnée (23/12/2026) : suivi conso, estimation et prédiction IA, en onglets.
+        { to: "/financial/suivi-conso", icon: <BarChart2 />, label: "Conso & estimation", end: true,
+          aussiExact: ["/modules/estimation", "/modules/prediction"] },
         // Page fusionnée (retours CG, lot 1) : optimisation + pénalités + changements de tarif, en onglets.
         { to: "/modules/optimisation", icon: <Zap />, label: "Tarifs, puissance & pénalités", end: true,
           aussi: ["/modules/suivi-penalites", "/pilotage-grid/changements-de-tarif"] },
-      ] },
-      { titre: "Pilotage GRID", liens: [
-        { to: "/pilotage-grid/synthese", icon: <LayoutDashboard />, label: "Synthèse" },
-        { to: "/pilotage-grid/paiements", icon: <CreditCard />, label: "Paiements" },
-        { to: "/pilotage-grid/sites", icon: <MapPin />, label: "Sites" },
-        { to: "/pilotage-grid/fiche-site", icon: <FileText />, label: "Fiche site" },
-        { to: "/pilotage-grid/non-parvenues", icon: <FileX />, label: "Non parvenues" },
-        { to: "/pilotage-grid/sites-demandes", icon: <FileSearch />, label: "Sites demandés" },
         { to: "/pilotage-grid/efficacite-energetique", icon: <Leaf />, label: "Efficacité énergétique" },
+      ] },
+      { titre: "Autres pages GRID", replie: true, liens: [
+        { to: "/pilotage-grid/synthese", icon: <LayoutDashboard />, label: "Synthèse" },
+        { to: "/pilotage-grid/sites", icon: <MapPin />, label: "Sites" },
+        { to: "/pilotage-grid/sites-demandes", icon: <FileSearch />, label: "Sites demandés" },
         { to: "/pilotage-grid/config-nouvelle-baie", icon: <Cpu />, label: "Config Nouvelle Baie" },
         { to: "/pilotage-grid/redevance", icon: <Coins />, label: "Redevance" },
         { to: "/pilotage-grid/contrats-et-controles", icon: <FileCheck />, label: "Contrats et contrôles" },
+        { to: "/modules/evaluation-financiere", icon: <DollarSign />, label: "Évaluation Financière" },
+        { to: "/modules/dashboard-marge", icon: <TrendingDown />, label: "Dashboard Marge" },
       ] },
     ],
   },
@@ -88,7 +95,15 @@ export const BO_LIENS: NavLien[] = [
 ];
 
 /** Le lien correspond-il à l'adresse courante (même règle que NavLink) ? */
-export function lienActif(lien: NavLien, pathname: string): boolean {
+/** Ancres de section qui ont leur propre entrée de menu. */
+const ANCRES = (): Set<string> => new Set([...ACCUEIL, ...DOMAINES.flatMap((d) => d.rubriques.flatMap((r) => r.liens))]
+  .filter((l) => l.ancre).map((l) => l.ancre as string));
+export const ANCRES_MENU = ANCRES();
+
+export function lienActif(lien: NavLien, pathname: string, hash = ""): boolean {
+  const ancre = hash.replace(/^#/, "");
+  if (lien.ancre) return pathname === lien.to && ancre === lien.ancre;
+  if (pathname === lien.to && ANCRES_MENU.has(ancre)) return false;
   if (lien.aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return true;
   if (lien.aussiExact?.includes(pathname)) return true;
   return lien.end ? pathname === lien.to : pathname === lien.to || pathname.startsWith(`${lien.to}/`);

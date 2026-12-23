@@ -6,7 +6,7 @@ import camusatLogo from "@/assets/images/camusat-logo.png";
 import { useAuth } from "@/auth/AuthContext";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
-import { ACCUEIL, ADMINISTRATION, BO_LIENS, DOMAINES, domaineCourant, type NavDomaine, type NavLien } from "./navigation";
+import { ACCUEIL, ADMINISTRATION, ANCRES_MENU, BO_LIENS, DOMAINES, domaineCourant, lienActif, type NavDomaine, type NavLien, type NavRubrique } from "./navigation";
 
 const W  = 272;
 const WC = 72;
@@ -64,7 +64,7 @@ function Liste({ liens, collapsed }: { liens: NavLien[]; collapsed: boolean }) {
   return (
     <ul style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 1 }}>
       {liens.map((l) => (
-        <NavItem key={l.to} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} aussiExact={l.aussiExact} />
+        <NavItem key={l.to + (l.ancre ?? "")} to={l.to} icon={l.icon} label={l.label} collapsed={collapsed} adminOnly={l.adminOnly} end={l.end} aussi={l.aussi} aussiExact={l.aussiExact} ancre={l.ancre} />
       ))}
     </ul>
   );
@@ -130,35 +130,61 @@ function DomaineMenu({ domaine, collapsed, ouvert, basculer }: {
       </button>
       {ouvert && (
         <div id={zone} style={{ borderLeft: `2px solid ${domaine.couleur}40`, marginLeft: 12, paddingLeft: 6 }}>
-          {domaine.rubriques.map((r) => (
-            <div key={r.titre}>
-              <SectionLabel title={r.titre} collapsed={false} />
-              <Liste liens={r.liens} collapsed={false} />
-            </div>
-          ))}
+          {domaine.rubriques.map((r) => r.replie
+            ? <RubriqueRepliee key={r.titre} rubrique={r} />
+            : (
+              <div key={r.titre}>
+                <SectionLabel title={r.titre} collapsed={false} />
+                <Liste liens={r.liens} collapsed={false} />
+              </div>
+            ))}
         </div>
       )}
     </div>
   );
 }
 
+/** Rubrique gardée en arrière-plan (retours CG) : fermée par défaut, ouverte d'office si l'écran courant en fait partie. */
+function RubriqueRepliee({ rubrique }: { rubrique: NavRubrique }) {
+  const { pathname, hash } = useLocation();
+  const dedans = rubrique.liens.some((l) => lienActif(l, pathname, hash));
+  const [ouvert, setOuvert] = useState(dedans);
+  useEffect(() => { if (dedans) setOuvert(true); }, [dedans]);
+  const zone = `rubrique-${rubrique.titre.replace(/\W+/g, "-")}`;
+  return (
+    <div>
+      <button type="button" onClick={() => setOuvert(!ouvert)} aria-expanded={ouvert} aria-controls={zone}
+        style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, width: "100%", boxSizing: "border-box",
+                 padding: "14px 4px 5px", fontSize: 9, fontWeight: 700, letterSpacing: ".15em", color: "rgba(255,255,255,.4)", textTransform: "uppercase" }}>
+        <ChevronDown aria-hidden style={{ width: 12, height: 12, transform: ouvert ? "none" : "rotate(-90deg)", transition: "transform .18s" }} />
+        {rubrique.titre} <span style={{ fontWeight: 500, letterSpacing: 0 }}>({rubrique.liens.length})</span>
+      </button>
+      {ouvert && <div id={zone}><Liste liens={rubrique.liens} collapsed={false} /></div>}
+    </div>
+  );
+}
+
 // ─── Single nav link ───────────────────────────────────────────────────────────
-function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi, aussiExact }: {
+function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi, aussiExact, ancre }: {
   to: string; icon: React.ReactNode; label: string;
-  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean; aussi?: string[]; aussiExact?: string[];
+  collapsed: boolean; adminOnly?: boolean; end?: boolean; comingSoon?: boolean; aussi?: string[]; aussiExact?: string[]; ancre?: string;
 }) {
   const [hov, setHov] = useState(false);
   // Page fusionnée : le lien reste allumé sur ses autres onglets (adresses `aussi`).
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const surOnglet = !!aussi?.some((a) => pathname === a || pathname.startsWith(`${a}/`)) || !!aussiExact?.includes(pathname);
+  // Lien vers une section (ancre) : allumé seulement sur cette section ; la page elle-même s'éteint quand une section du menu est ouverte.
+  const surAncre = pathname === to && hash === `#${ancre}`;
+  const autreAncre = !ancre && pathname === to && ANCRES_MENU.has(hash.replace(/^#/, ""));
+  const actif = (actifRoute: boolean) => (ancre ? surAncre : (actifRoute && !autreAncre) || surOnglet);
 
   return (
     <li style={{ listStyle: "none", position: "relative" }}>
       <NavLink
-        to={to} end={end}
+        to={ancre ? { pathname: to, hash: `#${ancre}` } : to} end={end}
         onMouseEnter={() => setHov(true)}
         onMouseLeave={() => setHov(false)}
-        style={({ isActive: actifRoute }) => { const isActive = actifRoute || surOnglet; return ({
+        style={({ isActive: actifRoute }) => { const isActive = actif(actifRoute); return ({
           display: "flex",
           alignItems: "center",
           gap: 10,
@@ -175,7 +201,7 @@ function NavItem({ to, icon, label, collapsed, adminOnly, end, comingSoon, aussi
           opacity: comingSoon ? 0.7 : 1,
         }); }}
       >
-        {({ isActive: actifRoute }) => { const isActive = actifRoute || surOnglet; return (
+        {({ isActive: actifRoute }) => { const isActive = actif(actifRoute); return (
           <>
             {surOnglet && <span className="sr-only">(page en cours, autre onglet)</span>}
             {/* Left bar when active */}

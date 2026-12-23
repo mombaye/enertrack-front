@@ -2,8 +2,8 @@
 // sans nouveau calcul. Un bloc sans source s'affiche « non disponible » avec sa raison. La bascule GRID / Fuel de
 // l'en-tête filtre les blocs.
 // 22/12/2026 : même design que le module Fuel (en-tête dégradé, KPI, tableaux à en-tête bleu marine, bande de filtres).
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fuel, Layers, Search, Zap } from "lucide-react";
 import { definirFocus, useFocus, type Focus } from "@/layouts/focus";
@@ -333,6 +333,10 @@ export default function PilotageEscoPage() {
   const q = useQuery({ queryKey: ["esco", "accueil"], queryFn: fetchAccueil, refetchInterval: 5 * 60_000 });
   const [ouvert, setOuvert] = useState<number | null>(null);
   const d = q.data;
+  // Entrée de menu « Anomalies & tickets » (/pilotage-esco#tickets) : on descend jusqu'à la liste des tickets.
+  const { hash } = useLocation();
+  const refTickets = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (hash === "#tickets" && d) refTickets.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [hash, d]);
   const sources = d?.fraicheur.sources.filter((s) => focus === "TOUT"
     || (focus === "FUEL" ? s.cle.startsWith("fuel_") || s.cle === "closing_carburant" : !s.cle.startsWith("fuel_") && s.cle !== "closing_carburant")) ?? [];
 
@@ -371,7 +375,7 @@ export default function PilotageEscoPage() {
               <Leviers leviers={d.leviers} />
             </div>
           )}
-          {focus !== "FUEL" && <TousLesTickets onOuvrir={setOuvert} />}
+          {(focus !== "FUEL" || hash === "#tickets") && <div id="tickets" ref={refTickets} style={{ scrollMarginTop: 12 }}><TousLesTickets onOuvrir={setOuvert} /></div>}
         </div>
       )}
       <style>{"@media (max-width: 1100px) { .esco-deux-colonnes { grid-template-columns: 1fr !important; } .esco-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }"

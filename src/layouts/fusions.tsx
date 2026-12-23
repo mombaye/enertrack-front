@@ -21,6 +21,15 @@ export const FUSIONS: Fusion[] = [
     ],
   },
   {
+    // 23/12/2026 : rubrique « Conso & estimation » de la maquette cible ESCO (bloc Énergie du GRID).
+    id: "conso-estimation", titre: "Conso & estimation", sousTitre: "Consommation facturée et mesurée par site, estimation mensuelle, prédiction",
+    onglets: [
+      { to: "/financial/suivi-conso", label: "Suivi Conso" },
+      { to: "/modules/estimation", label: "Estimation", roles: ["admin", "analyst"] },
+      { to: "/modules/prediction", label: "Prédiction IA", roles: ["admin", "analyst"] },
+    ],
+  },
+  {
     id: "tarifs", titre: "Tarifs, puissance & pénalités", sousTitre: "Optimisation de la puissance et du tarif, pénalités, changements de tarif",
     onglets: [
       { to: "/modules/optimisation", label: "Optimisation puissance & tarif", roles: ["admin", "analyst"] },

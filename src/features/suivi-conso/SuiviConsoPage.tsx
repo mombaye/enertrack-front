@@ -52,6 +52,7 @@ import {
 import { api } from "@/services/api";
 import { fetchBORequests, fetchBOSnapshots, type BOAnalysisRequest, type BOMarginSnapshot } from "@/features/bo-analysis/api";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { FT } from "@/features/fuel-tracking/theme";
 
 const C = {
   blue: { 950: "#010E2A", 900: "#021A40", 800: "#032566", 700: "#0A3D96", 600: "#1A56C4", 500: "#3272E0", 400: "#5B91F0", 300: "#91B9F8", 200: "#C0D8FB", 100: "#E4EFFE", 50: "#F2F6FE" },
@@ -64,8 +65,6 @@ const C = {
   estim: { main: "#8B5CF6", light: "#EDE9FE", dark: "#5B21B6" },
 };
 
-const CARD_BORDER_CLR = "#E4E9F0";
-const CARD_SHADOW = "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)";
 const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 
 const SITE_PALETTE = [
@@ -374,31 +373,31 @@ function TypoBadge({ typo }: { typo: string | null }) {
 
 function KpiCard({ label, value, sub, icon, accent, help }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string; help?: string }) {
   return (
-    <div style={{ background: "#fff", borderRadius: 16, border: `1px solid ${CARD_BORDER_CLR}`, boxShadow: CARD_SHADOW, padding: "18px 20px", minHeight: 104, display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, borderLeft: `4px solid ${accent}`, boxShadow: FT.shadow, padding: "12px 14px", minHeight: 96, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: C.slate[400], letterSpacing: ".06em", textTransform: "uppercase" }}>{label}</span>
+          <span style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{label}</span>
           {help ? <HelpTip text={help} light={false} /> : null}
         </div>
         <div style={{ width: 32, height: 32, borderRadius: 9, background: `${accent}15`, color: accent, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</div>
       </div>
-      <div style={{ fontSize: 21, fontWeight: 800, color: C.slate[900], letterSpacing: "-.02em", fontFamily: "ui-monospace, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-      {sub ? <div style={{ fontSize: 11, color: C.slate[400] }}>{sub}</div> : null}
+      <div style={{ fontSize: 22, fontWeight: 800, color: FT.navy, letterSpacing: "-.01em", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
+      {sub ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{sub}</div> : null}
     </div>
   );
 }
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
-  return <div style={{ background: "#fff", border: "1px solid #E4E9F0", borderRadius: 10, boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)", overflow: "hidden", ...style }}>{children}</div>;
+  return <div style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, boxShadow: FT.shadow, overflow: "hidden", ...style }}>{children}</div>;
 }
 
 function SectionTitle({ icon, title, subtitle, right }: { icon: ReactNode; title: string; subtitle?: string; right?: ReactNode }) {
   return (
     <div style={{ padding: "16px 18px", borderBottom: `1px solid ${C.slate[100]}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ width: 36, height: 36, borderRadius: 13, background: C.blue[50], color: C.blue[700], display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</div>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: FT.blueL, color: FT.navy, display: "flex", alignItems: "center", justifyContent: "center" }}>{icon}</div>
         <div>
-          <div style={{ fontSize: 15, fontWeight: 900, color: C.blue[950], letterSpacing: "-.02em" }}>{title}</div>
+          <div style={{ fontSize: 14.5, fontWeight: 800, color: FT.text }}>{title}</div>
           {subtitle ? <div style={{ fontSize: 11.5, color: C.slate[500], marginTop: 2 }}>{subtitle}</div> : null}
         </div>
       </div>
@@ -972,28 +971,28 @@ export default function SuiviConsoPage() {
   }, [sources]);
 
   const inputStyle: CSSProperties = { padding: "9px 12px", borderRadius: 12, border: `1px solid ${C.slate[200]}`, background: "#fff", fontSize: 12, color: C.slate[700], outline: "none", boxShadow: "0 1px 2px rgba(0,0,0,.04)" };
-  const buttonStyle: CSSProperties = { border: "none", borderRadius: 12, padding: "9px 12px", fontSize: 12, fontWeight: 900, display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" };
+  const buttonStyle: CSSProperties = { border: "none", borderRadius: 9, height: 34, padding: "0 12px", fontSize: 12.5, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", color: C.slate[800] }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } } .suivi-row:hover { background: #EFF6FF !important; } .suivi-table th { position: sticky; top: 0; z-index: 20; } .sticky-site { position: sticky; left: 0; z-index: 12; box-shadow: 12px 0 18px rgba(15,23,42,.04); } .sticky-site-head { position: sticky !important; left: 0; z-index: 30 !important; }`}</style>
 
-      <div ref={headerRef} style={{ position: "sticky", top: 0, zIndex: 10, display: "flex", flexDirection: "column", gap: 16, background: "#f6f8fa", paddingBottom: 2 }}>
-        <header style={{ background: "#fff", borderRadius: 20, padding: "22px 24px 20px", boxShadow: CARD_SHADOW, border: `1px solid ${CARD_BORDER_CLR}` }}>
+      <div ref={headerRef} style={{ position: "sticky", top: 0, zIndex: 10, display: "flex", flexDirection: "column", gap: 12, background: FT.slateL, paddingBottom: 2 }}>
+        <header style={{ background: FT.card, borderRadius: FT.radius, padding: "14px 16px", boxShadow: FT.shadow, border: `1px solid ${FT.border}` }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 9px", background: C.blue[50], border: `1px solid ${C.blue[100]}`, borderRadius: 999, fontSize: 11, fontWeight: 900, color: C.blue[700] }}><ShieldCheck size={13} /> Module financier · Suivi conso</div>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "4px 10px", background: FT.blueL, borderRadius: 999, fontSize: 11, fontWeight: 800, color: FT.navy }}><ShieldCheck size={13} /> Suivi conso</div>
                 <ConnStatusBadge label="Snowflake" status={combinedSnowflakeStatus} />
               </div>
-              <h1 style={{ margin: "12px 0 4px", fontSize: 22, lineHeight: 1.2, letterSpacing: "-.03em", fontWeight: 900, color: "#0f172a" }}>Suivi consommation facturée, eFMS, solaire & estimations</h1>
-              <div style={{ fontSize: 13, color: "#64748b", maxWidth: 900 }}>Analyse comparative par site et par mois. Aucun montant financier n’est affiché ici ; cette page se concentre uniquement sur les consommations et les targets.</div>
+              <h2 style={{ margin: "8px 0 2px", fontSize: 15.5, lineHeight: 1.25, fontWeight: 800, color: FT.text }}>Suivi consommation facturée, eFMS, solaire & estimations</h2>
+              <div style={{ fontSize: 12.5, color: FT.textSub, maxWidth: 900 }}>Analyse comparative par site et par mois. Aucun montant financier n’est affiché ici ; cette page se concentre uniquement sur les consommations et les targets.</div>
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 {([["table", "Tableau", <BarChart3 size={14} />],
                 ["chart", "Graphiques", <LineIcon size={14} />],  ["synthese", "Synthèse", <ShieldCheck size={14} />]] as const).map(([key, label, icon]) => (
-                  <button key={key} type="button" onClick={() => setActiveTab(key)} style={{ border: `1px solid ${activeTab === key ? C.blue[600] : C.slate[200]}`, background: activeTab === key ? C.blue[700] : "#fff", color: activeTab === key ? "#fff" : C.slate[600], borderRadius: 999, padding: "9px 14px", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 900, cursor: "pointer", boxShadow: activeTab === key ? "0 10px 24px rgba(10,61,150,.22)" : "0 1px 2px rgba(0,0,0,.04)" }}>{icon} {label}</button>
+                  <button key={key} type="button" onClick={() => setActiveTab(key)} aria-pressed={activeTab === key} style={{ border: `1px solid ${activeTab === key ? FT.navy : FT.border}`, background: activeTab === key ? FT.navy : FT.card, color: activeTab === key ? "#fff" : FT.textMid, borderRadius: 999, height: 34, padding: "0 14px", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{icon} {label}</button>
                 ))}
                 {chartLoading ? <span style={{ marginLeft: 8, display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: C.slate[500], fontWeight: 800 }}><span style={{ width: 13, height: 13, border: `2px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} /> Préparation des courbes…</span> : null}
                 {chartLimited ? <span style={{ marginLeft: 8 }}><Badge tone="warn">Graphes limités aux premières pages</Badge></span> : null}
@@ -1001,12 +1000,12 @@ export default function SuiviConsoPage() {
               <DateRangePicker startKey={startKey} endKey={endKey} onChange={onPeriodChange} />
               <button onClick={() => setHelpModalOpen(true)} type="button" style={{ ...buttonStyle, background: C.blue[50], color: C.blue[700], border: `1px solid ${C.blue[100]}` }}><Info size={14} /> Comprendre le statut</button>
               <button onClick={() => { fetchRows(); fetchChartRows(); }} type="button" style={{ ...buttonStyle, background: C.slate[50], color: C.slate[700], border: `1px solid ${C.slate[200]}` }}><RefreshCw size={14} /> Actualiser</button>
-              <button onClick={() => setExportModalOpen(true)} type="button" style={{ ...buttonStyle, background: C.blue[700], color: "#fff" }}><Download size={14} /> Export CSV</button>
+              <button onClick={() => setExportModalOpen(true)} type="button" style={{ ...buttonStyle, background: FT.navy, color: "#fff" }}><Download size={14} /> Export CSV</button>
             </div>
           </div>
         </header>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(6,minmax(150px,1fr))", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(6,minmax(150px,1fr))", gap: 12 }}>
           <KpiCard label="Facturée" value={fmtKwh(stats.fact)} sub="Conso Sénélec" accent={C.blue[600]} icon={<Zap size={17} />} help="Consommation issue des factures Sénélec." />
           <KpiCard label="eFMS" value={fmtKwh(stats.fms)} sub={`${stats.withFms} lignes avec données`} accent={C.teal.main} icon={<Activity size={17} />} help="Valeur eFMS principale : Grid si disponible, sinon ACM." />
           <KpiCard label="Solaire" value={fmtKwh(stats.solar)} sub={stats.solarTarget ? `Cible ${fmtKwh(stats.solarTarget)}` : "Donnée solaire"} accent={C.solar.main} icon={<Sun size={17} />} help="Données solaires récupérées pour la période." />
@@ -1324,7 +1323,7 @@ function groupTh(bg: string): CSSProperties {
 }
 
 function TH({ children, right, center, sticky }: { children: ReactNode; right?: boolean; center?: boolean; sticky?: boolean }) {
-  return <th className={sticky ? "sticky-site-head" : undefined} style={{ padding: "10px 10px", background: C.blue[700], color: "#fff", fontSize: 10.8, fontWeight: 950, textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.blue[500]}`, borderRight: "1px solid rgba(255,255,255,.10)", whiteSpace: "nowrap", verticalAlign: "middle", left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</th>;
+  return <th className={sticky ? "sticky-site-head" : undefined} style={{ padding: "9px 10px", background: "#1F3864", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: right ? "right" : center ? "center" : "left", borderBottom: "1px solid #8EA9DB", borderRight: "1px solid rgba(255,255,255,.10)", whiteSpace: "nowrap", verticalAlign: "middle", left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</th>;
 }
 
 function TD({ children, right, center, sticky }: { children: ReactNode; right?: boolean; center?: boolean; sticky?: boolean }) {

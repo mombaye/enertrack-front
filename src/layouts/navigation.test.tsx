@@ -11,8 +11,8 @@ describe("menu GRID / FUEL", () => {
     expect(DOMAINES.map((d) => d.id)).toEqual(["GRID", "FUEL"]);
   });
 
-  it("chaque écran n'apparaît qu'une fois dans le menu", () => {
-    const vus = tous.map((l) => l.to);
+  it("chaque écran (ou section ancrée) n'apparaît qu'une fois dans le menu", () => {
+    const vus = tous.map((l) => l.to + (l.ancre ? `#${l.ancre}` : ""));
     expect(new Set(vus).size).toBe(vus.length);
   });
 
@@ -61,5 +61,34 @@ describe("menu GRID / FUEL", () => {
     expect(lienActif(lien, "/billing/sonatel/config")).toBe(false);
     expect(fusionDe("/billing/sonatel/config")).toBeUndefined();
     expect(liens.some((l) => ["Suivi Facturation", "Base Factures", "Certification", "Dossier GRID v1.1"].includes(l.label))).toBe(false);
+  });
+
+  it("menu GRID de la maquette cible (23/12) : Facturation GRID, Énergie, puis les autres pages repliées", () => {
+    const grid = DOMAINES.find((d) => d.id === "GRID")!;
+    expect(grid.rubriques.map((r) => [r.titre, r.liens.map((l) => l.label), !!r.replie])).toEqual([
+      ["Pilotage", ["Anomalies & tickets", "Fiche site 360"], false],
+      ["Facturation GRID", ["Factures & certification", "Paiements", "Non parvenues"], false],
+      ["Énergie", ["Conso & estimation", "Tarifs, puissance & pénalités", "Efficacité énergétique"], false],
+      ["Autres pages GRID", ["Synthèse", "Sites", "Sites demandés", "Config Nouvelle Baie", "Redevance", "Contrats et contrôles",
+        "Évaluation Financière", "Dashboard Marge"], true],
+    ]);
+    expect(ACCUEIL.map((l) => l.label)).toEqual(["Dashboard", "Pilotage ESCO"]);
+  });
+
+  it("« Anomalies & tickets » ne s'allume que sur sa section, et Pilotage ESCO s'éteint alors", () => {
+    const pilotage = ACCUEIL[1];
+    const tickets = DOMAINES[0].rubriques[0].liens[0];
+    expect(lienActif(tickets, "/pilotage-esco", "#tickets")).toBe(true);
+    expect(lienActif(pilotage, "/pilotage-esco", "#tickets")).toBe(false);
+    expect(lienActif(tickets, "/pilotage-esco", "")).toBe(false);
+    expect(lienActif(pilotage, "/pilotage-esco", "")).toBe(true);
+  });
+
+  it("Conso & estimation : une entrée allumée sur Suivi Conso, Estimation et Prédiction IA", () => {
+    const conso = DOMAINES[0].rubriques[2].liens[0];
+    for (const p of ["/financial/suivi-conso", "/modules/estimation", "/modules/prediction"]) {
+      expect(lienActif(conso, p)).toBe(true);
+      expect(fusionDe(p)?.id).toBe("conso-estimation");
+    }
   });
 });

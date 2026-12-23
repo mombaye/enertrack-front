@@ -3,7 +3,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, Download, Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
+import { FT } from "@/features/fuel-tracking/theme";
+import { GLOBAL_STYLES } from "@/features/fuel-tracking/ui";
 import { exportPgBase, getPgFacets, listPgDatasets, pgApiError, type PgFilterState } from "@/services/pilotageGrid";
 import { LegacyFrame } from "./LegacyFrame";
 import { PgFilterBar } from "./PgFilterBar";
@@ -14,7 +16,10 @@ import { PaiementsSection } from "./sections/PaiementsSection";
 import { SyntheseSection } from "./sections/SyntheseSection";
 import FicheSite360 from "@/features/fiche-site-360/FicheSite360";
 
-const btn = { display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, border: "1px solid #D3DCD9", background: "#fff", fontSize: 12.5, fontWeight: 800, color: "#16262E", cursor: "pointer" } as const;
+const btn = { display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 9, border: `1px solid ${FT.border}`, background: FT.card, fontSize: 12.5, fontWeight: 800, color: FT.navy, cursor: "pointer" } as const;
+// Boutons du bandeau (sur fond bleu) : contour blanc, et blanc plein pour l'action principale.
+const btnClair = { ...btn, height: 38, padding: "0 14px", border: "1px solid rgba(255,255,255,.55)", background: "transparent", color: "#fff" } as const;
+const btnPlein = { ...btn, height: 38, padding: "0 16px", border: "none", background: "#fff", color: FT.navy } as const;
 const FILTER_KEYS: Array<keyof PgFilterState> = ["region", "porteur", "tarif", "tension", "from", "to"];
 // Parties où la barre de filtres s'applique (comme dans l'interface d'origine).
 const WITH_FILTERS = new Set(["syn", "pay", "sit", "fic", "gap", "ctr"]);
@@ -67,29 +72,29 @@ export default function PilotageGridPage() {
   const native = section.tab === "syn" || section.tab === "pay";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", minHeight: "calc(100vh - 40px)", gap: 10 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <Database size={18} color="#1E5B8E" aria-hidden />
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: "#16262E" }}>Pilotage Grid — {section.label}</h1>
+    <div className="fuelbook" style={{ display: "flex", flexDirection: "column", minHeight: "calc(100vh - 40px)", gap: 12 }}>
+      <style>{GLOBAL_STYLES}</style>
+      {/* En-tête au design du module Fuel (23/12/2026) : bandeau dégradé « ESCO SN · … », mêmes boutons qu'avant. */}
+      <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {section.label}</h1>
+          <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
+            Pilotage GRID · {metaQ.isLoading ? "chargement…" : lastUpdate ? `données en base, dernière mise à jour : ${lastUpdate}` : "aucune donnée en base"}
+          </div>
         </div>
-        <span style={{ fontSize: 12, color: "#5A6B73" }}>
-          {metaQ.isLoading ? "Chargement…" : lastUpdate ? `Données en base — dernière mise à jour : ${lastUpdate}` : "Aucune donnée en base"}
-        </span>
-        <div style={{ flex: 1 }} />
-        <button type="button" style={btn} onClick={() => setModal(section.datasets[0])} title="Importer un fichier pour mettre à jour les données, voir l'historique">
-          <Upload size={14} aria-hidden /> Importer / mettre à jour
+        <button type="button" style={btnClair} onClick={() => setModal(section.datasets[0])} title="Importer un fichier pour mettre à jour les données, voir l'historique">
+          <Upload size={15} aria-hidden /> Importer / mettre à jour
         </button>
-        <button type="button" style={btn} disabled={!metas.some((m) => m.disponible)} title="Télécharger toute la base utilisée (zip JSON + manifeste)"
+        <button type="button" style={btnPlein} disabled={!metas.some((m) => m.disponible)} title="Télécharger toute la base utilisée (zip JSON + manifeste)"
           onClick={() => exportPgBase().then((n) => setExportMsg(`${n} téléchargé.`)).catch((e) => setExportMsg(pgApiError(e)))}>
-          <Download size={14} aria-hidden /> Exporter la base
+          <Download size={15} aria-hidden /> Exporter la base
         </button>
       </div>
-      {exportMsg && <div role="status" style={{ fontSize: 12, color: "#5A6B73" }}>{exportMsg}</div>}
+      {exportMsg && <div role="status" style={{ fontSize: 12, color: FT.textMid }}>{exportMsg}</div>}
       {metaQ.isError && <StateBox kind="error">Impossible de charger l'état des données ({pgApiError(metaQ.error)}).</StateBox>}
 
       {missing.length > 0 && (
-        <div role="alert" style={{ padding: 14, borderRadius: 10, background: "#FFF6E9", border: "1px solid rgba(208,138,30,.4)", display: "grid", gap: 8 }}>
+        <div role="alert" style={{ padding: 14, borderRadius: FT.radius, background: FT.orangeL, border: `1px solid ${FT.orange}55`, color: FT.text, display: "grid", gap: 8 }}>
           <strong>Données initiales à importer</strong>
           <span style={{ fontSize: 13 }}>Jeux absents de la base : {missing.map((k) => DATASET_LABELS[k]).join(" · ")}.</span>
           {metaQ.data?.can_import

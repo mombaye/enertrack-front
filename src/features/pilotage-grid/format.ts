@@ -26,8 +26,9 @@ export const ST_COLOR = ["#2E7D5B", "#9AA4A9", "#D08A1E", "#B0425A", "#5B5FC7"];
 export const POR_COLOR: Record<string, string> = {
   AKTIVCO: "#1E5B8E", SONATEL: "#E0741A", "SONATEL & AKTIVCO": "#7A9A3A", "SONATEL / SONATEL & AKTIVCO": "#8E8E8E", "Sans porteur": "#C3CACD", "Non renseigné": "#C3CACD",
 };
-export const INK = "#16262E";
-export const MUTED = "#5A6B73";
-export const RULE = "#D3DCD9";
+// Couleurs de texte et de traits alignées sur le module Fuel (23/12/2026) ; couleurs des séries de graphiques inchangées.
+export const INK = "#0B1F4D";
+export const MUTED = "#4B5768";
+export const RULE = "rgba(15,23,42,.09)";
 export const K1 = "#1E5B8E";
 export const K2 = "#E0741A";
