@@ -8,8 +8,8 @@ import { Database, FileSpreadsheet, Snowflake, Truck } from "lucide-react";
 import { getSourcesFuel, type SourceFuel, type SourcesFuel } from "@/services/fuelTracking";
 import { FT } from "../theme";
 
-type Etat = "ok" | "partiel" | "erreur" | "inactif";
-const COULEUR: Record<Etat, { fg: string; bg: string; bd: string; libelle: string }> = {
+export type Etat = "ok" | "partiel" | "erreur" | "inactif";
+export const COULEUR: Record<Etat, { fg: string; bg: string; bd: string; libelle: string }> = {
   ok: { fg: FT.navy, bg: "#EEF3FB", bd: "rgba(18,42,82,.35)", libelle: "opérationnel" },
   partiel: { fg: "#D97706", bg: "#FFF8EC", bd: "rgba(217,119,6,.45)", libelle: "partiel" },
   erreur: { fg: "#DC2626", bg: "#FEF2F2", bd: "rgba(220,38,38,.45)", libelle: "en erreur" },
@@ -48,10 +48,10 @@ const MANUEL: Array<{ code: string; libelle: string; detail: string }> = [
   { code: "QLF", libelle: "Qualification des écarts", detail: "Energy Desk" },
 ];
 
-const carte: CSSProperties = { background: FT.card, border: FT.borderCrisp, borderRadius: 16, boxShadow: FT.shadow, padding: "18px 22px" };
-const surTitre: CSSProperties = { fontSize: 11.5, fontWeight: 800, letterSpacing: ".08em", color: FT.textMid, textTransform: "uppercase" };
+export const carte: CSSProperties = { background: FT.card, border: FT.borderCrisp, borderRadius: 16, boxShadow: FT.shadow, padding: "18px 22px" };
+export const surTitre: CSSProperties = { fontSize: 11.5, fontWeight: 800, letterSpacing: ".08em", color: FT.textMid, textTransform: "uppercase" };
 
-function Legende() {
+export function Legende() {
   return (
     <div style={{ display: "flex", gap: 22, justifyContent: "center", flexWrap: "wrap", fontSize: 12.5, color: FT.textMid, marginTop: 14 }}>
       {(Object.keys(COULEUR) as Etat[]).map((e) => (
@@ -63,7 +63,7 @@ function Legende() {
   );
 }
 
-function Fleche({ etat }: { etat: Etat }) {
+export function Fleche({ etat }: { etat: Etat }) {
   const c = COULEUR[etat].fg;
   return (
     <svg className="doc-pipe-fleche" width="44" height="14" viewBox="0 0 44 14" aria-hidden style={{ flex: "0 0 44px", alignSelf: "center" }}>
