@@ -12,6 +12,7 @@ import { ChaineBadge, type Chaine } from "./ChaineBadge";
 import { EtapesCloture, Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
 import { ChaineComptablePanel } from "./ChaineComptablePanel";
+import { ChainesPeriodePanel } from "./ChainesPeriodePanel";
 
 type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefined;
 
@@ -1417,6 +1418,7 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
           etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
       </div>
       <ChaineComptablePanel mois={moisCloture} />
+      {!moisCloture && <ChainesPeriodePanel debut={d?.periode?.debut} fin={d?.periode?.fin} />}
     </section>
   );
 }

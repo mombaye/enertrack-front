@@ -93,6 +93,13 @@ function Cert({ c }: { c: StockBalanceCertLevel }) {
   return <span style={{ fontWeight: 800, fontSize: 11, color: t.color }}>{t.label}</span>;
 }
 
+// T21 : statut de la règle unique (bilans terrain) ; « Aucun bilan terrain » si le site n'en a pas sur le mois.
+function CertUnique({ c }: { c: { libelle: string; certifie: boolean; statut: string | null } | null }) {
+  if (!c) return <span style={{ fontSize: 11, color: FT.textSub }}>Aucun bilan terrain</span>;
+  const col = c.certifie ? FT.green : c.statut === "A_QUALIFIER" || c.statut === "A_RECERTIFIER" ? FT.red : FT.orange;
+  return <span title="Règle de certification unique (bilans terrain, addendum v1.2.1)" style={{ fontWeight: 800, fontSize: 11, color: col }}>{c.libelle}</span>;
+}
+
 function StockCell({ v, source, date, age }: { v: number | null; source: string | null; date: string | null; age?: number | null }) {
   if (v === null) return <Dash reason="Aucun relevé validé et converti en litres autour de la borne" />;
   return (
@@ -188,6 +195,15 @@ export function StockPeriodBalance() {
             Période affichée : <b style={{ color: FT.text }}>{fmtDateTime(d.periode.debut, true)} → {fmtDateTime(d.periode.fin, true)}</b> ·
             {" "}{totals.calculables} site(s) avec consommation réelle · {totals.incomplets} sans
           </div>
+          {d.certification_unique && (
+            <div role="note" style={{ background: FT.blueL, borderRadius: 10, padding: "8px 12px", fontSize: 12.5, marginBottom: 8 }}>
+              <b>Certification (compteur unique, {d.certification_unique.mois})</b> : {d.certification_unique.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s)
+              {" "}sur {d.certification_unique.sites.toLocaleString("fr-FR")} — le même chiffre que Suivi Conso Fuel.
+              <div style={{ color: FT.textMid, marginTop: 3 }}>{Object.entries(d.certification_unique.bilans)
+                .map(([s, n]) => `${d.certification_unique?.libelles[s] ?? s} : ${n}`).join(" · ") || "aucun bilan terrain"}</div>
+              <div style={{ color: FT.textSub, marginTop: 3 }}>{d.certification_unique.regle} Les actions se font dans Suivi Conso Fuel, vue Direction.</div>
+            </div>
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8, marginBottom: 10 }}>
             {(Object.keys(BALANCE_STATUS) as StockBalanceStatus[]).map((k) => {
               const active = p.statut === k;
@@ -359,7 +375,7 @@ function BalanceRow({ r, i, onOpen }: { r: PeriodBalanceRow; i: number; onOpen: 
         {r.cause_principale && r.statut_bilan === "NON_CALCULABLE" && <div style={{ fontSize: 10.5, color: FT.textSub, marginTop: 3 }}>{CAUSE_LABEL[r.cause_principale] ?? r.cause_principale}</div>}
       </td>
       <td style={cell}><ScoreBadge score={r.score_confiance} /></td>
-      <td style={cell}><Cert c={r.niveau_certification} /></td>
+      <td style={cell}>{r.certification_unique !== undefined ? <CertUnique c={r.certification_unique} /> : <Cert c={r.niveau_certification} />}</td>
       <td style={{ ...cell, minWidth: 280 }}>
         <Wrap>{[...r.reserves, ...r.motifs, ...r.alertes].slice(0, 3).join(" · ") || "—"}{r.reserves.length + r.motifs.length + r.alertes.length > 3 ? " …" : ""}</Wrap>
       </td>
@@ -462,7 +478,7 @@ export function BalanceDetailModal({ id, onClose }: { id: number; onClose: () =>
       {d && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <StatusBadge s={d.statut_bilan} /> <Cert c={d.niveau_certification} />
+            <StatusBadge s={d.statut_bilan} /> {d.certification_unique ? <CertUnique c={d.certification_unique} /> : <Cert c={d.niveau_certification} />}
             {d.score_confiance !== null && <span style={{ fontSize: 12 }}>Score de confiance : <ScoreBadge score={d.score_confiance} /></span>}
             {d.cause_principale && <span style={{ fontSize: 12, color: FT.textSub }}>Cause principale : {CAUSE_LABEL[d.cause_principale] ?? d.cause_principale}</span>}
             <span style={{ fontSize: 12, color: FT.textSub }}>{[d.site_name, d.zone, d.country?.toUpperCase(), d.typologie, d.profil_energetique].filter(Boolean).join(" · ")}</span>
@@ -604,6 +620,12 @@ export function BalanceDetailModal({ id, onClose }: { id: number; onClose: () =>
                   </li>
                 ))}
               </ul>
+            )}
+            {d.certification_unique && (
+              <div role="note" style={{ fontSize: 12.5, color: FT.textMid, background: FT.blueL, borderRadius: 8, padding: "6px 10px" }}>
+                Mois {d.certification_unique.mois} : certification par la règle unique sur les bilans terrain
+                ({d.certification_unique.libelle}). Les décisions du validateur se prennent dans Suivi Conso Fuel, vue Direction.
+              </div>
             )}
             {d.can_validate && (
               <>

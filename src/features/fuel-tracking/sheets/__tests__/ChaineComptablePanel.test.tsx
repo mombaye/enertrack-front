@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { BilansTerrain, ChaineComptable } from "@/services/fuelTracking";
 
@@ -18,15 +18,16 @@ const chaine: ChaineComptable = {
 const bilans: BilansTerrain = { mois: "2026-12", compteurs: chaine.certification, peut_valider: true, libelles: {}, total: 1, bilans: [{
   id: 1, site_id: "SIM_02", mois: "2026-12", debut: { jour: "2026-11-30", stock_l: 600, source: "X" }, fin: { jour: "2026-12-31", stock_l: 300, source: "X" },
   entrees_l: 400, pertes_qualifiees_l: 0, variation_retenue_l: 700, conso_theorique_l: 620, ecart_l: 80, seuil_l: 50,
-  statut: "A_QUALIFIER", libelle: "À qualifier", certifie: false, reserve_conversion: false, decision: null, decision_motif: null, decision_par: null, actions: ["REFUSER"] }] };
+  statut: "A_QUALIFIER", libelle: "À qualifier", certifie: false, reserve_conversion: false, decision: null, decision_motif: null, decision_par: null, actions: ["QUALIFIER", "REFUSER"] }] };
 
 vi.mock("@/services/fuelTracking", () => ({
   getChaineComptable: vi.fn(async () => chaine), getBilansTerrain: vi.fn(async () => bilans),
-  recalculerChaineComptable: vi.fn(), commenterRegularisation: vi.fn(), deciderBilanTerrain: vi.fn(),
+  recalculerChaineComptable: vi.fn(), commenterRegularisation: vi.fn(), deciderBilanTerrain: vi.fn(async () => ({})), telechargerRelance: vi.fn(),
 }));
 vi.mock("../SuivisConsoVues", () => ({ card: {}, fr: (v: number | null) => (v == null ? "n.d." : `${v} L`) }));
 
 import { ChaineComptablePanel } from "../ChaineComptablePanel";
+import * as svc from "@/services/fuelTracking";
 
 describe("Chaîne comptable (addendum v1.2.1)", () => {
   it("affiche les totaux, les contrôles, l'estimé non certifié et pas de bouton Certifier sur un bilan à qualifier", async () => {
@@ -39,5 +40,17 @@ describe("Chaîne comptable (addendum v1.2.1)", () => {
     expect(await screen.findByText("SIM_02")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Refuser" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Certifier$/ })).toBeNull();
+  });
+
+  it("T23 : qualifier un vol de 80 L (nature + litres + motif) ; relances proposées", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    const bouton = await screen.findByRole("button", { name: "Qualifier l'écart" });
+    expect((bouton as HTMLButtonElement).disabled).toBe(true);               // motif obligatoire
+    expect((screen.getByLabelText("Litres qualifiés SIM_02") as HTMLInputElement).value).toBe("80");
+    fireEvent.change(screen.getByLabelText("Motif SIM_02"), { target: { value: "vol constaté" } });
+    fireEvent.click(screen.getByRole("button", { name: "Qualifier l'écart" }));
+    await waitFor(() => expect(svc.deciderBilanTerrain).toHaveBeenCalledWith(1, "QUALIFIER", "vol constaté", { nature: "VOL", litres: 80 }));
+    expect(screen.getByRole("button", { name: /Relance J−3/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Voir les sites en période ouverte/ })).toBeTruthy();
   });
 });

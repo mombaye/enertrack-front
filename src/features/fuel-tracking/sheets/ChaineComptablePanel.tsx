@@ -3,8 +3,8 @@
 // possibles viennent de l'API ; une valeur absente s'affiche « n.d. ».
 import { useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commenterRegularisation, deciderBilanTerrain, getBilansTerrain, getChaineComptable, recalculerChaineComptable,
-  type BilanTerrain, type ChaineControle, type ChaineLigne } from "@/services/fuelTracking";
+import { commenterRegularisation, deciderBilanTerrain, getBilansTerrain, getChaineComptable, recalculerChaineComptable, telechargerRelance,
+  type BilanTerrain, type ChaineControle, type ChaineLigne, type EtapeRelance } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
 
@@ -16,7 +16,9 @@ const petit = (plein = false, actif = true): CSSProperties => ({ fontSize: 12, f
   cursor: actif ? "pointer" : "not-allowed", opacity: actif ? 1 : 0.55 });
 const erreurDe = (e: unknown) => (e as { response?: { data?: { detail?: string } } }).response?.data?.detail ?? "Erreur serveur.";
 
-const ACTIONS: Record<string, string> = { CERTIFIER_RESERVE: "Certifier avec réserve", REFUSER: "Refuser", CONTESTER: "Contester", ANNULER: "Annuler la décision" };
+const ACTIONS: Record<string, string> = { QUALIFIER: "Qualifier l'écart", CERTIFIER_RESERVE: "Certifier avec réserve", REFUSER: "Refuser",
+  CONTESTER: "Contester", ANNULER: "Annuler la décision" };
+const NATURES: Array<[string, string]> = [["VOL", "Vol"], ["VIDANGE", "Vidange"], ["FUITE", "Fuite"], ["ERREUR_RELEVE", "Erreur de relevé"]];
 
 function Controle({ label, c, detail }: { label: string; c: ChaineControle; detail: string }) {
   const ok = c.ok !== false;
@@ -96,6 +98,8 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
           </div>
           <Regularisations mois={mois} lignes={d.lignes ?? []} gele={d.gele} peut={d.peut_recalculer} />
           <BilansAValider mois={mois} gele={d.gele} />
+          {d.periodes_ouvertes.sites > 0 && <PeriodesOuvertes mois={mois} />}
+          <Relances mois={mois} />
         </>
       )}
       {msg && <div role="status" style={{ fontSize: 12, color: FT.textMid }}>{msg}</div>}
@@ -150,9 +154,15 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["fuel-bilans-terrain", mois], queryFn: () => getBilansTerrain(mois, "A_QUALIFIER,A_VALIDER_RESERVE,A_RECERTIFIER"), staleTime: 30_000 });
   const [motif, setMotif] = useState<Record<number, string>>({});
+  const [nature, setNature] = useState<Record<number, string>>({});
+  const [litres, setLitres] = useState<Record<number, string>>({});
   const [err, setErr] = useState<string | null>(null);
+  const natureDe = (b: BilanTerrain) => nature[b.id] ?? "VOL";
+  const litresDe = (b: BilanTerrain) => litres[b.id] ?? (b.ecart_l != null && b.ecart_l > 0 ? String(Math.round(b.ecart_l)) : "");
+  const qualifOk = (b: BilanTerrain) => natureDe(b) === "ERREUR_RELEVE" || (parseFloat(litresDe(b).replace(",", ".")) || 0) > 0;
   const m = useMutation({
-    mutationFn: ({ b, action }: { b: BilanTerrain; action: string }) => deciderBilanTerrain(b.id, action, motif[b.id] ?? ""),
+    mutationFn: ({ b, action }: { b: BilanTerrain; action: string }) => deciderBilanTerrain(b.id, action, motif[b.id] ?? "",
+      action === "QUALIFIER" ? { nature: natureDe(b), litres: natureDe(b) === "ERREUR_RELEVE" ? null : parseFloat(litresDe(b).replace(",", ".")) } : undefined),
     onSuccess: () => { setErr(null); void qc.invalidateQueries({ queryKey: ["fuel-bilans-terrain", mois] }); void qc.invalidateQueries({ queryKey: ["fuel-chaine", mois] }); },
     onError: (e) => setErr(erreurDe(e)),
   });
@@ -165,7 +175,8 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
         Bilans terrain à traiter par le validateur ({d.total.toLocaleString("fr-FR")}{d.total > d.bilans.length ? `, ${d.bilans.length} affichés` : ""})
       </div>
       <div style={{ fontSize: 12, color: FT.textSub }}>
-        Sous le seuil max(50 L ; 5 %), le bilan est certifié automatiquement. « À qualifier » : qualifier l'écart (vol, vidange validés dans ENOC) — pas de bouton Certifier.
+        Sous le seuil max(50 L ; 5 %), le bilan est certifié automatiquement. « À qualifier » : qualifier l'écart (vol, vidange, fuite : les litres vont
+        en pertes ; erreur de relevé : sans perte) ou refuser — pas de bouton Certifier.
         Une période ouverte ou une borne estimée n'est jamais certifiable.
       </div>
       {!d.bilans.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>Aucun bilan à traiter.</div> : (
@@ -181,15 +192,29 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
                   <td style={num}>{fr(b.variation_retenue_l)}</td>
                   <td style={num}>{fr(b.conso_theorique_l)}</td>
                   <td style={num}>{fr(b.ecart_l)} / {fr(b.seuil_l)}</td>
-                  <td style={td}>{b.libelle}{b.decision_motif ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{b.decision_motif} ({b.decision_par ?? "n.d."})</div> : null}</td>
+                  <td style={td}>{b.libelle}{b.qualification ? <div style={{ fontSize: 11.5, color: FT.textMid }}>Qualifié : {b.qualification.libelle}{b.qualification.litres != null ? `, ${fr(b.qualification.litres)}` : ""}</div> : null}
+                    {b.decision_motif ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{b.decision_motif} ({b.decision_par ?? "n.d."})</div> : null}</td>
                   <td style={td}>
                     {gele || !d.peut_valider || !b.actions.length ? <span style={{ color: FT.textSub }}>—</span> : (
                       <div style={{ display: "grid", gap: 4 }}>
                         <input aria-label={`Motif ${b.site_id}`} placeholder="Motif (obligatoire)" value={motif[b.id] ?? ""} onChange={(e) => setMotif({ ...motif, [b.id]: e.target.value })}
                           style={{ fontSize: 12, padding: "3px 6px", borderRadius: 6, border: `1px solid ${FT.border}`, minWidth: 160 }} />
+                        {b.actions.includes("QUALIFIER") && (
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                            <select aria-label={`Nature de l'écart ${b.site_id}`} value={natureDe(b)} onChange={(e) => setNature({ ...nature, [b.id]: e.target.value })}
+                              style={{ fontSize: 12, padding: "3px 6px", borderRadius: 6, border: `1px solid ${FT.border}` }}>
+                              {NATURES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                            </select>
+                            {natureDe(b) !== "ERREUR_RELEVE" && (
+                              <input aria-label={`Litres qualifiés ${b.site_id}`} inputMode="decimal" placeholder="Litres" value={litresDe(b)}
+                                onChange={(e) => setLitres({ ...litres, [b.id]: e.target.value })}
+                                style={{ fontSize: 12, padding: "3px 6px", borderRadius: 6, border: `1px solid ${FT.border}`, width: 80 }} />
+                            )}
+                          </div>
+                        )}
                         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                           {b.actions.map((a) => {
-                            const actif = !m.isPending && (a === "ANNULER" || !!(motif[b.id] ?? "").trim());
+                            const actif = !m.isPending && (a === "ANNULER" || (!!(motif[b.id] ?? "").trim() && (a !== "QUALIFIER" || qualifOk(b))));
                             return <button key={a} type="button" disabled={!actif} onClick={() => m.mutate({ b, action: a })} style={petit(a === "CERTIFIER_RESERVE", actif)}>{ACTIONS[a] ?? a}</button>;
                           })}
                         </div>
@@ -203,6 +228,69 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
         </div>
       )}
       {err && <div role="alert" style={{ fontSize: 12, color: FT.red }}>{err}</div>}
+    </div>
+  );
+}
+
+
+// § 3.4 : sites en période ouverte — dernier relevé réel, stock et conso estimés « non certifiables » (même calcul que l'export
+// Finance, jamais un second), livraisons depuis le relevé. L'estimation n'entre jamais dans les totaux certifiés.
+function PeriodesOuvertes({ mois }: { mois: string }) {
+  const [ouvert, setOuvert] = useState(false);
+  const q = useQuery({ queryKey: ["fuel-chaine", mois, "periode_ouverte"], queryFn: () => getChaineComptable(mois, "periode_ouverte"),
+    enabled: ouvert, staleTime: 30_000 });
+  const lignes = q.data?.lignes ?? [];
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      <button type="button" aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} style={{ ...petit(), justifySelf: "start" }}>
+        {ouvert ? "Masquer" : "Voir"} les sites en période ouverte (estimation pour information)</button>
+      {ouvert && (q.isLoading ? <div style={{ fontSize: 12.5, color: FT.textSub }}>Chargement…</div>
+        : q.isError ? <div style={{ fontSize: 12.5, color: FT.red }}>Liste indisponible.</div> : (
+          <div style={{ overflowX: "auto", maxHeight: 380 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th style={th}>Site</th><th style={th}>Statut</th><th style={th}>Dernier relevé réel (départ du bilan)</th>
+                <th style={{ ...th, textAlign: "right" }}>Stock estimé, non certifiable</th><th style={{ ...th, textAlign: "right" }}>Conso estimée, non certifiée</th>
+                <th style={th}>Calcul</th></tr></thead>
+              <tbody>
+                {lignes.map((x) => {
+                  const c = x.certification ?? { statut: null };
+                  return (
+                    <tr key={x.site_id}>
+                      <td style={td}><b>{x.site_id}</b><div style={{ fontSize: 11.5, color: FT.textSub }}>{x.site_name}</div></td>
+                      <td style={{ ...td, whiteSpace: "nowrap", color: c.alerte ? FT.red : FT.orange, fontWeight: 700 }}>{c.libelle ?? "n.d."}{c.alerte ? " · > 45 j" : ""}</td>
+                      <td style={td}>{c.dernier_releve ?? "n.d."}</td>
+                      <td style={num}>{fr(c.stock_estime_l ?? null)}<div style={{ fontSize: 11, color: FT.textSub }}>{c.statut_estimation ?? ""}{c.confiance ? ` · confiance ${c.confiance.toLowerCase().replace("_", " ")}` : ""}</div></td>
+                      <td style={num}>{fr(c.conso_estimee_l ?? null)}</td>
+                      <td style={{ ...td, fontSize: 11.5, color: FT.textMid, minWidth: 260 }}>{c.phrase ?? ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!lignes.length && <div style={{ fontSize: 12.5, color: FT.textSub }}>Aucun site en période ouverte.</div>}
+          </div>
+        ))}
+    </div>
+  );
+}
+
+// § 3.4 : listes de relance (envoyées automatiquement le matin de J−3, de J+5 et au-delà de 45 jours ; ici en Excel à la demande)
+function Relances({ mois }: { mois: string }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<EtapeRelance | null>(null);
+  const go = async (etape: EtapeRelance) => {
+    setBusy(etape); setMsg(null);
+    try { await telechargerRelance(mois, etape); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
+  };
+  const B: Array<[EtapeRelance, string]> = [["j-3", "Relance J−3 : sites sans donnée ENOC depuis J−15"], ["j+5", "Liste résiduelle J+5"], ["45j", "Périodes ouvertes > 45 jours"]];
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>Relances (Excel pour le Fuel Manager)</div>
+      <div style={{ fontSize: 12, color: FT.textSub }}>Envoyées automatiquement par mail au Fuel Manager et à l'Energy Desk local : à J−3, à J+5 (jointe aussi au fichier de clôture) et au-delà de 45 jours de période ouverte.</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {B.map(([e, l]) => <button key={e} type="button" disabled={!!busy} onClick={() => void go(e)} style={petit(false, !busy)}>{busy === e ? "Préparation…" : l}</button>)}
+      </div>
+      {msg && <div role="alert" style={{ fontSize: 12, color: FT.red }}>{msg}</div>}
     </div>
   );
 }

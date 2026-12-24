@@ -1722,6 +1722,7 @@ export async function getStockBalance(siteId: string, debut: string, fin: string
 export type StockBalanceStatus = "PRET_A_CERTIFIER" | "ESTIMATION_AVEC_RESERVE" | "NON_CALCULABLE";
 export type StockBalanceCertLevel = "NON_CERTIFIE" | "CERTIFIE" | "CERTIFIE_AVEC_RESERVE" | "A_RECERTIFIER";
 
+export type CertificationSite = { statut: string | null; libelle: string; certifie: boolean; bilans?: number; mois?: string };
 export type PeriodBalanceRow = {
   id: number;
   country: string | null;
@@ -1769,6 +1770,8 @@ export type PeriodBalanceRow = {
   impact_ponctions_l: number | null;
   volume_brut_integre_l: number | null;
   avertissement: string | null;
+  /** T21 (addendum v1.2.1) : à partir du premier mois de la chaîne, statut de certification des bilans terrain (règle unique). */
+  certification_unique?: CertificationSite | null;
 };
 
 export type BalanceScoreItem = { critere: string; points_max: number; points: number; motif: string };
@@ -1888,6 +1891,9 @@ export type PeriodBalanceListResponse = {
   seuils?: { fresh_days: number; reserve_days: number; score_ready: number; score_reserve: number };
   parametres?: BalanceParameters;
   par_alerte?: Record<string, number>;
+  /** T21 : compteur unique (bilans terrain), le même que Suivi Conso Fuel ; null avant le démarrage de la chaîne. */
+  certification_unique?: { mois: string; sites: number; sites_certifies: number; bilans: Record<string, number>;
+    libelles: Record<string, string>; regle: string } | null;
   totaux: {
     par_statut: Partial<Record<StockBalanceStatus, number>>;
     calculables: number;
@@ -2998,6 +3004,10 @@ export type ChaineLigne = {
   conso_courante_l: number | null; regularisation_cloture_l: number | null; conso_declaree_l: number | null; stock_fin_l: number | null;
   libelle_statut: string; confiance: string | null; motif_regularisation?: string | null; commentaire_obligatoire?: boolean;
   commentaire_regularisation?: string; fige?: boolean;
+  /** § 3.4 : période ouverte, estimation affichée pour information (même calcul que l'export Finance), non certifiable. */
+  certification?: { statut: string | null; libelle?: string; jours?: number; dernier_releve?: string; stock_estime_l?: number | null;
+    conso_estimee_l?: number | null; statut_estimation?: string; confiance?: string | null; phrase?: string; certifiable?: boolean;
+    alerte?: boolean; date_alerte?: string };
 };
 export type ChaineControle = { ok?: boolean; nb?: number; sites?: string[]; ecart_l?: number; declare_l?: number; attendu_l?: number; mesure_l?: number; estime_l?: number };
 export type ChaineComptable = {
@@ -3008,7 +3018,7 @@ export type ChaineComptable = {
   bloquant: boolean; calculable: boolean; motif: string | null; gele: boolean; premier_mois: string | null; peut_recalculer: boolean;
   lignes?: ChaineLigne[];
 };
-export async function getChaineComptable(mois: string, lignes: "0" | "a_commenter" = "a_commenter") {
+export async function getChaineComptable(mois: string, lignes: "0" | "a_commenter" | "periode_ouverte" = "a_commenter") {
   const { data } = await api.get<ChaineComptable>(`${BASE}/chaine-comptable/`, { params: { mois, lignes } });
   return data;
 }
@@ -3025,7 +3035,8 @@ export type BilanTerrain = {
   fin: { jour: string; stock_l: number | null; source: string } | null; entrees_l: number | null; pertes_qualifiees_l: number | null;
   variation_retenue_l: number | null; conso_theorique_l: number | null; ecart_l: number | null; seuil_l: number | null;
   statut: string; libelle: string; certifie: boolean; reserve_conversion: boolean; decision: string | null; decision_motif: string | null;
-  decision_par: string | null; actions: Array<"CERTIFIER_RESERVE" | "REFUSER" | "CONTESTER" | "ANNULER">;
+  decision_par: string | null; actions: Array<"CERTIFIER_RESERVE" | "REFUSER" | "CONTESTER" | "ANNULER" | "QUALIFIER">;
+  qualification?: { nature: string; libelle: string; litres: number | null } | null;
 };
 export type BilansTerrain = { mois: string; compteurs: ChaineComptable["certification"]; peut_valider: boolean; libelles: Record<string, string>;
   total: number; bilans: BilanTerrain[] };
@@ -3033,7 +3044,39 @@ export async function getBilansTerrain(mois: string, statut: string) {
   const { data } = await api.get<BilansTerrain>(`${BASE}/bilans-terrain/`, { params: { mois, statut, limite: 200 } });
   return data;
 }
-export async function deciderBilanTerrain(id: number, action: string, motif: string) {
-  const { data } = await api.post<BilanTerrain>(`${BASE}/bilans-terrain/${id}/decision/`, { action, motif });
+export async function deciderBilanTerrain(id: number, action: string, motif: string, qualification?: { nature: string; litres?: number | null }) {
+  const { data } = await api.post<BilanTerrain>(`${BASE}/bilans-terrain/${id}/decision/`, { action, motif, ...(qualification ?? {}) });
+  return data;
+}
+
+// § 3.4 : relances (J−3, J+5, > 45 jours) — Excel pour le Fuel Manager
+export type EtapeRelance = "j-3" | "j+5" | "45j";
+export const telechargerRelance = (mois: string, etape: EtapeRelance) =>
+  telechargerBlob(`${BASE}/chaine-comptable/relances/`, { mois, etape, format: "xlsx" }, `enertrack_relance_${mois}.xlsx`);
+export async function getRelance(mois: string, etape: EtapeRelance) {
+  const { data } = await api.get<{ mois: string; etape: EtapeRelance; titre: string; sites: number; destinataires: number;
+    dates: { j_moins_3: string | null; j: string | null; j_plus_5: string | null }; lignes: Array<Record<string, unknown>> }>(
+    `${BASE}/chaine-comptable/relances/`, { params: { mois, etape } });
+  return data;
+}
+
+// § 5 (S6) : toute période — mois plein, plusieurs mois pleins (agrégés, PROVISOIRE), autre période (analyse)
+export type AnalyseSite = {
+  site_id: string; site_name: string; region: string; statut: string; libelle?: string; motif?: string; certifiable: false; exporte: false;
+  debut?: { jour: string; stock_l: number | null; borne: string; statut: string; libelle: string; phrase: string };
+  fin?: { jour: string; stock_l: number | null; statut: string; libelle: string; phrase: string };
+  entrees_l?: number | null; pertes_l?: number | null; conso_l?: number | null; conso_theorique_l?: number | null;
+};
+export type ChainesPeriode = {
+  type: "MOIS" | "MOIS_MULTIPLES" | "ANALYSE"; debut: string; fin: string; mois?: string[]; mois_hors_chaine?: string[]; note?: string;
+  compteurs?: { sites: number; analyses: number; non_calculables: number; sans_cuve: number };
+  lignes?: AnalyseSite[]; page?: number; limite?: number; total?: number;
+  terrain?: { compteurs: { certifies: number; a_qualifier: number; ouverts: number; autres: number }; variations_certifiees_l: number;
+    ecarts_non_expliques_l: number; total: number };
+  comptable?: { totaux: Partial<ChaineTotaux> & Record<string, number | null>; provisoires?: string[]; sites?: number; sites_incomplets?: number;
+    mois?: string[] };
+};
+export async function getChainesPeriode(debut: string, fin: string, page = 1, site?: string) {
+  const { data } = await api.get<ChainesPeriode>(`${BASE}/chaine-comptable/periode/`, { params: cleanParams({ debut, fin, page, limite: 50, site }) });
   return data;
 }
