@@ -2987,3 +2987,51 @@ async function telechargerBlob(url: string, params: Record<string, string>, defa
 
 export const telechargerClotureFinance = (mois: string) => telechargerBlob(`${BASE}/cloture/export-finance/`, { mois }, `cloture_carburant_${mois}_finance.xlsx`);
 export const exporterClotureErp = (mois: string) => telechargerBlob(`${BASE}/cloture/export-erp/`, { mois }, `export_erp_stock_${mois}.xlsx`);
+
+// ─── Chaîne comptable et certification unique (addendum v1.2.1, 24/12/2026) ─────────────
+export type ChaineTotaux = Record<"stock_debut_l" | "livraisons_l" | "rajouts_retraits_l" | "pertes_l" | "pertes_regularisees_l"
+  | "pertes_sites_solaires_l" | "conso_courante_l" | "regularisation_cloture_l" | "reclassement_l" | "conso_declaree_l" | "stock_fin_l", number>;
+export type ChaineLigne = {
+  site_id: string; site_name: string; region: string; stock_debut_l: number | null; livraisons_l: number | null; pertes_l: number | null;
+  conso_courante_l: number | null; regularisation_cloture_l: number | null; conso_declaree_l: number | null; stock_fin_l: number | null;
+  libelle_statut: string; confiance: string | null; motif_regularisation?: string | null; commentaire_obligatoire?: boolean;
+  commentaire_regularisation?: string; fige?: boolean;
+};
+export type ChaineControle = { ok?: boolean; nb?: number; sites?: string[]; ecart_l?: number; declare_l?: number; attendu_l?: number; mesure_l?: number; estime_l?: number };
+export type ChaineComptable = {
+  mois: string; sites: number; totaux: ChaineTotaux; statuts_stock: Record<string, number>; confiance: Record<string, number>;
+  certification: { bilans: Record<string, number>; sites: number; sites_certifies: number };
+  periodes_ouvertes: { sites: number; conso_estimee_non_certifiee_l: number; alertes_45j: number };
+  controles: { bouclage_ligne: ChaineControle; continuite: ChaineControle; cumul: ChaineControle; non_calculables: ChaineControle; commentaires_manquants: ChaineControle };
+  bloquant: boolean; calculable: boolean; motif: string | null; gele: boolean; premier_mois: string | null; peut_recalculer: boolean;
+  lignes?: ChaineLigne[];
+};
+export async function getChaineComptable(mois: string, lignes: "0" | "a_commenter" = "a_commenter") {
+  const { data } = await api.get<ChaineComptable>(`${BASE}/chaine-comptable/`, { params: { mois, lignes } });
+  return data;
+}
+export async function recalculerChaineComptable(mois: string) {
+  const { data } = await api.post(`${BASE}/chaine-comptable/recalculer/`, { mois });
+  return data;
+}
+export async function commenterRegularisation(mois: string, site_id: string, texte: string) {
+  const { data } = await api.post(`${BASE}/chaine-comptable/commentaire/`, { mois, site_id, texte });
+  return data;
+}
+export type BilanTerrain = {
+  id: number; site_id: string; mois: string; debut: { jour: string; stock_l: number | null; source: string };
+  fin: { jour: string; stock_l: number | null; source: string } | null; entrees_l: number | null; pertes_qualifiees_l: number | null;
+  variation_retenue_l: number | null; conso_theorique_l: number | null; ecart_l: number | null; seuil_l: number | null;
+  statut: string; libelle: string; certifie: boolean; reserve_conversion: boolean; decision: string | null; decision_motif: string | null;
+  decision_par: string | null; actions: Array<"CERTIFIER_RESERVE" | "REFUSER" | "CONTESTER" | "ANNULER">;
+};
+export type BilansTerrain = { mois: string; compteurs: ChaineComptable["certification"]; peut_valider: boolean; libelles: Record<string, string>;
+  total: number; bilans: BilanTerrain[] };
+export async function getBilansTerrain(mois: string, statut: string) {
+  const { data } = await api.get<BilansTerrain>(`${BASE}/bilans-terrain/`, { params: { mois, statut, limite: 200 } });
+  return data;
+}
+export async function deciderBilanTerrain(id: number, action: string, motif: string) {
+  const { data } = await api.post<BilanTerrain>(`${BASE}/bilans-terrain/${id}/decision/`, { action, motif });
+  return data;
+}

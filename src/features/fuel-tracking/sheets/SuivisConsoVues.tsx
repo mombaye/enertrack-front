@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
 import { EtapesCloture, Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
+import { ChaineComptablePanel } from "./ChaineComptablePanel";
 
 type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefined;
 
@@ -1410,6 +1411,7 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
         <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} mois={moisCloture}
           etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
       </div>
+      <ChaineComptablePanel mois={moisCloture} />
     </section>
   );
 }
