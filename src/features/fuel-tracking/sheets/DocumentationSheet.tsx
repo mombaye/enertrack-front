@@ -1,12 +1,14 @@
 // src/features/fuel-tracking/sheets/DocumentationSheet.tsx
 // Rubrique « Documentation » du Suivi Carburant : d'où viennent les données, comment elles sont traitées, où elles s'affichent.
-// Page statique (aucun appel API) : elle décrit les règles en vigueur (bilan-v3-mvp).
+// En tête : chaîne des données et « qui alimente quoi », avec l'état réel des sources (DocSources, GET /sources/) ;
+// en dessous, les règles décrites de façon statique.
 import type { CSSProperties, ReactNode } from "react";
 import {
   ArrowDown, ArrowRight, Calculator, CheckCircle2, Database, FileSpreadsheet, Fuel, Gauge, LayoutDashboard,
   RefreshCw, Settings2, ShieldCheck, Truck, Upload, AlertTriangle, XCircle, Cpu, Target, CalendarRange,
 } from "lucide-react";
 import { FT, toneColors, type Tone } from "../theme";
+import { DocSources } from "./DocSources";
 
 const card: CSSProperties = { background: FT.card, border: FT.borderCrisp, borderRadius: FT.radius, boxShadow: FT.shadow };
 
@@ -221,6 +223,7 @@ export function DocumentationSheet() {
           D'où viennent les données, comment EnerTrack les traite et où les retrouver. Règles en vigueur : bilan-v3-mvp.
         </div>
       </div>
+      <DocSources />
       <Section n={1} title="Vue d'ensemble : des sources aux écrans" sub="Chaque donnée affichée vient d'une source identifiée ; ENOC et Snowflake sont lus, jamais modifiés.">
         <FlowOverview />
       </Section>
