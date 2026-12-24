@@ -3,8 +3,8 @@
 // possibles viennent de l'API ; une valeur absente s'affiche « n.d. ».
 import { useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commenterRegularisation, deciderBilanTerrain, getBilansTerrain, getChaineComptable, recalculerChaineComptable, telechargerRelance,
-  type BilanTerrain, type ChaineControle, type ChaineLigne, type EtapeRelance } from "@/services/fuelTracking";
+import { commenterRegularisation, comparerClotureExcel, deciderBilanTerrain, telechargerComparaison, getBilansTerrain, getChaineComptable, recalculerChaineComptable, telechargerRelance,
+  type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
 
@@ -100,6 +100,7 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
           <BilansAValider mois={mois} gele={d.gele} />
           {d.periodes_ouvertes.sites > 0 && <PeriodesOuvertes mois={mois} />}
           <Relances mois={mois} />
+          {d.peut_recalculer && <ComparaisonExcel mois={mois} />}
         </>
       )}
       {msg && <div role="status" style={{ fontSize: 12, color: FT.textMid }}>{msg}</div>}
@@ -291,6 +292,69 @@ function Relances({ mois }: { mois: string }) {
         {B.map(([e, l]) => <button key={e} type="button" disabled={!!busy} onClick={() => void go(e)} style={petit(false, !busy)}>{busy === e ? "Préparation…" : l}</button>)}
       </div>
       {msg && <div role="alert" style={{ fontSize: 12, color: FT.red }}>{msg}</div>}
+    </div>
+  );
+}
+
+
+const GRANDEUR: Record<string, string> = { stock_debut_l: "stock au 1er", livraisons_l: "livraisons", pertes_l: "pertes", conso_l: "conso", stock_fin_l: "stock fin" };
+const RESULTAT: Array<[keyof ComparaisonCloture["resultats"], string]> = [["CONCORDANT", "Concordants"], ["ECART", "Écarts significatifs"],
+  ["ND_ENERTRACK", "Non calculés dans EnerTrack"], ["ND_EXCEL", "Valeur absente de l'Excel"], ["ABSENT_ENERTRACK", "Absents d'EnerTrack"], ["ABSENT_EXCEL", "Absents de l'Excel"]];
+
+// § 13 : clôture en double. Le fichier n'est pas conservé : il est lu, comparé, puis oublié (lecture seule).
+function ComparaisonExcel({ mois }: { mois: string }) {
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [r, setR] = useState<ComparaisonCloture | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const lancer = async (xlsx = false) => {
+    if (!fichier) return;
+    setBusy(true); setErr(null);
+    try { if (xlsx) await telechargerComparaison(mois, fichier); else setR(await comparerClotureExcel(mois, fichier)); }
+    catch (e) { setErr(erreurDe(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>Clôture en double : comparer avec le fichier Excel</div>
+      <div style={{ fontSize: 12, color: FT.textSub }}>Déposer le fichier de clôture (onglet « Synthese conso fuel », .xlsx ou .xlsb). Comparaison site par site du stock au 1er,
+        des livraisons, des pertes, de la conso et du stock au dernier jour ; écart significatif au-delà de max(50 L ; 5 %). Rien n'est enregistré.</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <input aria-label="Fichier de clôture Excel" type="file" accept=".xlsx,.xlsb" onChange={(e) => { setFichier(e.target.files?.[0] ?? null); setR(null); }} style={{ fontSize: 12 }} />
+        <button type="button" disabled={!fichier || busy} onClick={() => void lancer()} style={petit(true, !!fichier && !busy)}>{busy ? "Comparaison…" : "Comparer"}</button>
+        {r && <button type="button" disabled={busy} onClick={() => void lancer(true)} style={petit(false, !busy)}>Télécharger le détail (Excel)</button>}
+      </div>
+      {err && <div role="alert" style={{ fontSize: 12, color: FT.red }}>{err}</div>}
+      {r && (
+        <div style={{ display: "grid", gap: 6 }}>
+          <div role="status" style={{ fontSize: 12.5, fontWeight: 700, padding: 8, borderRadius: 8, background: r.concordance_totale ? FT.greenL : FT.orangeL,
+            color: r.concordance_totale ? FT.green : FT.text }}>
+            {r.concordance_totale ? "Concordance totale : l'envoi depuis EnerTrack seul est possible."
+              : `${r.resultats.CONCORDANT.toLocaleString("fr-FR")} site(s) concordant(s) sur ${r.sites.toLocaleString("fr-FR")}${r.pct_concordants != null ? ` (${r.pct_concordants} %)` : ""} : revoir les écarts avant l'envoi.`}
+          </div>
+          <div style={{ fontSize: 12, color: FT.textMid }}>{RESULTAT.map(([k, l]) => `${l} : ${r.resultats[k] ?? 0}`).join(" · ")}</div>
+          <div style={{ fontSize: 12, color: FT.textMid }}>Conso EnerTrack {fr(r.totaux.conso_l_enertrack ?? null)} · Excel {fr(r.totaux.conso_l_excel ?? null)} ·
+            stock fin EnerTrack {fr(r.totaux.stock_fin_l_enertrack ?? null)} · Excel {fr(r.totaux.stock_fin_l_excel ?? null)}</div>
+          {Object.entries(r.colonnes).some(([, v]) => !v) && (
+            <div role="note" style={{ fontSize: 12, color: FT.orange }}>Colonnes non trouvées dans le fichier : {Object.entries(r.colonnes).filter(([, v]) => !v).map(([k]) => k).join(", ")}.</div>
+          )}
+          {r.lignes.length > 0 && (
+            <div style={{ overflowX: "auto", maxHeight: 320 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th style={th}>Site</th><th style={th}>Résultat</th><th style={th}>Écarts (EnerTrack − Excel)</th><th style={th}>Piste à vérifier</th></tr></thead>
+                <tbody>
+                  {r.lignes.map((y) => (
+                    <tr key={y.site_id}>
+                      <td style={td}><b>{y.site_id}</b></td><td style={td}>{y.libelle}</td>
+                      <td style={{ ...td, whiteSpace: "nowrap" }}>{Object.entries(y.ecarts).map(([k, v]) => `${GRANDEUR[k] ?? k} ${v > 0 ? "+" : ""}${fr(v)}`).join(" · ") || "—"}</td>
+                      <td style={{ ...td, fontSize: 11.5, color: FT.textMid }}>{y.piste || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

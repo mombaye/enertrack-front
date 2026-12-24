@@ -3060,6 +3060,34 @@ export async function getRelance(mois: string, etape: EtapeRelance) {
   return data;
 }
 
+// § 13 : clôture en double — export Finance EnerTrack comparé site par site au fichier de clôture Excel
+export type ComparaisonCloture = {
+  mois: string; fichier: string; feuille: string; colonnes: Record<string, string | null>; sites: number;
+  resultats: Record<"CONCORDANT" | "ECART" | "ABSENT_ENERTRACK" | "ABSENT_EXCEL" | "ND_ENERTRACK" | "ND_EXCEL", number>;
+  pct_concordants: number | null; concordance_totale: boolean; seuil: string; totaux: Record<string, number>;
+  lignes: Array<{ site_id: string; site_name: string; resultat: string; libelle: string; ecarts: Record<string, number>; piste: string }>;
+};
+function formulaireComparaison(mois: string, fichier: File, format?: "xlsx") {
+  const f = new FormData();
+  f.append("mois", mois);
+  f.append("fichier", fichier);
+  if (format) f.append("format", format);
+  return f;
+}
+export async function comparerClotureExcel(mois: string, fichier: File) {
+  const { data } = await api.post<ComparaisonCloture>(`${BASE}/chaine-comptable/comparaison/`, formulaireComparaison(mois, fichier));
+  return data;
+}
+export async function telechargerComparaison(mois: string, fichier: File) {
+  const res = await api.post<Blob>(`${BASE}/chaine-comptable/comparaison/`, formulaireComparaison(mois, fichier, "xlsx"), { responseType: "blob" });
+  const lien = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = lien;
+  a.download = `comparaison_cloture_${mois}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(lien);
+}
+
 // § 5 (S6) : toute période — mois plein, plusieurs mois pleins (agrégés, PROVISOIRE), autre période (analyse)
 export type AnalyseSite = {
   site_id: string; site_name: string; region: string; statut: string; libelle?: string; motif?: string; certifiable: false; exporte: false;
