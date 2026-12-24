@@ -2390,7 +2390,9 @@ export type ConsoFraicheur = {
 };
 
 export type ClosingKpiDetail = { source: string; operation: string; perimetre: string; periode: [string, string]; composantes: Array<{ libelle: string; valeur: number | null }> };
-export type ClosingKpiValue = { libelle: string; valeur: number | null; detail?: ClosingKpiDetail; sites?: number; valeur_fcfa?: number | null };
+export type ClosingKpiValue = { libelle: string; valeur: number | null; detail?: ClosingKpiDetail; sites?: number; valeur_fcfa?: number | null;
+  /** addendum v1.2.1 § 15.5 : chaîne d'où vient le chiffre (comptable = même chiffre que l'export Finance). */
+  chaine?: "terrain" | "comptable" | "ecran" };
 export type ClosingKpis = {
   mois: string; debut?: string; fin?: string; source: "FICHIER_CLOSING" | "CALCUL_ENERTRACK" | "TABLEAU_SUIVI_CONSO"; fichier: string | null; note?: string;
   kpis: Record<string, ClosingKpiValue>;
@@ -2690,7 +2692,7 @@ export interface SitesBoostesVue {
 /** Vue d'ensemble (refonte Suivis Consommations, spec v1.0 § 7.1 a) : null = n.d., jamais 0. */
 export interface VueIndicateur {
   cle: string; libelle: string; valeur: number | null; unite: string; sites?: number | null; ecart_mois_precedent?: number | null;
-  ecart_l?: number | null; precedent?: number | null; drill?: string; definition: string;
+  ecart_l?: number | null; precedent?: number | null; drill?: string; definition: string; chaine?: "terrain" | "comptable" | "ecran";
   historique: Array<{ mois: string; valeur: number | null }>;
 }
 export interface VueEnsembleData {
@@ -2700,7 +2702,7 @@ export interface VueEnsembleData {
   certification: { sites: number; certifies: number; pct_certifies: number | null; regle: string;
     non_certifies: { total: number; ecart: number; variation_negative: number };
     non_calculables: { total: number; sans_theorique: number; sans_variation: number }; certifies_manuellement: number | null };
-  bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string;
+  bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string; chaine?: "terrain";
     lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number | null; total?: boolean; controle?: boolean }> };
   qualite: Array<{ libelle: string; sites: number; total: number; pct: number | null; drill?: string }>;
   sites_boostes: { sites: number; note: string };

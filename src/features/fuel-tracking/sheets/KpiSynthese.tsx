@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { AnalyseGroupe, ClosingKpis, ClosingKpiValue, ConsoEstimeeSynthese } from "@/services/fuelTracking";
 import { Modal } from "../ui";
 import { FT } from "../theme";
+import { ChaineBadge } from "./ChaineBadge";
 
 const LEFT = ["nb_sites_ge", "stock_initial_l", "appoint_initial_l", "commande_mois_suivant_l", "commande_non_livree_l", "livree_l", "autre_l"];
 const MIDDLE = ["conso_moyenne_jour_l", "stock_final_l", "appoint_final_l", "conso_releves_l", "perdue_l", "check_l", "nb_sites"];
@@ -67,7 +68,7 @@ export function KpiSynthese({ data }: { data: ClosingKpis | null | undefined }) 
                 const v = k[f.id];
                 return (
                   <tr key={f.id} onClick={() => setOpen(f.id)} title="Voir d'où vient cette valeur" style={{ cursor: "pointer" }}>
-                    <td style={{ border: "1px solid #0B1220", padding: "3px 6px", color: f.color ?? FT.text, fontWeight: f.bold ? 800 : 600 }}>{v.libelle}</td>
+                    <td style={{ border: "1px solid #0B1220", padding: "3px 6px", color: f.color ?? FT.text, fontWeight: f.bold ? 800 : 600 }}>{v.libelle}<ChaineBadge chaine={v.chaine} /></td>
                     <td style={{ border: "1px solid #0B1220", padding: "3px 6px", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap",
                       background: f.signe && v.valeur != null ? (v.valeur < 0 ? "#F4B6B6" : "#C6EFCE") : f.bg,
                       color: v.valeur == null ? FT.textSub : f.signe ? (v.valeur < 0 ? "#9C0006" : "#006100") : v.valeur < 0 ? "#C00000" : FT.text }}>{fmt(f.id, v.valeur)}</td>

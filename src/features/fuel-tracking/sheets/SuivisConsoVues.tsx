@@ -8,6 +8,7 @@ import type { ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel,
 import { envoyerCloture, exporterClotureErp, getCloture, telechargerClotureFinance } from "@/services/fuelTracking";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
+import { ChaineBadge, type Chaine } from "./ChaineBadge";
 import { EtapesCloture, Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
 import { ChaineComptablePanel } from "./ChaineComptablePanel";
@@ -1290,20 +1291,22 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
     return { l, val, t, left: pos(a0), w: Math.max(0.6, pos(b0) - pos(a0)) };
   });
   const M = mois.toUpperCase();
-  const finance: Array<[string, number | null, string, boolean?]> = [
+  const ch = (c: string) => k[c]?.chaine;
+  const comptable = ch("estimation_stock_fin_l") === "comptable";
+  const finance: Array<[string, number | null, string, boolean?, string?]> = [
     ["Nbre de jour Mois actuel", v("nb_jours"), "base de projection"],
     ["Ecart Conso Théorique Vs Conso Variation de Stock", v("ecart_theorique_l"), "voir l'analyse"],
     ["Probable Quantité volée (Investigations à mener)", vol, "= Σ plafond qualifiable non traité · sites à qualifier"],
     ["Pertes qualifiées — vols (L)", null, "saisis par le Fuel Manager dans ENOC, validés par l'Energy Desk Manager local", true],
     ["Pertes qualifiées — vidanges / fuites (L)", null, "même circuit", true],
     ["Écart non expliqué (L)", null, "pertes non validées au gel J+5 · régularisation en M+1", true],
-    [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, "conso ESCO = conso retenue"],
+    [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, ch("estimation_conso_mois_l") === "comptable" ? "stock au 1er + entrées − pertes − stock au dernier jour" : "conso ESCO = conso retenue", false, ch("estimation_conso_mois_l")],
     ["Consommation GE mobiles — pertes d'exploitation sites solaires défaillants (L)", a?.sites_boostes?.conso_boost_l ?? null, `ligne à part, non incluse dans la conso ESCO${a?.sites_boostes ? ` · ${a.sites_boostes.sites} sites` : ""}`, true],
-    ["Estimation Conso Fuel du mois précédent Sites ESCO (Litres)", prec, "à comparer au chiffre envoyé le mois précédent"],
-    ["Savings (Projeté sur le mois)", conso != null && prec != null ? prec - conso : null, "= mois précédent − mois"],
-    [`Estimation Stock fin ${M}`, stockFin, ""],
-    ["Estimation Stock fin du mois précédent", v("estimation_stock_fin_prec_l"), "à comparer au chiffre envoyé le mois précédent"],
-    [`Estimation Livraison Fuel ${M}`, livr, "livraisons ENOC"],
+    ["Estimation Conso Fuel du mois précédent Sites ESCO (Litres)", prec, "à comparer au chiffre envoyé le mois précédent", false, ch("estimation_conso_prec_l")],
+    ["Savings (Projeté sur le mois)", ch("savings_l") ? v("savings_l") : conso != null && prec != null ? prec - conso : null, "= mois précédent − mois", false, ch("savings_l")],
+    [`Estimation Stock fin ${M}`, stockFin, comptable ? "stock comptable au dernier jour du mois" : "", false, ch("estimation_stock_fin_l")],
+    ["Estimation Stock fin du mois précédent", v("estimation_stock_fin_prec_l"), ch("estimation_stock_fin_prec_l") === "comptable" ? "figé à l'envoi du mois précédent" : "à comparer au chiffre envoyé le mois précédent", false, ch("estimation_stock_fin_prec_l")],
+    [`Estimation Livraison Fuel ${M}`, livr, ch("estimation_livraison_l") === "comptable" ? "livraisons ENOC datées du mois" : "livraisons ENOC", false, ch("estimation_livraison_l")],
   ];
   return (
     <section aria-label="Vue Direction" style={{ display: "grid", gap: 10 }}>
@@ -1374,9 +1377,9 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th style={th}>Ligne du tableau Finance</th><th style={{ ...th, textAlign: "right" }}>Litres</th><th style={th}>Contrôle avant envoi</th></tr></thead>
             <tbody>
-              {finance.map(([lib, val, ctl, v11]) => (
+              {finance.map(([lib, val, ctl, v11, chaine]) => (
                 <tr key={lib}>
-                  <td style={td}>{v11 && <span style={{ fontSize: 10.5, fontWeight: 800, color: FT.blue, marginRight: 6 }}>v1.1</span>}{lib}</td>
+                  <td style={td}>{v11 && <span style={{ fontSize: 10.5, fontWeight: 800, color: FT.blue, marginRight: 6 }}>v1.1</span>}{lib}<ChaineBadge chaine={chaine as Chaine | undefined} /></td>
                   <td style={num}>{fr(val, "")}</td><td style={{ ...td, color: FT.textSub }}>{ctl}</td>
                 </tr>
               ))}
@@ -1386,7 +1389,9 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
         <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
           <div style={card}>
             <Titre>Contrôle de continuité : le mois précédent ne doit pas changer après envoi</Titre>
-            <div style={{ fontSize: 12.5, color: FT.textMid }}>Dans le tableau de ce mois, la conso du mois précédent vaut <b>{fr(prec)}</b> et son stock de fin <b>{fr(v("estimation_stock_fin_prec_l"))}</b> : à comparer aux chiffres envoyés le mois dernier (non conservés dans EnerTrack).</div>
+            <div style={{ fontSize: 12.5, color: FT.textMid }}>Dans le tableau de ce mois, la conso du mois précédent vaut <b>{fr(prec)}</b> et son stock de fin <b>{fr(v("estimation_stock_fin_prec_l"))}</b>{ch("estimation_stock_fin_prec_l") === "comptable"
+              ? " : stock figé à l'envoi du mois précédent (chaîne comptable), il ne peut plus changer."
+              : " : à comparer aux chiffres envoyés le mois dernier (non conservés dans EnerTrack)."}</div>
           </div>
           <div style={card}>
             <Titre>Peut-on se fier au chiffre ?</Titre>

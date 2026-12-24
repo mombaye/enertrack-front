@@ -5,6 +5,7 @@ import { Fragment } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { VueEnsembleData, VueIndicateur } from "@/services/fuelTracking";
 import { FT } from "../theme";
+import { ChaineBadge } from "./ChaineBadge";
 
 const nf = (v: number | null | undefined, unite = "L") => (v === null || v === undefined ? "n.d."
   : unite === "%" ? `${Math.round(v).toLocaleString("fr-FR")} %` : `${Math.round(v).toLocaleString("fr-FR")}${unite ? ` ${unite}` : ""}`);
@@ -31,7 +32,7 @@ function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
     <div role={cliquable ? "button" : undefined} tabIndex={cliquable ? 0 : undefined} onClick={cliquable ? onVole : undefined}
       onKeyDown={cliquable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onVole!(); } } : undefined}
       title={i.definition} style={{ ...card, padding: "12px 14px", minWidth: 0, cursor: cliquable ? "pointer" : "default" }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{i.libelle}</div>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{i.libelle}<ChaineBadge chaine={i.chaine} /></div>
       <div style={{ fontSize: 24, fontWeight: 800, color: i.valeur == null ? FT.textSub : TON[i.cle] ?? FT.text, fontVariantNumeric: "tabular-nums", margin: "4px 0 2px" }}>{nf(i.valeur, i.unite)}</div>
       {sub.map((x) => <div key={x} style={{ fontSize: 11.5, color: FT.textMid }}>{x}</div>)}
     </div>
@@ -191,7 +192,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
         {/* Bilan matière */}
         <section aria-label="Bilan matière de la période" style={card} title={data.bilan.note}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
-            <div style={titre}>Bilan matière de la période</div>
+            <div style={titre}>Bilan matière de la période<ChaineBadge chaine={data.bilan.chaine} /></div>
             <span style={{ fontSize: 12, color: FT.textSub }}>litres{data.bilan.sites_ge != null ? ` · ${data.bilan.sites_ge.toLocaleString("fr-FR")} sites avec GE` : ""}</span>
           </div>
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
