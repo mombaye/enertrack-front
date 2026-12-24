@@ -18,7 +18,7 @@ const d = {
     cloture: [
       { cle: "releves", libelle: "J+1 · Relevés de stock", detail: "632 / 798 sites relevés", etat: "fait" },
       { cle: "validation", libelle: "Validation Energy Desk", detail: "413 certifiés auto · 325 non certifiés", etat: "en_cours" },
-      { cle: "envoi", libelle: "J+3 · Envoi Finance", detail: "gel du mois non disponible (lot à venir)", etat: "a_venir" },
+      { cle: "envoi", libelle: "J+5 · Envoi Finance", detail: "gel du mois non disponible (lot à venir)", etat: "a_venir" },
       { cle: "erp", libelle: "Export ERP", detail: "prix du litre non disponible", etat: "a_venir" },
     ],
     certification: { sites: 863, certifies: 413, pct_certifies: 48, regle: "", non_certifies: { total: 325, ecart: 221, variation_negative: 104 },

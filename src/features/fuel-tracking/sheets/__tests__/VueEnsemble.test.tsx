@@ -9,7 +9,7 @@ const data: VueEnsembleData = {
   cloture: [
     { cle: "releves", libelle: "J+1 · Relevés de stock", detail: "632 / 798 sites relevés", etat: "en_cours" },
     { cle: "validation", libelle: "Validation Energy Desk", detail: "413 certifiés auto · 322 non certifiés", etat: "en_cours" },
-    { cle: "envoi", libelle: "J+3 · Envoi Finance", detail: "gel du mois non disponible (lot à venir)", etat: "a_venir" },
+    { cle: "envoi", libelle: "J+5 · Envoi Finance", detail: "gel du mois non disponible (lot à venir)", etat: "a_venir" },
     { cle: "erp", libelle: "Export ERP", detail: "stock valorisé : prix du litre non disponible", etat: "a_venir" },
   ],
   indicateurs: [
@@ -33,7 +33,7 @@ describe("Vue d'ensemble (refonte Suivis Consommations)", () => {
     const onDrill = vi.fn();
     render(<VueEnsemble data={data} onDrill={onDrill} />);
     expect(screen.getByRole("region", { name: "Avancement de la clôture" }).textContent).toContain("Avancement de la clôture — novembre 2026");
-    expect(screen.getByText("J+3 · Envoi Finance")).toBeTruthy();
+    expect(screen.getByText("J+5 · Envoi Finance")).toBeTruthy();
     expect(screen.getByText(/83\s830 L/)).toBeTruthy();
     expect(screen.getByText(/−25\s438 L vs mois précédent/)).toBeTruthy();
     expect(screen.getByText("112 %")).toBeTruthy();
@@ -48,7 +48,7 @@ describe("Vue d'ensemble (refonte Suivis Consommations)", () => {
   it("étapes de clôture (fenêtre Processus)", () => {
     render(<EtapesCloture data={data} />);
     expect(screen.getByRole("list", { name: "Clôture de nov. 2026" })).toBeTruthy();
-    expect(screen.getByText("J+3 · Envoi Finance")).toBeTruthy();
+    expect(screen.getByText("J+5 · Envoi Finance")).toBeTruthy();
     expect(screen.getAllByText("à venir")).toHaveLength(3);   // 2 étapes + la légende
   });
   it("état de chargement sans données", () => {

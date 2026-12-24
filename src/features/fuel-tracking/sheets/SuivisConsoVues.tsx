@@ -2,7 +2,7 @@
 // même structure, mêmes blocs et mêmes KPI que la maquette ; seul le design (couleurs, polices) est celui de l'application.
 // Aucune règle de calcul ici : chaque chiffre est une valeur de l'API, ou un comptage / une somme / une différence de ces
 // valeurs. Une valeur absente s'affiche « n.d. », jamais 0. Ce que la maquette montre sans source dans EnerTrack (actions,
-// circuit des pertes, gel J+3, prix du litre…) est affiché avec la mention « non disponible ».
+// circuit des pertes, gel J+5, prix du litre…) est affiché avec la mention « non disponible ».
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel, EcartM1, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
 import { envoyerCloture, exporterClotureErp, getCloture, telechargerClotureFinance } from "@/services/fuelTracking";
@@ -349,7 +349,7 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
             </Fragment>
           ))}
         </ol>
-        <div style={{ fontSize: 12, color: FT.textSub, marginTop: 10 }}>Les litres et statuts sont figés à l'envoi Finance (J+3).</div>
+        <div style={{ fontSize: 12, color: FT.textSub, marginTop: 10 }}>Les litres et statuts sont figés à l'envoi Finance (après J+5).</div>
       </div>
 
       <div style={carte}>
@@ -1295,7 +1295,7 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
     ["Probable Quantité volée (Investigations à mener)", vol, "= Σ plafond qualifiable non traité · sites à qualifier"],
     ["Pertes qualifiées — vols (L)", null, "saisis par le Fuel Manager dans ENOC, validés par l'Energy Desk Manager local", true],
     ["Pertes qualifiées — vidanges / fuites (L)", null, "même circuit", true],
-    ["Écart non expliqué (L)", null, "pertes non validées au gel J+3 · régularisation possible en M+1", true],
+    ["Écart non expliqué (L)", null, "pertes non validées au gel J+5 · régularisation en M+1", true],
     [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, "conso ESCO = conso retenue"],
     ["Consommation GE mobiles — pertes d'exploitation sites solaires défaillants (L)", a?.sites_boostes?.conso_boost_l ?? null, `ligne à part, non incluse dans la conso ESCO${a?.sites_boostes ? ` · ${a.sites_boostes.sites} sites` : ""}`, true],
     ["Estimation Conso Fuel du mois précédent Sites ESCO (Litres)", prec, "à comparer au chiffre envoyé le mois précédent"],
@@ -1451,7 +1451,7 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur }:
   const [msg, setMsg] = useState<string | null>(null);
   const [erp, setErp] = useState(false);
   const DESC: Record<string, string> = { releves: "J+1 · Relevés de stock collectés", validation: "Validation Energy Desk et Fuel Manager",
-    envoi: "J+3 · Chiffre envoyé à la Finance", erp: "Export ERP · stock valorisé au dernier prix" };
+    envoi: `J+${etat?.jours_gel ?? 5} · Chiffre envoyé à la Finance`, erp: "Export ERP · stock valorisé au dernier prix" };
   const env = etat?.envoi, ex = etat?.export_erp;
   const termine = !!mois && new Date(`${mois}-01T00:00:00`) < new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const etatDe = (cle: string, serveur: string) => cle === "envoi" ? (env ? "fait" : termine ? "en_cours" : "a_venir")
@@ -1460,7 +1460,10 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur }:
     if (e.cle === "validation") return aTraiter != null ? `${aTraiter.toLocaleString("fr-FR")} sites encore à traiter` : e.detail;
     if (e.cle === "releves") return e.detail.replace(/(\d[\d\s ]*) \/ (\d[\d\s ]*) sites relevés/, "$1 sites relevés sur $2");
     if (e.cle === "envoi") return env ? `envoyé le ${dateFr(env.le.slice(0, 10))} par ${env.par ?? "n.d."} · ${env.mail_libelle.toLowerCase()} · mois gelé`
-      : !mois ? "choisir un mois entier pour clôturer" : termine ? "verrouillage de la clôture : à faire" : "après la fin du mois";
+      : !mois ? "choisir un mois entier pour clôturer"
+      : termine && etat?.envoi_possible_le && etat.envoi_possible_le > new Date().toISOString().slice(0, 10)
+        ? `envoi possible à partir du ${dateFr(etat.envoi_possible_le)} (relevés jusqu'à J+${etat.jours_gel ?? 5})`
+      : termine ? "verrouillage de la clôture : à faire" : "après la fin du mois";
     if (e.cle === "erp") return ex ? `exporté le ${dateFr(ex.le.slice(0, 10))} par ${ex.par ?? "n.d."}${ex.nb > 1 ? ` (${ex.nb} exports)` : ""}`
       : env ? `prix du litre : ${etat?.prix_litre != null ? `${etat.prix_litre.toLocaleString("fr-FR")} FCFA` : "n.d."}` : "après l'envoi à la Finance";
     return e.detail;

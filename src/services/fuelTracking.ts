@@ -2947,6 +2947,8 @@ export async function getDroitsFuel() {
 export type EcartM1 = { libelle: string; envoye_l: number; aujourd_hui_l: number; ecart_l: number };
 export type ClotureEtat = {
   mois: string; gele: boolean; peut_envoyer: boolean; destinataires_configures: number; prix_litre: number | null;
+  /** Gel de l'envoi Finance (addendum v1.2.1 E1) : J + jours_gel ; envoi possible à partir de envoi_possible_le. */
+  jours_gel?: number; date_gel_finance?: string; envoi_possible_le?: string;
   envoi: null | { par: string | null; le: string; sites_non_traites: number | null; justification: string | null; ecarts_m1: EcartM1[];
     mail_statut: "ENVOYE" | "NON_CONFIGURE" | "ECHEC"; mail_libelle: string; mail_detail: string | null; nb_destinataires: number;
     chiffres: Record<string, { libelle: string; valeur: number | null }> };
