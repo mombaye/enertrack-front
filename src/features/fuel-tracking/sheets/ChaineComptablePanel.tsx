@@ -7,6 +7,7 @@ import { commenterRegularisation, comparerClotureExcel, deciderBilanTerrain, tel
   type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
+import { DeclarationsCloturePanel, DetailSitesPanel } from "./CloturePanneaux";
 
 const th: CSSProperties = { textAlign: "left", fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, whiteSpace: "nowrap" };
 const td: CSSProperties = { fontSize: 12.5, padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, color: FT.text, verticalAlign: "top" };
@@ -69,7 +70,7 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
         <>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
             {([["Stock au 1er (figé)", t.stock_debut_l], ["Livraisons", t.livraisons_l], ["Pertes qualifiées", t.pertes_l + t.pertes_regularisees_l],
-              ["Régularisation N−1", t.regularisation_cloture_l], ["Conso déclarée", t.conso_declaree_l], ["Stock au dernier jour", t.stock_fin_l]] as Array<[string, number | null]>)
+              ["Régularisation N−1", t.regularisation_cloture_l], ["Régul. livraisons", t.regularisation_livraisons_l ?? null], ["Écart d'inventaire", t.ecart_inventaire_l ?? null], ["Conso déclarée", t.conso_declaree_l], ["Stock au dernier jour", t.stock_fin_l]] as Array<[string, number | null]>)
               .map(([l, v]) => (
                 <div key={l} style={{ border: `1px solid ${FT.border}`, borderRadius: 10, padding: "8px 10px" }}>
                   <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{l}</div>
@@ -96,6 +97,13 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
               <div style={{ color: FT.textMid, marginTop: 4 }}>Non certifiable tant qu'aucun relevé réel ne ferme la période{d.periodes_ouvertes.alertes_45j ? ` · ${d.periodes_ouvertes.alertes_45j} au-delà de 45 jours` : ""}.</div>
             </div>
           </div>
+          {(d.livraisons_non_confirmees?.sites ?? 0) > 0 && <div role="note" style={{ fontSize: 12.5, background: FT.orangeL, padding: 8, borderRadius: 8, color: FT.textMid }}>
+            <b>Livraisons non confirmées :</b> {fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s). Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
+          {d.demarrage && <div style={{ fontSize: 12.5, background: FT.cardAlt, padding: 8, borderRadius: 8, color: FT.textMid }}>
+            <b>Départ de la chaîne :</b> écart entre le stock terrain et le stock comptable au 1er jour {fr(d.demarrage.ecart_chaines_l)}, sur {d.demarrage.sites_avec_ecart.toLocaleString("fr-FR")} site(s).
+            {" "}{d.demarrage.ck_anciennes.toLocaleString("fr-FR")} relevé(s) de départ de plus de 15 jours · {d.demarrage.ck_estimees.toLocaleString("fr-FR")} stock(s) de départ estimé(s), à fiabiliser.</div>}
+          <DetailSitesPanel mois={mois} />
+          <DeclarationsCloturePanel mois={mois} />
           <Regularisations mois={mois} lignes={d.lignes ?? []} gele={d.gele} peut={d.peut_recalculer} />
           <BilansAValider mois={mois} gele={d.gele} />
           {d.periodes_ouvertes.sites > 0 && <PeriodesOuvertes mois={mois} />}

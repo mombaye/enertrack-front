@@ -28,7 +28,7 @@ export function SourcesFuelPanel() {
         <div style={{ display: "grid", gap: 14, marginTop: 10 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <div role="status" style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: d.closing.manquants.length ? FT.orangeL : FT.greenL }}>
-              <b>Closings des 3 derniers mois :</b>{" "}
+              <b>Clôtures des 3 derniers mois :</b>{" "}
               {Object.entries(d.closing.mois).map(([m, f]) => <span key={m} style={{ marginRight: 10 }}>{moisLib(m)} {f ? "✓" : "— à importer"}</span>)}
             </div>
             <div style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: FT.cardAlt }}>

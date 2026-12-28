@@ -295,10 +295,10 @@ function TableauDeBord({ d }: { d: Donnees }) {
           <Titre sous="Peut-on se fier au chiffre du mois ?" action={<Ouvrir onClick={d.ouvrir("CONSOMMATION")}>Suivi Conso →</Ouvrir>}>Fiabilité du chiffre</Titre>
           {d.bilanLoading ? <Skeleton h={150} /> : !c.cert ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucun bilan pour cette période.</div> : (
             <Anneau centre={tauxCert == null ? "n.d." : `${tauxCert} %`} sousCentre="certifiés" segments={[
-              { label: "Certifiés", value: c.cert.certifies, color: FT.green, explication: "La variation de stock mesurée est proche de la conso théorique (écart dans le seuil) : le chiffre du site est fiable et peut être envoyé." },
+              { label: "Certifiés", value: c.cert.certifies ?? 0, color: FT.green, explication: "La variation de stock mesurée est proche de la conso théorique (écart dans le seuil) : le chiffre du site est fiable et peut être envoyé." },
               { label: "En écart", value: c.cert.non_certifies.ecart, color: FT.red, explication: "Le stock mesuré s'écarte trop de la conso théorique : à qualifier par le Fuel Manager (GE à l'arrêt, passage sur Grid, relevé faux ou vol) puis à valider par l'Energy Desk." },
               { label: "Variations négatives", value: c.cert.non_certifies.variation_negative, color: FT.orange, explication: "Le stock a monté sans livraison enregistrée : une livraison manque probablement dans ENOC, ou un relevé est faux. Le site ne peut pas être calculé tant que ce n'est pas corrigé." },
-              { label: "Non calculables", value: c.cert.non_calculables.total, color: "#CBD5E1", explication: `Il manque une donnée pour comparer : ${N(c.cert.non_calculables.sans_theorique)} site(s) sans conso théorique (heures de marche ou puissance GE absentes) et ${N(c.cert.non_calculables.sans_variation)} sans variation de stock (relevé de début ou de fin manquant).` },
+              { label: c.cert.par_statut ? "Non certifiables ou période ouverte" : "Non calculables", value: c.cert.non_calculables.total, color: "#CBD5E1", explication: c.cert.par_statut ? "Aucun relevé réel ne ferme encore la période, ou une borne est estimée ou non confirmée : la conso est estimée et ne peut pas être certifiée." : `Il manque une donnée pour comparer : ${N(c.cert.non_calculables.sans_theorique)} site(s) sans conso théorique (heures de marche ou puissance GE absentes) et ${N(c.cert.non_calculables.sans_variation)} sans variation de stock (relevé de début ou de fin manquant).` },
             ]} />
           )}
         </div>

@@ -27,6 +27,8 @@ function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
   if (i.sites != null) sub.push(`${i.sites.toLocaleString("fr-FR")} sites`);
   if (i.ecart_l != null) sub.push(`écart ${nf(i.ecart_l)}`);
   if (i.precedent != null && i.ecart_mois_precedent == null) sub.push(`mois précédent ${nf(i.precedent)}`);
+  // P1-11 : jamais un « n.d. » sans son motif et le nombre de sites concernés
+  if (i.motif_nd && (i.valeur == null || (i.sites_nd ?? 0) > 0)) sub.push(`${i.valeur == null ? "n.d." : `${(i.sites_nd ?? 0).toLocaleString("fr-FR")} site(s) non calculables`} · ${i.motif_nd}`);
   const cliquable = !!onVole && i.cle === "vol_probable_l";
   return (
     <div role={cliquable ? "button" : undefined} tabIndex={cliquable ? 0 : undefined} onClick={cliquable ? onVole : undefined}
@@ -138,6 +140,19 @@ export function EtapesCloture({ data, compact = false }: { data: VueEnsembleData
   );
 }
 
+/** Un seul périmètre par période, avec le détail des sites exclus (28/12/2026). */
+export function Perimetre({ p }: { p: NonNullable<VueEnsembleData["perimetre"]> }) {
+  const n = (x: number) => x.toLocaleString("fr-FR");
+  return (
+    <section aria-label="Périmètre de la période" style={{ ...card, fontSize: 12.5, color: FT.textMid, display: "grid", gap: 4 }}>
+      <div><b style={{ color: FT.text }}>Périmètre : {n(p.sites)} sites</b>, dont {n(p.calcules)} calculés. Le même calcul sert à toute la page.</div>
+      {p.exclus.length > 0 && <div>Non calculés : {p.exclus.map((x) => `${n(x.sites)} ${x.motif}`).join(" · ")}.</div>}
+      {p.hors_tableau > 0 && <div>Dont {n(p.hors_tableau)} {p.hors_tableau_note}.</div>}
+      {p.sites_boostes > 0 && <div>À part : {n(p.sites_boostes)} site(s) boosté(s) par GE mobile.</div>}
+    </section>
+  );
+}
+
 export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsembleData | null | undefined; onDrill?: (cle: "cert" | "ecart" | "neg" | "ncalc" | "vole") => void; onCertification?: () => void }) {
   if (!data) return <div role="status" style={{ ...card, fontSize: 12.5, color: FT.textSub }}>Vue d'ensemble en cours de calcul…</div>;
   const c = data.certification;
@@ -158,6 +173,8 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
         {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} onVole={onDrill ? () => onDrill("vole") : undefined} />)}
       </div>
 
+      {data.perimetre && <Perimetre p={data.perimetre} />}
+
       <section aria-label="Avancement de la clôture" style={card}>
         <div style={{ ...titre, marginBottom: 14 }}>Avancement de la clôture — {moisLong(data.mois)}</div>
         <EtapesCloture data={data} />
@@ -177,16 +194,25 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
             <span style={{ fontSize: 28, fontWeight: 700, color: FT.text }}>{c.pct_certifies == null ? "n.d." : `${pct} %`}</span>
             <span style={{ fontSize: 12.5, color: FT.textSub }}>certifiés</span>
           </div>
+          {c.certifies == null && c.motif && <div role="note" style={{ fontSize: 12, color: FT.textMid, marginBottom: 6 }}>{c.motif}</div>}
           <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: "#EEF1F5", marginBottom: 8 }}>
-            {[[c.certifies, FT.green], [c.non_certifies.ecart, FT.red], [c.non_certifies.variation_negative, FT.orange], [c.non_calculables.total, "#C9D1DD"]].map(([n, col], k) => (
+            {(c.certifies == null && c.analyse ? [[c.analyse.dans_seuil, FT.green], [c.analyse.hors_seuil, FT.red], [c.analyse.non_mesurables, FT.orange], [c.analyse.non_calculables, "#C9D1DD"]]
+              : [[c.certifies ?? 0, FT.green], [c.non_certifies.ecart, FT.red], [c.non_certifies.variation_negative, FT.orange], [c.non_calculables.total, "#C9D1DD"]]).map(([n, col], k) => (
               <div key={k} style={{ width: `${c.sites ? (100 * (n as number)) / c.sites : 0}%`, background: col as string }} />
             ))}
           </div>
+          {c.certifies == null && c.analyse ? <>
+            {ligneCert("Écart dans le seuil", c.analyse.dans_seuil, FT.green)}
+            {ligneCert("Écart hors seuil", c.analyse.hors_seuil, FT.red)}
+            {ligneCert("Non mesurable · fin estimée, conso = théorique", c.analyse.non_mesurables, FT.orange)}
+            {ligneCert("Non calculables", c.analyse.non_calculables, "#C9D1DD")}
+          </> : <>
           {ligneCert("Certifiés automatiquement", c.certifies, FT.green, "cert")}
           {ligneCert("Non certifiés · écart hors seuil", c.non_certifies.ecart, FT.red, "ecart")}
           {ligneCert("Non certifiés · variation négative", c.non_certifies.variation_negative, FT.orange, "neg")}
-          {ligneCert("Non calculables", c.non_calculables.total, "#C9D1DD", "ncalc")}
+          {ligneCert(c.par_statut ? "Non certifiables ou période ouverte" : "Non calculables", c.non_calculables.total, "#C9D1DD", "ncalc")}
           {ligneCert("dont certifiés manuellement", c.certifies_manuellement, "transparent")}
+          </>}
         </section>
 
         {/* Bilan matière */}

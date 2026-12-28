@@ -13,7 +13,7 @@ const MIDDLE = ["conso_moyenne_jour_l", "stock_final_l", "appoint_final_l", "con
 // Tableau envoyé à la Finance (bloc de droite de l'en-tête du Closing), recalculé à partir du tableau Suivi Conso ; couleurs du fichier
 // signe : fond vert si la valeur est positive (économie vs mois précédent), rouge si négative (surconsommation)
 const FINANCE: { id: string; color?: string; bg?: string; bold?: boolean; signe?: boolean }[] = [
-  { id: "nb_jours" }, { id: "ecart_theorique_l", color: "#C00000" }, { id: "vol_probable_l", color: "#C00000" },
+  { id: "ecart_theorique_l", color: "#C00000" }, { id: "vol_probable_l", color: "#C00000" },
   { id: "estimation_conso_mois_l", bold: true }, { id: "ge_mobiles_l", color: "#6B3FC2" }, { id: "estimation_conso_prec_l", color: "#0070C0" },
   { id: "savings_l", bold: true, signe: true }, { id: "estimation_stock_fin_l", color: "#5B9BD5" },
   { id: "estimation_stock_fin_prec_l", color: "#0070C0" }, { id: "estimation_livraison_l", color: "#F4B183" },

@@ -14,6 +14,7 @@ import { CoverageKpis } from "./cphDiagnostics";
 import { BalanceDetailModal } from "./StockPeriodBalance";
 import { SectionTitle } from "./ConsoOverview";
 import { SitesBoostesSection } from "./SitesBoostesSection";
+import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
 import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
@@ -371,7 +372,14 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
           Aucun bilan de stock enregistré pour cette période ({per.libelle}). Choisissez un mois dans le sélecteur de période de l'en-tête.
         </div>
       )}
-      {per?.personnalisee && (
+      {/* P1-11 : dès décembre 2026, un seul moteur pour toute la page ; l'ancien texte ne vaut que pour les périodes antérieures. */}
+      {per && d?.vue_ensemble?.certification.type === "ANALYSE" && (
+        <div role="status" style={{ padding: 12, borderRadius: FT.radius, background: FT.blueL, color: FT.text, fontSize: 13, lineHeight: 1.5 }}>
+          <b>Période d'analyse.</b> Stock de départ reporté au {fmtDay(per.debut)}, entrées ENOC à leur date, stock au {fmtDay(per.fin)}. Tous les chiffres de la page
+          viennent de ce seul calcul. Une période d'analyse n'est jamais certifiée, ni envoyée à la Finance.
+        </div>
+      )}
+      {per?.personnalisee && !d?.vue_ensemble?.perimetre && !d?.kpis_closing?.kpis._calcul_enertrack && (
         <div role="status" style={{ padding: 12, borderRadius: FT.radius, background: FT.blueL, color: FT.text, fontSize: 13, lineHeight: 1.5 }}>
           <b>Période personnalisée</b> (aucun bilan de clôture sur ces dates) : stocks relevés le {fmtDay(per.personnalisee.releve_initial)} (veille du début)
           et le {fmtDay(per.personnalisee.releve_final)} — Fuel Sensor FMS, sinon relevé de gardien ENOC du jour, sinon n.d. (pas de relevé de terrain
@@ -389,9 +397,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
 
       <EnteteMaquette d={d} vue={vue} onVue={setVue} onglet={onglet} onOnglet={setOnglet}
         onglets={[["ensemble", "Vue d'ensemble", null],
-                  ["certification", "Certification", d?.vue_ensemble ? `${d.vue_ensemble.certification.certifies.toLocaleString("fr-FR")} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
+                  ["certification", "Certification", d?.vue_ensemble ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
                   ["repartition", "Répartition", null], ["sites", "Sites à traiter", d?.total ?? null],
-                  ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null]]}
+                  ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
+                  ["enoc", "Contrôle des données ENOC", null]]}
         periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
         onActualiser={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ["conso-periods"] }); if (besoinTous) void tous.refetch(); }}
         onExport={() => void exportCsv("controle_complet")} exportBusy={busy === "controle_complet"} />
@@ -422,6 +431,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
 
       {/* Sites sans GE fixe boostés par GE mobile (addendum v1.1, lot M) : conso présentée à part */}
       {vue === "analyste" && onglet === "boostes" && <SitesBoostesSection debut={per?.debut} fin={per?.fin} fixe />}
+
+      {vue === "analyste" && onglet === "enoc" && <ControleEnocSection mois={per?.fin?.slice(0, 7) ?? null} />}
 
       {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
       {vue === "analyste" && onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>

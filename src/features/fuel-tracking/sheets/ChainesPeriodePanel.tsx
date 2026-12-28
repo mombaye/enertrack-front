@@ -1,12 +1,13 @@
 // Addendum v1.2.1 § 5 (lot S6) : toute période sélectionnée. Plusieurs mois pleins → addition des mois de la chaîne comptable,
 // sans recalcul (mois non envoyé = PROVISOIRE) + bilans terrain qui touchent la période ; autre période → bilan d'analyse par
 // site, jamais certifié ni exporté. Aucun calcul ici : tout vient de l'API ; valeur absente = « n.d. ».
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getChainesPeriode } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
 import { ChaineBadge } from "./ChaineBadge";
+import { Mouvements, petit } from "./CloturePanneaux";
 
 const th: CSSProperties = { textAlign: "left", fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, whiteSpace: "nowrap" };
 const td: CSSProperties = { fontSize: 12.5, padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, color: FT.text, verticalAlign: "top" };
@@ -22,6 +23,7 @@ const jj = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin?: string | null }) {
   const [page, setPage] = useState(1);
+  const [site, setSite] = useState<string | null>(null);
   const d1 = debut?.slice(0, 10), d2 = fin?.slice(0, 10);
   const q = useQuery({ queryKey: ["fuel-chaines-periode", d1, d2, page], queryFn: () => getChainesPeriode(d1 as string, d2 as string, page),
     enabled: !!d1 && !!d2, staleTime: 60_000, retry: false, placeholderData: (x) => x });
@@ -72,27 +74,38 @@ export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin
         <>
           {d.compteurs && (
             <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-              {tuile("Bilans d'analyse", d.compteurs.analyses.toLocaleString("fr-FR"), "sites avec une borne certifiée avant le début")}
-              {tuile("Non calculables", d.compteurs.non_calculables.toLocaleString("fr-FR"), "aucun stock certifié avant le début")}
-              {tuile("Sans cuve", d.compteurs.sans_cuve.toLocaleString("fr-FR"))}
+              {tuile("Bilans d'analyse", d.compteurs.analyses.toLocaleString("fr-FR"), `dont ${(d.compteurs.estimes ?? 0).toLocaleString("fr-FR")} estimés, sans relevé de fin`)}
+              {tuile("Non calculables", d.compteurs.non_calculables.toLocaleString("fr-FR"), Object.entries(d.compteurs.motifs ?? {}).map(([m, n]) => `${n} : ${m}`).join(" · ") || undefined)}
+              {tuile("Sans cuve", d.compteurs.sans_cuve.toLocaleString("fr-FR"), "aucun bilan")}
+              {d.totaux && tuile("Conso de la période", fr(d.totaux.conso_l ?? null), `mesurée ${fr(d.totaux.conso_mesuree_l ?? null)} · estimée ${fr(d.totaux.conso_estimee_l ?? null)}`)}
+              {d.totaux && tuile("Conso théorique", fr(d.totaux.conso_theorique_l ?? null))}
             </div>
           )}
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><th style={th}>Site</th><th style={th}>Début</th><th style={th}>Fin</th><th style={{ ...th, textAlign: "right" }}>Entrées</th>
-                <th style={{ ...th, textAlign: "right" }}>Conso (analyse)</th><th style={{ ...th, textAlign: "right" }}>Théorique</th></tr></thead>
+                <th style={{ ...th, textAlign: "right" }}>Conso (analyse)</th><th style={{ ...th, textAlign: "right" }}>Théorique</th>
+                <th style={{ ...th, textAlign: "right" }}>Écart</th><th style={th} /></tr></thead>
               <tbody>
                 {(d.lignes ?? []).map((x) => (
-                  <tr key={x.site_id}>
+                  <Fragment key={x.site_id}>
+                  <tr>
                     <td style={td}><b>{x.site_id}</b><div style={{ fontSize: 11.5, color: FT.textSub }}>{x.site_name}</div></td>
                     {x.debut && x.fin ? (
                       <>
                         <td style={td} title={x.debut.phrase}>{fr(x.debut.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.debut.libelle} · {x.debut.borne}</div></td>
                         <td style={td} title={x.fin.phrase}>{fr(x.fin.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.fin.libelle}</div></td>
                         <td style={num}>{fr(x.entrees_l ?? null)}</td><td style={num}>{fr(x.conso_l ?? null)}</td><td style={num}>{fr(x.conso_theorique_l ?? null)}</td>
+                        <td style={num}>{x.mesurable ? fr(x.ecart_l ?? null) : "non mesurable"}<div style={{ fontSize: 11, color: x.ecart_libelle === "hors seuil" ? FT.red : FT.textSub }}>{x.mesurable ? x.ecart_libelle : x.conso_estimee ? "conso estimée = théorique" : ""}</div></td>
+                        <td style={td}><button type="button" aria-expanded={site === x.site_id} onClick={() => setSite(site === x.site_id ? null : x.site_id)} style={petit()}>{site === x.site_id ? "Fermer" : "Mouvements"}</button></td>
                       </>
-                    ) : <td style={{ ...td, color: FT.textSub }} colSpan={5}>{x.libelle ?? x.statut} : {x.motif ?? "n.d."}</td>}
+                    ) : <td style={{ ...td, color: FT.textSub }} colSpan={7}>{x.libelle ?? x.statut} : {x.motif ?? "n.d."}</td>}
                   </tr>
+                  {site === x.site_id && <tr><td colSpan={8} style={{ ...td, background: FT.cardAlt }}>
+                    {[...(x.alertes ?? []), ...(x.reserves ?? [])].map((a) => <div key={a} style={{ color: FT.orange }}>{a}</div>)}
+                    <Mouvements lignes={x.mouvements} />
+                  </td></tr>}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
