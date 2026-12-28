@@ -2557,7 +2557,7 @@ export async function getConsommations(params: ConsoFilters) {
   return data;
 }
 
-export type ConsoPeriods = { periodes: Array<{ debut: string; fin: string; libelle: string; sites: number; calculables: number; certifiables: number }>; defaut: { debut: string; fin: string } | null };
+export type ConsoPeriods = { periodes: Array<{ debut: string; fin: string; libelle: string; sites: number; calculables: number; certifiables: number; en_cours?: boolean }>; defaut: { debut: string; fin: string } | null };
 
 export async function getConsommationsPeriodes() {
   const { data } = await api.get<ConsoPeriods>(`${BASE}/consommations/periodes/`);

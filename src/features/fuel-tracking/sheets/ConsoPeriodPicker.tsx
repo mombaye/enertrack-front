@@ -39,7 +39,7 @@ export function ConsoPeriodPicker({ value, onChange }: { value: ConsoPeriod; onC
             onChange({ debut, fin });
           }}>
           {!cur && <option value="">Choisir une période…</option>}
-          {list.map((p) => <option key={`${p.debut}|${p.fin}`} value={`${p.debut}|${p.fin}`}>{periodLabel(p.debut, p.fin)}</option>)}
+          {list.map((p) => <option key={`${p.debut}|${p.fin}`} value={`${p.debut}|${p.fin}`}>{periodLabel(p.debut, p.fin)}{p.en_cours ? " (en cours)" : ""}</option>)}
           <option value="custom">Période personnalisée…</option>
         </select>
       </label>
