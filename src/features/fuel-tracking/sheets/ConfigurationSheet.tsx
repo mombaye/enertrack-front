@@ -330,6 +330,15 @@ export function ConfigurationSheet() {
           <EmptyState icon={<FileUp size={20} />} title="Aucun fichier importé" subtitle="Le premier fichier envoyé apparaîtra ici." />
         )}
 
+        {q.data?.cloture_demarrage && (() => {
+          const s = q.data.cloture_demarrage;
+          return (
+            <div role="status" style={{ marginTop: 12, padding: 10, borderRadius: 10, fontSize: 12.5, background: s.complet ? FT.greenL : FT.orangeL, color: FT.text }}>
+              <b>Clôture de {monthLabel(s.mois)} (import S5)</b> : {s.fichier}, reçu le {fmtDateTime(s.recu_le, true) ?? "n.d."}{s.par ? ` par ${s.par}` : ""} · {s.sites.toLocaleString("fr-FR")} sites ·{" "}
+              {s.complet ? "conso (colonne K) renseignée" : `conso (colonne K) renseignée sur ${s.sites_conso.toLocaleString("fr-FR")} sites seulement : importer la version complète`}.
+            </div>);
+        })()}
+
         {lots.length > 0 && (
           <div style={{ overflowX: "auto", marginTop: 12 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>

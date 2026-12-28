@@ -146,7 +146,7 @@ export function Perimetre({ p }: { p: NonNullable<VueEnsembleData["perimetre"]> 
   return (
     <section aria-label="Périmètre de la période" style={{ ...card, fontSize: 12.5, color: FT.textMid, display: "grid", gap: 4 }}>
       <div><b style={{ color: FT.text }}>Périmètre : {n(p.sites)} sites</b>, dont {n(p.calcules)} calculés. Le même calcul sert à toute la page.</div>
-      {p.exclus.length > 0 && <div>Non calculés : {p.exclus.map((x) => `${n(x.sites)} ${x.motif}`).join(" · ")}.</div>}
+      {p.exclus.length > 0 && <div>Non calculés : {p.exclus.map((x, k) => <span key={x.motif} title={x.ids?.join(", ")}>{k > 0 ? " · " : ""}{n(x.sites)} {x.motif}{x.ids && x.sites <= 5 ? ` (${x.ids.join(", ")})` : ""}</span>)}.</div>}
       {p.hors_tableau > 0 && <div>Dont {n(p.hors_tableau)} {p.hors_tableau_note}.</div>}
       {p.sites_boostes > 0 && <div>À part : {n(p.sites_boostes)} site(s) boosté(s) par GE mobile.</div>}
     </section>
@@ -157,6 +157,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
   if (!data) return <div role="status" style={{ ...card, fontSize: 12.5, color: FT.textSub }}>Vue d'ensemble en cours de calcul…</div>;
   const c = data.certification;
   const pct = c.pct_certifies ?? 0;
+  const an = c.certifies == null ? c.analyse : undefined;      // A1 : période d'analyse, jamais présentée comme certifiée
   const maxBilan = Math.max(1, ...data.bilan.lignes.filter((l) => !l.controle).map((l) => Math.abs(l.valeur ?? 0)));
   const ligneCert = (lib: string, n: number | null, color: string, cle?: "cert" | "ecart" | "neg" | "ncalc") => (
     <button key={lib} type="button" disabled={!cle || !onDrill} onClick={cle && onDrill ? () => onDrill(cle) : undefined}
@@ -184,28 +185,29 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(330px, 1fr))", gap: 14, alignItems: "start" }}>
         {/* Certification */}
-        <section aria-label={`Certification des ${c.sites} sites`} style={card}>
+        <section aria-label={`${an ? "Écarts" : "Certification"} des ${c.sites} sites`} style={card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-            <div style={titre}>Certification des {c.sites.toLocaleString("fr-FR")} sites</div>
+            <div style={titre}>{an ? "Écarts" : "Certification"} des {c.sites.toLocaleString("fr-FR")} sites</div>
             {onCertification && <button type="button" onClick={onCertification} title={c.regle}
               style={{ border: "none", background: "none", color: FT.blue, fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0 }}>Voir les règles</button>}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, margin: "10px 0 6px" }}>
-            <span style={{ fontSize: 28, fontWeight: 700, color: FT.text }}>{c.pct_certifies == null ? "n.d." : `${pct} %`}</span>
-            <span style={{ fontSize: 12.5, color: FT.textSub }}>certifiés</span>
+            <span style={{ fontSize: 28, fontWeight: 700, color: FT.text }}>{an ? an.dans_seuil.toLocaleString("fr-FR") : c.pct_certifies == null ? "n.d." : `${pct} %`}</span>
+            <span style={{ fontSize: 12.5, color: FT.textSub }}>{an ? `dans le seuil sur ${(an.dans_seuil + an.hors_seuil).toLocaleString("fr-FR")} écart(s) mesurable(s)` : "certifiés"}</span>
           </div>
           {c.certifies == null && c.motif && <div role="note" style={{ fontSize: 12, color: FT.textMid, marginBottom: 6 }}>{c.motif}</div>}
           <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: "#EEF1F5", marginBottom: 8 }}>
-            {(c.certifies == null && c.analyse ? [[c.analyse.dans_seuil, FT.green], [c.analyse.hors_seuil, FT.red], [c.analyse.non_mesurables, FT.orange], [c.analyse.non_calculables, "#C9D1DD"]]
+            {(an ? [[an.dans_seuil, FT.green], [an.hors_seuil, FT.red], [an.non_certifiables ?? 0, "#93A8D6"], [an.non_mesurables, FT.orange], [an.non_calculables, "#C9D1DD"]]
               : [[c.certifies ?? 0, FT.green], [c.non_certifies.ecart, FT.red], [c.non_certifies.variation_negative, FT.orange], [c.non_calculables.total, "#C9D1DD"]]).map(([n, col], k) => (
               <div key={k} style={{ width: `${c.sites ? (100 * (n as number)) / c.sites : 0}%`, background: col as string }} />
             ))}
           </div>
-          {c.certifies == null && c.analyse ? <>
-            {ligneCert("Écart dans le seuil", c.analyse.dans_seuil, FT.green)}
-            {ligneCert("Écart hors seuil", c.analyse.hors_seuil, FT.red)}
-            {ligneCert("Non mesurable · fin estimée, conso = théorique", c.analyse.non_mesurables, FT.orange)}
-            {ligneCert("Non calculables", c.analyse.non_calculables, "#C9D1DD")}
+          {an ? <>
+            {ligneCert("Écart dans le seuil", an.dans_seuil, FT.green)}
+            {ligneCert("Écart hors seuil", an.hors_seuil, FT.red)}
+            {ligneCert("Non certifiable · relevé estimé ou livraison non confirmée", an.non_certifiables ?? 0, "#93A8D6")}
+            {ligneCert("Non mesurable · fin estimée, conso = théorique", an.non_mesurables, FT.orange)}
+            {ligneCert("Non calculables", an.non_calculables, "#C9D1DD")}
           </> : <>
           {ligneCert("Certifiés automatiquement", c.certifies, FT.green, "cert")}
           {ligneCert("Non certifiés · écart hors seuil", c.non_certifies.ecart, FT.red, "ecart")}
@@ -219,7 +221,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
         <section aria-label="Bilan matière de la période" style={card} title={data.bilan.note}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
             <div style={titre}>Bilan matière de la période<ChaineBadge chaine={data.bilan.chaine} /></div>
-            <span style={{ fontSize: 12, color: FT.textSub }}>litres{data.bilan.sites_ge != null ? ` · ${data.bilan.sites_ge.toLocaleString("fr-FR")} sites avec GE` : ""}</span>
+            <span style={{ fontSize: 12, color: FT.textSub }}>litres{data.bilan.sites_calcules != null ? ` · ${data.bilan.sites_calcules.toLocaleString("fr-FR")} sites calculés` : data.bilan.sites_ge != null ? ` · ${data.bilan.sites_ge.toLocaleString("fr-FR")} sites avec GE` : ""}</span>
           </div>
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
             <tbody>
@@ -239,6 +241,8 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
               ))}
             </tbody>
           </table>
+          {data.bilan.a_part && <div role="note" style={{ fontSize: 12, color: FT.textMid, marginTop: 8 }}>{data.bilan.a_part.libelle} : {nf(data.bilan.a_part.stock_initial_l, "L")} de stock au 1er,
+            {" "}{nf(data.bilan.a_part.livree_l, "L")} livrés, {nf(data.bilan.a_part.autre_l, "L")} de rajouts − retraits.</div>}
         </section>
 
         {/* Qualité des données */}

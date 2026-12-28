@@ -32,6 +32,8 @@ function Controle({ label, c, detail }: { label: string; c: ChaineControle; deta
   );
 }
 
+const listeSites = (c: ChaineControle) => (c.nb ? `${c.nb.toLocaleString("fr-FR")} site(s) : ${(c.sites ?? []).slice(0, 12).join(", ")}${c.nb > 12 ? "…" : ""}` : "aucun site");
+
 export function ChaineComptablePanel({ mois }: { mois: string | null }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["fuel-chaine", mois], queryFn: () => getChaineComptable(mois as string), enabled: !!mois, staleTime: 30_000, retry: false });
@@ -47,7 +49,14 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
   if (q.isSuccess && d && (!d.premier_mois || mois < d.premier_mois)) return null;
   if (q.isLoading) return <div style={card}><div style={{ fontSize: 12.5, color: FT.textSub }}>Chaîne comptable : chargement…</div></div>;
   if (q.isError || !d) return <div style={card}><div style={{ fontSize: 12.5, color: FT.red }}>Chaîne comptable indisponible (erreur serveur).</div></div>;
-  const t = d.totaux, k = d.controles;
+  const t = d.totaux, k = d.controles, nc = d.non_calculables, rg = d.regularisations;
+  const entier = (n: number | undefined) => (n ?? 0).toLocaleString("fr-FR");
+  // C3 : mêmes postes, même ordre et même périmètre que le bilan matière (Analyste) et l'export Finance
+  const postes: Array<[string, number | null, string?]> = d.bilan
+    ? [...d.bilan.lignes.map((l): [string, number | null, string?] => [l.libelle, l.valeur, l.signe]), ["Conso déclarée", d.bilan.conso_declaree_l, "="], ["Écart résiduel (CHECK)", d.bilan.check_l]]
+    : [["Stock au 1er (figé)", t.stock_debut_l], ["Livraisons", t.livraisons_l], ["Pertes qualifiées", t.pertes_l + t.pertes_regularisees_l],
+      ["Régularisation N−1", t.regularisation_cloture_l], ["Régul. livraisons", t.regularisation_livraisons_l ?? null], ["Écart d'inventaire", t.ecart_inventaire_l ?? null],
+      ["Conso déclarée", t.conso_declaree_l], ["Stock au dernier jour", t.stock_fin_l]];
   const vide = d.sites === 0;
   return (
     <section aria-label="Chaîne comptable du mois" style={{ ...card, display: "grid", gap: 12 }}>
@@ -69,23 +78,32 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
       {!vide && (
         <>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-            {([["Stock au 1er (figé)", t.stock_debut_l], ["Livraisons", t.livraisons_l], ["Pertes qualifiées", t.pertes_l + t.pertes_regularisees_l],
-              ["Régularisation N−1", t.regularisation_cloture_l], ["Régul. livraisons", t.regularisation_livraisons_l ?? null], ["Écart d'inventaire", t.ecart_inventaire_l ?? null], ["Conso déclarée", t.conso_declaree_l], ["Stock au dernier jour", t.stock_fin_l]] as Array<[string, number | null]>)
-              .map(([l, v]) => (
-                <div key={l} style={{ border: `1px solid ${FT.border}`, borderRadius: 10, padding: "8px 10px" }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{l}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{fr(v)}</div>
-                </div>
-              ))}
+            {postes.map(([l, v, signe]) => {
+              const ko = l.includes("CHECK") && Math.abs(v ?? 0) > 1;
+              return (
+                <div key={l} style={{ border: `1px solid ${signe === "=" ? FT.navy : FT.border}`, borderRadius: 10, padding: "8px 10px" }}>
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{signe ? `${signe} ` : ""}{l}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: ko ? FT.red : FT.navy, fontVariantNumeric: "tabular-nums" }}>{fr(v)}</div>
+                </div>);
+            })}
+          </div>
+          <div style={{ fontSize: 12.5, color: FT.textMid, display: "grid", gap: 2 }}>
+            {d.sites_calcules != null && <div>Bilan sur <b>{entier(d.sites_calcules)} site(s) calculé(s)</b>.
+              {nc && (nc.stock_debut_l || nc.livraisons_l || nc.rajouts_retraits_l) ? <> À part, sites non calculables : {fr(nc.stock_debut_l)} de stock au 1er, {fr(nc.livraisons_l)} livrés, {fr(nc.rajouts_retraits_l)} de rajouts − retraits.</> : null}</div>}
+            {rg && <div>Dans la conso déclarée, régularisation de la clôture précédente {fr(t.regularisation_cloture_l)} : transition (relevé après le 1er) {fr(rg.TRANSITION.litres)} sur {entier(rg.TRANSITION.sites)} site(s) ·
+              relevé reporté (R6) {fr(rg.R6.litres)} sur {entier(rg.R6.sites)} site(s).</div>}
           </div>
           <div style={{ display: "grid", gap: 4 }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>Contrôles bloquants avant l'envoi</div>
             <Controle label="Bouclage de chaque ligne" c={k.bouclage_ligne} detail={`${k.bouclage_ligne.nb ?? 0} site(s) en écart`} />
+            {k.bilan && <Controle label="Bouclage des totaux affichés" c={k.bilan} detail={`écart ${fr(k.bilan.ecart_l ?? null)}`} />}
+            {k.negatifs && <Controle label="Aucun stock négatif, aucune conso déclarée négative" c={k.negatifs} detail={listeSites(k.negatifs)} />}
+            {k.conso_nulle && <Controle label="Aucune conso à 0 L sur un site ravitaillé" c={k.conso_nulle} detail={listeSites(k.conso_nulle)} />}
             <Controle label="Continuité avec le stock figé" c={k.continuite} detail={`${k.continuite.nb ?? 0} site(s) en écart`} />
             <Controle label="Cumul depuis le démarrage" c={k.cumul}
               detail={`déclaré ${fr(k.cumul.declare_l ?? null)} · dont mesuré ${fr(k.cumul.mesure_l ?? null)}, estimé ${fr(k.cumul.estime_l ?? null)}`} />
             <Controle label="Commentaires de régularisation (> 50 L)" c={k.commentaires_manquants} detail={`${k.commentaires_manquants.nb ?? 0} manquant(s)`} />
-            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) non calculable(s) (stock figé absent).</div>
+            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) non calculable(s), avec leur motif dans le détail par site{(d.releves_a_faire ?? 0) > 0 ? ` · ${entier(d.releves_a_faire)} relevé(s) à faire` : ""}{(d.sites_hors_ge?.sites ?? 0) > 0 ? ` · ${entier(d.sites_hors_ge!.sites)} site(s) livré(s) sans GE ni cuve (S5), ${fr(d.sites_hors_ge!.litres)}` : ""}.</div>
           </div>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
             <div style={{ background: FT.blueL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
@@ -98,7 +116,7 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
             </div>
           </div>
           {(d.livraisons_non_confirmees?.sites ?? 0) > 0 && <div role="note" style={{ fontSize: 12.5, background: FT.orangeL, padding: 8, borderRadius: 8, color: FT.textMid }}>
-            <b>Livraisons non confirmées :</b> {fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s). Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
+            <b>Livraisons non confirmées :</b> {d.livraisons_non_confirmees!.demandes != null ? `${entier(d.livraisons_non_confirmees!.demandes)} demande(s), ` : ""}{fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s). Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
           {d.demarrage && <div style={{ fontSize: 12.5, background: FT.cardAlt, padding: 8, borderRadius: 8, color: FT.textMid }}>
             <b>Départ de la chaîne :</b> écart entre le stock terrain et le stock comptable au 1er jour {fr(d.demarrage.ecart_chaines_l)}, sur {d.demarrage.sites_avec_ecart.toLocaleString("fr-FR")} site(s).
             {" "}{d.demarrage.ck_anciennes.toLocaleString("fr-FR")} relevé(s) de départ de plus de 15 jours · {d.demarrage.ck_estimees.toLocaleString("fr-FR")} stock(s) de départ estimé(s), à fiabiliser.</div>}

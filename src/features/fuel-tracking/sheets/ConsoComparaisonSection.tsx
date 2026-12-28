@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Database, Download, Eye, Factory, Layers, List, MapPin, RefreshCw, Search, Tag, XCircle, Zap } from "lucide-react";
 import {
   certifyPeriodBalance, downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes, getDroitsFuel,
-  type ConsoFilters, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut,
+  type ConsoFilters, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut, telechargerAnalyseFinance, telechargerClotureFinance,
 } from "@/services/fuelTracking";
 import { Modal, Skeleton } from "../ui";
 import { FT, type Tone } from "../theme";
@@ -16,7 +16,7 @@ import { SectionTitle } from "./ConsoOverview";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
-import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
+import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -303,6 +303,16 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
     } finally { setBusy(null); }
   };
 
+  // C5 : l'export du bandeau est l'export Finance (mois entier) ou celui des bilans d'analyse ; avant la chaîne : l'ancien export
+  const exporterFinance = async () => {
+    const deb = d?.periode?.debut?.slice(0, 10), fin = d?.periode?.fin?.slice(0, 10);
+    if (!d?.vue_ensemble?.certification.type || !deb || !fin) return exportCsv("controle_complet");
+    const m = moisEntier(deb, fin);
+    setBusy("finance"); setMsg(null);
+    try { setMsg(`${await (m ? telechargerClotureFinance(m) : telechargerAnalyseFinance(deb, fin))} téléchargé.`); }
+    catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
+  };
+
   const sel = (k: keyof ConsoFilters, label: string, opts: string[] | undefined, fmtOpt?: (o: string) => string) => (
     <label style={{ display: "grid", gap: 3, fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>
       {label}
@@ -318,6 +328,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       <input type="date" value={v} onChange={(e) => { on(e.target.value); setPage(1); }} style={{ fontSize: 12, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, color: FT.text }} />
     </label>
   );
+
+  // A1 : un seul périmètre ; les sites de la clôture absents du tableau sont comptés et annoncés dans chaque vue
+  const horsTableau = d?.vue_ensemble?.perimetre?.hors_tableau ?? 0;
+  const enAnalyse = d?.vue_ensemble?.certification.type === "ANALYSE";
 
   if (q.isLoading) return <Skeleton h={420} />;
   // Période de plus de 92 jours : le serveur la calcule en tâche de fond ; on garde le sélecteur pour pouvoir changer de période.
@@ -397,18 +411,18 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
 
       <EnteteMaquette d={d} vue={vue} onVue={setVue} onglet={onglet} onOnglet={setOnglet}
         onglets={[["ensemble", "Vue d'ensemble", null],
-                  ["certification", "Certification", d?.vue_ensemble ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
-                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d?.total ?? null],
+                  ["certification", "Certification", d?.vue_ensemble && !enAnalyse ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
+                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? d.total + horsTableau : null],
                   ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
                   ["enoc", "Contrôle des données ENOC", null]]}
         periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
         onActualiser={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ["conso-periods"] }); if (besoinTous) void tous.refetch(); }}
-        onExport={() => void exportCsv("controle_complet")} exportBusy={busy === "controle_complet"} />
+        onExport={() => void exporterFinance()} exportBusy={busy === "controle_complet" || busy === "finance"} />
       {msg && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</div>}
 
       {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
-      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
-      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} analyse={enAnalyse} horsTableau={horsTableau} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
+      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} horsTableau={horsTableau} />}
       {/* Direction : le bloc « Synthèse conso fuel » (KpiSynthese) est retiré de cette vue à la demande du 22/12/2026. */}
       {vue === "direction" && <VueDirection d={d} liens={{ onAnalyse: () => setVue("analyses"), onDrill: setDrill,
                                                            onBilan: () => { setVue("analyste"); setOnglet("ensemble"); } }} />}
@@ -422,7 +436,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       </>}
       {vue === "analyste" && onglet === "qualifier" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
-        {tous.data && <OngletAQualifier rows={tous.data.rows} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
+        {tous.data && <OngletAQualifier rows={tous.data.rows} mois={per?.fin?.slice(0, 7) ?? null} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
       </>}
 
       {vue === "analyste" && onglet === "ensemble" && <>
@@ -436,6 +450,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
 
       {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
       {vue === "analyste" && onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
+        {horsTableau > 0 && <div role="note" style={{ padding: "8px 14px", fontSize: 12.5, color: FT.textMid, background: FT.cardAlt, borderBottom: `1px solid ${FT.border}` }}>
+          Périmètre : <b>{nf((d?.total ?? 0) + horsTableau)} sites</b>, dont {nf(d?.total ?? 0)} dans ce tableau et {nf(horsTableau)} {d?.vue_ensemble?.perimetre?.hors_tableau_note}.</div>}
         {/* Barre de recherche et filtres simplifiée (22/12/2026) : recherche, statut, zone, type de site, un seul bouton Exporter. */}
         <div style={{ padding: "12px 14px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderBottom: `1px solid ${FT.border}` }}>
           <label style={{ ...box, flex: "1 1 260px", height: 38, boxSizing: "border-box", background: FT.slateL, border: "1px solid transparent" }}>

@@ -2643,6 +2643,8 @@ export type ClosingUploadStatus = {
   lots: ClosingUploadBatch[];
   en_attente: Array<{ file_name: string; file_size: number; deposited_at: string }>;
   peut_envoyer: boolean;
+  /** A6 : import de la clôture de démarrage (S5), fait en ligne de commande : montré avec les autres fichiers reçus. */
+  cloture_demarrage?: null | { mois: string; fichier: string; recu_le: string | null; par: string | null; sites: number; sites_conso: number; complet: boolean };
 };
 
 export async function getClosingUploads() {
@@ -2716,15 +2718,16 @@ export interface VueEnsembleData {
   cloture: Array<{ cle: string; libelle: string; detail: string; etat: "fait" | "en_cours" | "a_venir" }>;
   indicateurs: VueIndicateur[];
   /** certifies = null sur une période d'analyse : jamais certifiée (P1-10). Un seul périmètre par période, avec ses exclusions. */
-  perimetre?: null | { sites: number; calcules: number; exclus: Array<{ motif: string; sites: number }>; hors_tableau: number; hors_tableau_note: string;
+  perimetre?: null | { sites: number; calcules: number; exclus: Array<{ motif: string; sites: number; ids?: string[] }>; hors_tableau: number; hors_tableau_note: string;
     sites_boostes: number; chaine: number; sans_cuve: number; type: string };
   certification: { sites: number; certifies: number | null; pct_certifies: number | null; regle: string;
     type?: string | null; motif?: string; motifs_nd?: Array<{ motif: string; sites: number }>; par_statut?: Record<string, number>;
-    analyse?: { mesurables: number; dans_seuil: number; hors_seuil: number; non_mesurables: number; non_calculables: number };
+    analyse?: { mesurables: number; dans_seuil: number; hors_seuil: number; non_mesurables: number; non_calculables: number; non_certifiables?: number };
     non_certifies: { total: number; ecart: number; variation_negative: number };
     non_calculables: { total: number; sans_theorique: number; sans_variation: number }; certifies_manuellement: number | null };
   bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string; chaine?: "terrain" | "comptable" | "analyse";
-    lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number | null; total?: boolean; controle?: boolean }> };
+    lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number | null; total?: boolean; controle?: boolean }>;
+    sites_calcules?: number | null; a_part?: { sites: number; stock_initial_l: number; livree_l: number; autre_l: number; libelle: string } };
   qualite: Array<{ libelle: string; sites: number; total: number; pct: number | null; drill?: string }>;
   sites_boostes: { sites: number; note: string };
 }
@@ -3016,6 +3019,9 @@ async function telechargerBlob(url: string, params: Record<string, string>, defa
   }
 }
 
+/** Période qui n'est pas un mois entier : mêmes bilans que l'écran, pour information, jamais envoyés à la Finance (C5). */
+export const telechargerAnalyseFinance = (debut: string, fin: string) => telechargerBlob(`${BASE}/cloture/export-finance/`, { debut, fin }, `analyse_carburant_${debut}_${fin}.xlsx`);
+/** Export Finance du mois (§ 8.1) : provisoire tant que le mois n'est pas envoyé. */
 export const telechargerClotureFinance = (mois: string) => telechargerBlob(`${BASE}/cloture/export-finance/`, { mois }, `cloture_carburant_${mois}_finance.xlsx`);
 export const exporterClotureErp = (mois: string) => telechargerBlob(`${BASE}/cloture/export-erp/`, { mois }, `export_erp_stock_${mois}.xlsx`);
 
@@ -3031,7 +3037,8 @@ export type ChaineLigne = {
   libelle_statut: string; confiance: string | null; motif_regularisation?: string | null; commentaire_obligatoire?: boolean;
   commentaire_regularisation?: string; fige?: boolean; rajouts_retraits_l?: number | null; pertes_regularisees_l?: number | null;
   regularisation_livraisons_l?: number | null; ecart_inventaire_l?: number | null; mouvements?: ChaineMouvement[]; alertes?: string[];
-  livraison_non_confirmee?: boolean; phrase?: string;
+  livraison_non_confirmee?: boolean; phrase?: string; nature_regularisation?: "TRANSITION" | "R6" | null; cuve_vide?: boolean;
+  releve_a_faire?: boolean; hors_ge?: boolean; conso_negative_l?: number | null;
   /** P1-12 : départ de la chaîne, CE/CK (terrain) et CM (comptable). */
   demarrage?: { ce: string; ck_l: number; cm_l: number; stock_terrain_l: number | null; ecart_chaines_l: number | null; age_ck_j: number;
     confiance: string; ck_estimee: boolean; alerte: string | null };
@@ -3045,10 +3052,18 @@ export type ChaineComptable = {
   mois: string; sites: number; totaux: ChaineTotaux; statuts_stock: Record<string, number>; confiance: Record<string, number>;
   certification: { bilans: Record<string, number>; sites: number; sites_certifies: number };
   periodes_ouvertes: { sites: number; conso_estimee_non_certifiee_l: number; alertes_45j: number };
-  controles: { bouclage_ligne: ChaineControle; continuite: ChaineControle; cumul: ChaineControle; non_calculables: ChaineControle; commentaires_manquants: ChaineControle };
+  controles: { bouclage_ligne: ChaineControle; continuite: ChaineControle; cumul: ChaineControle; non_calculables: ChaineControle; commentaires_manquants: ChaineControle;
+    /** C2, C3, C6 (28/12/2026) : bloquants avant l'envoi. */
+    negatifs?: ChaineControle; conso_nulle?: ChaineControle; bilan?: ChaineControle };
+  /** C3 : `totaux` et `bilan` portent sur les sites calculés ; les autres sont hors des deux bornes, dits à part. */
+  sites_calcules?: number; bilan?: { lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number }>; somme_l: number; conso_declaree_l: number; check_l: number };
+  non_calculables?: { sites: number; stock_debut_l: number; livraisons_l: number; rajouts_retraits_l: number };
+  /** C4 : régularisation de la clôture précédente, par nature. */
+  regularisations?: Record<"TRANSITION" | "R6", { sites: number; litres: number }>;
+  releves_a_faire?: number; cuves_vides?: number; sites_hors_ge?: { sites: number; litres: number };
   bloquant: boolean; calculable: boolean; motif: string | null; gele: boolean; premier_mois: string | null; peut_recalculer: boolean;
   lignes?: ChaineLigne[];
-  livraisons_non_confirmees?: { sites: number; litres: number };
+  livraisons_non_confirmees?: { sites: number; litres: number; demandes?: number; retraits_l?: number };
   demarrage?: null | { sites: number; ecart_chaines_l: number; sites_avec_ecart: number; ck_anciennes: number; ck_estimees: number };
 };
 export type FiltreSites = "" | "mouvements" | "depart" | "alertes" | "non_confirmees" | "non_calculables";
@@ -3062,10 +3077,15 @@ export async function getChaineSites(mois: string, p: { filtre?: FiltreSites; q?
 /** P1-8 : vols et écarts d'inventaire déclarés dans ENOC, rattachés au mois de leur clôture. */
 export type DeclarationCloture = { id: number; code: string; site_id: string; site_name: string | null; famille: "VOL" | "ECART"; nature: string;
   litres: number; statut: string; statut_libelle: string; compte: boolean; doublon: boolean; detecte_le: string | null; saisi_par: string | null;
-  fichier: string | null; valide_par: string | null; decide_le: string | null; motif: string | null; commentaire: string | null; decidable: boolean };
+  fichier: string | null; valide_par: string | null; decide_le: string | null; motif: string | null; commentaire: string | null; decidable: boolean;
+  cle_nature?: NatureDeclaration };
+export type NatureDeclaration = "VOL" | "VIDANGE" | "ECART";
 export type DeclarationsCloture = { mois: string; total: number; peut_valider: boolean; gele: boolean; note: string; lignes: DeclarationCloture[];
   familles: Array<{ famille: "VOL" | "ECART"; libelle: string; declarations: number; sites: number; litres: number; cloture_excel_l: number | null;
-    ecart_l: number | null; valides_l: number }> };
+    ecart_l: number | null; valides_l: number }>;
+  /** A3 : trois natures distinctes ; vols + vidanges = la famille « à instruire ». */
+  natures?: Array<{ nature: NatureDeclaration; libelle: string; declarations: number; sites: number; litres: number; valides_l: number }>;
+  mode?: "strict" | "transition"; valideur?: string | null };
 export async function getDeclarationsCloture(mois: string) {
   const { data } = await api.get<DeclarationsCloture>(`${BASE}/chaine-comptable/declarations/`, { params: { mois } });
   return data;
@@ -3085,7 +3105,7 @@ export type AnomalieEnoc = { type: string; type_libelle?: string; site_id: strin
   valeur?: string | number | null };
 export type ControleEnoc = { mois: string; du: string; au: string; total: number; page: number; limite: number;
   par_type: Array<{ type: string; libelle: string; nombre: number; sites: number; litres: number }>; regions: string[]; techniciens: string[];
-  ponctions: { ajoutes_l: number; retires_l: number }; avertissements: string[]; lignes: AnomalieEnoc[] };
+  ponctions: { ajoutes_l: number; retires_l: number }; avertissements: string[]; notes?: string[]; lignes: AnomalieEnoc[] };
 export type FiltresControle = { mois: string; type?: string; region?: string; technicien?: string; q?: string; page?: number };
 export async function getControleEnoc(p: FiltresControle) {
   const { data } = await api.get<ControleEnoc>(`${BASE}/chaine-comptable/controle-enoc/`, { params: cleanParams({ ...p, limite: 50 }) });

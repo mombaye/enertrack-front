@@ -3,7 +3,7 @@
 // Aucun calcul ici : tout vient de l'API ; une valeur absente s'affiche « n.d. ».
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { decideStockMovement, getCalculTest, getChaineSites, getDeclarationsCloture, type ChaineMouvement, type FiltreSites } from "@/services/fuelTracking";
+import { decideStockMovement, getCalculTest, getChaineSites, getDeclarationsCloture, type ChaineMouvement, type FiltreSites, type NatureDeclaration } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
 
@@ -63,40 +63,52 @@ export function Mouvements({ lignes }: { lignes: ChaineMouvement[] | undefined }
   );
 }
 
-/** Vols et écarts d'inventaire du mois : deux natures jamais mélangées, « saisi par » et « validé par » séparés. */
-export function DeclarationsCloturePanel({ mois }: { mois: string }) {
+/** Vols, vidanges et écarts d'inventaire du mois : trois natures jamais mélangées, « saisi par » et « validé par » séparés.
+ *  Seul circuit de validation (A3) : vue Direction et onglet « À qualifier » affichent ce panneau ; `site` = un seul site. */
+export function DeclarationsCloturePanel({ mois, site }: { mois: string; site?: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["fuel-declarations-cloture", mois], queryFn: () => getDeclarationsCloture(mois), staleTime: 30_000, retry: false });
-  const [famille, setFamille] = useState<"VOL" | "ECART">("VOL");
+  const [nature, setNature] = useState<NatureDeclaration | null>(null);
+  const [aConfirmer, setAConfirmer] = useState<{ id: number; d: "valider" | "rejeter" } | null>(null);
   const [motif, setMotif] = useState<Record<number, string>>({});
   const [err, setErr] = useState<string | null>(null);
   const m = useMutation({
     mutationFn: ({ id, d }: { id: number; d: "valider" | "rejeter" }) => decideStockMovement(id, d, motif[id] ?? ""),
+    onSettled: () => setAConfirmer(null),
     onSuccess: () => { setErr(null); for (const k of ["fuel-declarations-cloture", "fuel-chaine", "fuel-chaine-sites", "consommations"]) void qc.invalidateQueries({ queryKey: [k] }); },
     onError: (e) => setErr(erreurDe(e)),
   });
   if (q.isLoading) return <div style={{ fontSize: 12.5, color: FT.textSub }}>Vols et écarts d'inventaire : chargement…</div>;
   if (q.isError || !q.data) return <div style={{ fontSize: 12.5, color: FT.red }}>Vols et écarts d'inventaire indisponibles.</div>;
   const d = q.data;
-  const lignes = d.lignes.filter((x) => x.famille === famille);
+  const tuiles = d.natures ? d.natures.map((n) => ({ cle: n.nature, ...n })) : d.familles.map((f) => ({ cle: f.famille as NatureDeclaration, ...f }));
+  const cleDe = (x: (typeof d.lignes)[number]): NatureDeclaration => (d.natures ? x.cle_nature ?? x.famille : x.famille);
+  const choisie = nature ?? tuiles.find((t) => t.declarations > 0)?.cle ?? tuiles[0]?.cle;
+  const lignes = d.lignes.filter((x) => (site ? x.site_id === site : cleDe(x) === choisie));
+  // Mode transition : le valideur confirme en son nom, enregistré avec la décision
+  const decider = (id: number, quoi: "valider" | "rejeter") => (d.mode === "transition" ? setAConfirmer({ id, d: quoi }) : m.mutate({ id, d: quoi }));
   return (
     <section aria-label="Vols et écarts d'inventaire" style={{ display: "grid", gap: 8 }}>
-      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>Vols et écarts d'inventaire déclarés dans ENOC</div>
+      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>Vols, vidanges et écarts d'inventaire déclarés dans ENOC{site ? ` · ${site}` : ""}</div>
+      {!site && <>
       <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
-        {d.familles.map((f) => (
-          <button key={f.famille} type="button" aria-pressed={famille === f.famille} onClick={() => setFamille(f.famille)}
-            style={{ textAlign: "left", cursor: "pointer", padding: "10px 12px", borderRadius: 10, background: famille === f.famille ? FT.blueL : FT.card,
-              border: `1px solid ${famille === f.famille ? FT.blue : FT.border}` }}>
+        {tuiles.map((f) => (
+          <button key={f.cle} type="button" aria-pressed={choisie === f.cle} onClick={() => setNature(f.cle)}
+            style={{ textAlign: "left", cursor: "pointer", padding: "10px 12px", borderRadius: 10, background: choisie === f.cle ? FT.blueL : FT.card,
+              border: `1px solid ${choisie === f.cle ? FT.blue : FT.border}` }}>
             <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>{f.libelle}</div>
             <div style={{ fontSize: 18, fontWeight: 800, color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{f.declarations ? fr(f.litres) : "aucune déclaration"}</div>
-            <div style={{ fontSize: 11.5, color: FT.textMid }}>{nb(f.declarations)} déclaration(s), {nb(f.sites)} site(s){f.famille === "VOL" ? ` · validés ${fr(f.valides_l)}` : ""}</div>
-            {f.cloture_excel_l != null && <div style={{ fontSize: 11.5, color: Math.abs(f.ecart_l ?? 0) > 0.5 ? FT.orange : FT.green, fontWeight: 700 }}>
-              Clôture Excel {fr(f.cloture_excel_l)} · {Math.abs(f.ecart_l ?? 0) > 0.5 ? `écart ${signe(f.ecart_l)} absent d'ENOC` : "égal à ENOC"}</div>}
+            <div style={{ fontSize: 11.5, color: FT.textMid }}>{nb(f.declarations)} déclaration(s), {nb(f.sites)} site(s){f.cle !== "ECART" ? ` · validés ${fr(f.valides_l)}` : ""}</div>
           </button>
         ))}
       </div>
+      {d.familles.filter((f) => f.cloture_excel_l != null).map((f) => (
+        <div key={f.famille} style={{ fontSize: 12.5, color: FT.textMid }}>{f.libelle} : <b style={{ color: FT.text }}>{fr(f.litres)}</b> sur {nb(f.declarations)} déclaration(s) ·{" "}
+          <span style={{ color: Math.abs(f.ecart_l ?? 0) > 0.5 ? FT.orange : FT.green, fontWeight: 700 }}>clôture Excel {fr(f.cloture_excel_l)}, {Math.abs(f.ecart_l ?? 0) > 0.5 ? `écart ${signe(f.ecart_l)} absent d'ENOC` : "égal à ENOC"}</span></div>))}
+      </>}
+      {!d.peut_valider && lignes.some((x) => x.decidable) && <div role="note" style={{ fontSize: 12.5, color: FT.textMid }}>Valider ou rejeter : réservé au Fuel Manager ou à l'Energy Desk Manager local.</div>}
       <div style={{ fontSize: 12, color: FT.textSub }}>{d.note}</div>
-      {!lignes.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>Aucune déclaration pour ce mois.</div> : (
+      {!lignes.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>Aucune déclaration {site ? "ENOC pour ce site ce mois-ci" : "pour ce mois"}.</div> : (
         <div style={{ overflow: "auto", maxHeight: 360 }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th style={th}>N°</th><th style={th}>Site</th><th style={th}>Nature</th><th style={thR}>Litres</th><th style={th}>Détecté le</th>
@@ -112,12 +124,20 @@ export function DeclarationsCloturePanel({ mois }: { mois: string }) {
                     <td style={num}>{fr(x.litres)}</td><td style={td}>{jj(x.detecte_le)}</td><td style={td}>{x.saisi_par ?? "n.d."}</td>
                     <td style={td}>{x.valide_par ?? <span style={{ color: FT.textSub }}>—</span>}{x.decide_le && <div style={{ fontSize: 11.5, color: FT.textSub }}>{jj(x.decide_le)}</div>}</td>
                     <td style={td}>{x.statut_libelle}{x.motif && <div style={{ fontSize: 11.5, color: FT.textSub }}>{x.motif}</div>}</td>
-                    <td style={td}>{!x.decidable || !d.peut_valider ? <span style={{ color: FT.textSub }}>—</span> : (
+                    <td style={td}>{!x.decidable || !d.peut_valider ? <span style={{ color: FT.textSub }}>—</span> : aConfirmer?.id === x.id ? (
+                      <div role="group" aria-label={`Confirmation ${x.code}`} style={{ display: "grid", gap: 6, minWidth: 200 }}>
+                        <span>{aConfirmer.d === "valider" ? "Valider" : "Rejeter"} {fr(x.litres)} au nom de <b>{d.valideur ?? "n.d."}</b> ? Ce nom est enregistré avec la décision.</span>
+                        <span style={{ display: "flex", gap: 4 }}>
+                          <button type="button" disabled={m.isPending} onClick={() => m.mutate(aConfirmer)} style={petit(true, !m.isPending)}>Confirmer</button>
+                          <button type="button" disabled={m.isPending} onClick={() => setAConfirmer(null)} style={petit(false, !m.isPending)}>Annuler</button>
+                        </span>
+                      </div>
+                    ) : (
                       <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                         <input aria-label={`Motif ${x.code}`} placeholder="Motif (obligatoire)" value={motif[x.id] ?? ""} onChange={(e) => setMotif({ ...motif, [x.id]: e.target.value })}
                           style={{ ...champ, fontSize: 12, padding: "3px 6px", minWidth: 140 }} />
-                        <button type="button" disabled={!ok} onClick={() => m.mutate({ id: x.id, d: "valider" })} style={petit(true, ok)}>Valider</button>
-                        <button type="button" disabled={!ok} onClick={() => m.mutate({ id: x.id, d: "rejeter" })} style={petit(false, ok)}>Rejeter</button>
+                        <button type="button" disabled={!ok} onClick={() => decider(x.id, "valider")} style={petit(true, ok)}>Valider</button>
+                        <button type="button" disabled={!ok} onClick={() => decider(x.id, "rejeter")} style={petit(false, ok)}>Rejeter</button>
                       </div>
                     )}</td>
                   </tr>

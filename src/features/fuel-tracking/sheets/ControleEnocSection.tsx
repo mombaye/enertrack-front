@@ -44,6 +44,7 @@ export function ControleEnocSection({ mois }: { mois: string | null }) {
                 <div style={{ fontSize: 11.5, color: FT.textSub }}>{nb(x.sites)} site(s){x.litres ? ` · ${fr(x.litres)}` : ""}</div>
               </button>))}
           </div>
+          {!!d.notes?.length && <ul aria-label="Règles de comptage" style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: FT.textSub, display: "grid", gap: 2 }}>{d.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           <div style={{ fontSize: 12.5, color: FT.textMid }}>Ponctions du mois : {fr(d.ponctions.ajoutes_l)} ajoutés pour {fr(d.ponctions.retires_l)} retirés.</div>
           <form onSubmit={(e) => { e.preventDefault(); set({ q: saisie.trim() || undefined }); }} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <select aria-label="Type d'anomalie" value={f.type ?? ""} onChange={(e) => set({ type: e.target.value || undefined })} style={champ}>

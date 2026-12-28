@@ -68,4 +68,19 @@ describe("Chaîne comptable (addendum v1.2.1)", () => {
     expect(screen.getByText(/Colonnes non trouvées dans le fichier : conso/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Télécharger le détail (Excel)" })).toBeTruthy();
   });
+  it("C3, C4, C2 : postes du bilan dans l'ordre, CHECK, sites à part, régularisation par nature, liste des sites bloquants", async () => {
+    vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, sites_calcules: 767,
+      bilan: { lignes: [{ cle: "stock_debut_l", libelle: "Stock au 1er", signe: "", valeur: 1000 }, { cle: "livraisons_l", libelle: "Livraisons", signe: "+", valeur: 300 }, { cle: "stock_fin_l", libelle: "Stock au dernier jour", signe: "−", valeur: 500 }],
+        somme_l: 800, conso_declaree_l: 790, check_l: 10 },
+      non_calculables: { sites: 41, stock_debut_l: 77, livraisons_l: 5, rajouts_retraits_l: 0 }, regularisations: { TRANSITION: { sites: 32, litres: -4000 }, R6: { sites: 3, litres: -382 } },
+      controles: { ...chaine.controles, negatifs: { ok: false, nb: 1, sites: ["FATICK01"] }, conso_nulle: { ok: true, nb: 0, sites: [] }, bilan: { ok: false, ecart_l: 10 } } });
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    expect(await screen.findByText(/767 site\(s\) calculé\(s\)/)).toBeTruthy();
+    const txt = container.textContent!;
+    const ordre = ["Stock au 1er", "+ Livraisons", "− Stock au dernier jour", "= Conso déclarée", "Écart résiduel (CHECK)"].map((x) => txt.indexOf(x));
+    expect(ordre.every((x, k) => x >= 0 && (k === 0 || x > ordre[k - 1]))).toBe(true);
+    expect(txt).toMatch(/À part, sites non calculables : 77 L de stock au 1er/);
+    expect(txt).toMatch(/transition \(relevé après le 1er\) -4000 L sur 32 site\(s\).*\(R6\) -382 L sur 3 site/);
+    expect(txt).toContain("1 site(s) : FATICK01");
+  });
 });

@@ -28,7 +28,7 @@ export function SourcesFuelPanel() {
         <div style={{ display: "grid", gap: 14, marginTop: 10 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <div role="status" style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: d.closing.manquants.length ? FT.orangeL : FT.greenL }}>
-              <b>Clôtures des 3 derniers mois :</b>{" "}
+              <b>Clôtures attendues :</b>{" "}
               {Object.entries(d.closing.mois).map(([m, f]) => <span key={m} style={{ marginRight: 10 }}>{moisLib(m)} {f ? "✓" : "— à importer"}</span>)}
             </div>
             <div style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: FT.cardAlt }}>
@@ -59,7 +59,7 @@ export function SourcesFuelPanel() {
               <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 900 }}>
                 <thead><tr>{["Reçu le", "Type", "Fichier", "Statut", "Lignes", "Rejetées", "Sites inconnus"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{d.journal.map((j) => (
-                  <tr key={j.id}>
+                  <tr key={j.id ?? `${j.type_libelle}-${j.fichier}`}>
                     <td style={td}>{dt(j.recu_le)}{j.par && <div style={{ fontSize: 11, color: FT.textSub }}>{j.par}</div>}</td>
                     <td style={td}>{j.type_libelle}</td>
                     <td style={td}>{j.fichier}</td>

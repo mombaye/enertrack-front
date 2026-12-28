@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { drillSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, simuler, SyntheseAnalyses, SyntheseInventaire } from "../SuivisConsoVues";
-import type { ConsoRow, DroitsFuel } from "@/services/fuelTracking";
+import type { ConsoResponse, ConsoRow, DeclarationsCloture, DroitsFuel } from "@/services/fuelTracking";
 
 type A = "Conforme" | "En écart" | "Variation négative" | null;
 type O = { theo?: number; varia?: number; cert?: string; volRetenu?: number; vol?: number; topo?: string; h?: number; zone?: string; bilan?: number | null };
@@ -94,23 +95,55 @@ describe("À qualifier", () => {
     site("Y", null, null, null, { theo: 100, varia: 200, cert: "NON_CERTIFIE" }),
     site("Z", null, null, null, { theo: 300, varia: 100, cert: "NON_CERTIFIE" }),
     site("W", null, null, null, { theo: 100, varia: 102, cert: "CERTIFIE" })];
-  it("variation brute − théorique > seuil, triés par plafond", () => {
-    render(<OngletAQualifier rows={rows} droits={droits("SUPPORT_REGIONAL")} onSite={vi.fn()} />);
-    expect(screen.getAllByRole("row").slice(2).map((r) => r.querySelector("td")!.textContent)).toEqual(["X", "Y"]);   // 2 lignes d'en-tête (groupes + colonnes)
+  const l = (site_id: string, cle_nature: string, litres: number) => ({ id: litres, code: `${cle_nature}-${litres}`, site_id, site_name: null, famille: cle_nature === "ECART" ? "ECART" : "VOL", cle_nature,
+    nature: cle_nature, litres, statut: "DECLARED", statut_libelle: "à instruire", compte: true, doublon: false, detecte_le: null, saisi_par: null, fichier: null, valide_par: null, decide_le: null,
+    motif: null, commentaire: null, decidable: cle_nature !== "ECART" });
+  // A3 : ZIG_0157 (2 756 L) est un écart d'inventaire, pas une vidange ; totaux = ceux de la vue Direction, y compris les sites hors liste
+  const decl = { mois: "2026-11", total: 3, peut_valider: true, gele: true, note: "note", mode: "transition", valideur: "Awa Diop", lignes: [l("X", "VOL", 150), l("Y", "ECART", 2756), l("HORS", "VIDANGE", 40)],
+    familles: [{ famille: "VOL", libelle: "Vols et vidanges (à instruire)", declarations: 2, sites: 2, litres: 190, cloture_excel_l: null, ecart_l: null, valides_l: 0 }],
+    natures: [{ nature: "VOL", libelle: "Vols", declarations: 1, sites: 1, litres: 150, valides_l: 0 }, { nature: "VIDANGE", libelle: "Vidanges et fuites", declarations: 1, sites: 1, litres: 40, valides_l: 0 },
+      { nature: "ECART", libelle: "Écarts d'inventaire", declarations: 1, sites: 1, litres: 2756, valides_l: 0 }] } as unknown as DeclarationsCloture;
+  const ouvrir = (role: DroitsFuel["role_fuel"], d: Partial<DeclarationsCloture> = {}) => {
+    const qc = new QueryClient();
+    qc.setQueryData(["fuel-declarations-cloture", "2026-11"], { ...decl, ...d });
+    return render(<QueryClientProvider client={qc}><OngletAQualifier rows={rows} mois="2026-11" droits={droits(role)} onSite={vi.fn()} /></QueryClientProvider>);
+  };
+  it("variation brute − théorique > seuil, triés par plafond ; trois natures et totaux de la vue Direction", () => {
+    ouvrir("SUPPORT_REGIONAL", { peut_valider: false });
+    const lignes = screen.getAllByRole("button", { name: /^[XYZW]$/ }).map((b) => b.closest("tr")!);
+    expect(lignes.map((r) => r.querySelector("td")!.textContent)).toEqual(["X", "Y"]);
     expect(screen.getByText("Plafond qualifiable").parentElement!.textContent).toContain("520 L");   // (520 − 100) + (200 − 100)
-    expect(screen.getByText("Pertes ENOC proposées").parentElement!.textContent).toContain("150 L");
-    expect(screen.getAllByText("Support régional Energy Desk").length).toBeGreaterThan(0);
+    expect(lignes[0].textContent).toContain("Vol");
+    expect(lignes[1].textContent).toContain("Écart d'inventaire");
+    expect(lignes[1].textContent).not.toContain("Vidange");
+    expect(screen.getByText(/le même total que la vue Direction/).textContent).toMatch(/190 L.*2 déclaration.*dont 150 L sur 1 site/);
+    expect(screen.queryByText(/circuit de validation non disponible/)).toBeNull();
+    expect(screen.getByText(/réservé au Fuel Manager ou à l'Energy Desk Manager local/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Valider" })).toBeNull();
   });
-  it("seul l'Energy Desk Manager local peut décider ; le Fuel Manager ne valide pas", () => {
-    const { unmount } = render(<OngletAQualifier rows={rows} droits={droits("FUEL_MANAGER")} onSite={vi.fn()} />);
+  it("un seul circuit : le Fuel Manager valide depuis la fiche, et confirme en son nom en mode transition", () => {
+    ouvrir("FUEL_MANAGER");
     fireEvent.click(screen.getByRole("button", { name: "X" }));
-    expect(screen.getByRole("button", { name: "Valider la perte" }).getAttribute("title")).toContain("Réservé");
-    expect((screen.getByRole("button", { name: "Demander la qualification…" }) as HTMLButtonElement).disabled).toBe(false);
+    const fiche = within(screen.getByRole("dialog"));
+    fireEvent.change(fiche.getByLabelText("Motif VOL-150"), { target: { value: "constaté" } });
+    fireEvent.click(fiche.getByRole("button", { name: "Valider" }));
+    expect(fiche.getByRole("group", { name: "Confirmation VOL-150" }).textContent).toMatch(/Valider 150 L au nom de Awa Diop/);
+    expect(fiche.getByRole("button", { name: "Confirmer" })).toBeTruthy();
+    expect((fiche.getByRole("button", { name: "Demander la qualification…" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("A1 : une période d'analyse n'est jamais dite « certifiée »", () => {
+  const rows = [site("A", "Conforme", "Conforme", null, { theo: 1000, varia: 960 }), site("B", "En écart", null, null, { theo: 100, varia: 300 })];
+  it("synthèse des analyses et onglet Certification", () => {
+    const { container, unmount } = render(<SyntheseAnalyses rows={rows} seuils={[]} analyse horsTableau={34} onSite={vi.fn()} />);
+    expect(container.textContent).toContain("36 sites, dont 2 dans ce tableau et 34 hors tableau");
+    expect(container.textContent).not.toMatch(/certifiés/i);
     unmount();
-    render(<OngletAQualifier rows={rows} droits={droits("ENERGY_DESK_LOCAL")} onSite={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "X" }));
-    expect(screen.getByRole("button", { name: "Valider la perte" }).getAttribute("title")).toContain("lot P");
-    expect(screen.getByText(/Votre profil peut valider ou refuser/)).toBeTruthy();
+    const d = { vue_ensemble: { certification: { type: "ANALYSE", sites: 36, certifies: null, pct_certifies: null, regle: "r", analyse: { mesurables: 2, dans_seuil: 1, hors_seuil: 1, non_mesurables: 3, non_calculables: 4, non_certifiables: 5 } } } } as unknown as ConsoResponse;
+    const v = render(<OngletCertification d={d} rows={rows} peutProposer={false} />);
+    expect(v.container.textContent).not.toMatch(/certifiés|jamais certifi/i);
+    expect(screen.getByText("Non certifiables").parentElement!.textContent).toContain("5");
   });
 });
 
