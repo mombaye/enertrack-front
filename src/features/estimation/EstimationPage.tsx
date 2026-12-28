@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import DetailCalculTab from "@/features/estimation/DetailCalculTab";
+import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import ComparaisonFactureBloc from "@/features/estimation/ComparaisonFactureBloc";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -131,6 +132,13 @@ function ControleTab({ data, isLoading }: { data: ControleAPosteriori | null; is
             C25 — provision HTVA {money(String(data.c25.provision_htva))} face au certifié {money(String(data.c25.certifie_htva))} :
             écart {pct(data.c25.ecart, true)} (tolérance ±{(data.c25.tolerance * 100).toFixed(0)} %)
           </div>
+          {data.provision_validee && (
+            <div style={{ fontSize: 12, color: data.provision_validee.conforme === false ? "#dc2626" : "#059669", fontWeight: 700 }}>
+              {data.provision_validee.validee ? "Provision validée par le Grid Manager" : "Provision avec les ajustements saisis (pas encore validée)"}{" "}
+              {money(String(data.provision_validee.provision_htva))} face au certifié {money(String(data.provision_validee.certifie_htva))} :
+              écart {pct(data.provision_validee.ecart, true)} · {data.provision_validee.nb_ajustes} site(s) ajusté(s)
+            </div>
+          )}
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr style={{ background: "#f8faff" }}>{["Site", "Étape", "Estimé", "Facturé", "Écart", ...(data.comparaison_facture?.fichier_importe ? ["Fichier estimé", "Écart fichier"] : [])].map(th)}</tr></thead>
             <tbody>
@@ -610,7 +618,7 @@ function ComparisonTab({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-const ESTIMATION_TABS = ["resultats", "detail", "comparaison", "controle", "coefficients"] as const;
+const ESTIMATION_TABS = ["resultats", "fiabilite", "detail", "comparaison", "controle", "coefficients"] as const;
 type EstimationTab = typeof ESTIMATION_TABS[number];
 
 export default function EstimationPage() {
@@ -673,7 +681,7 @@ export default function EstimationPage() {
       setImportResult(res);
       qc.invalidateQueries({ queryKey: ["estimation-compare"] });
       const fresh = await batchesQ.refetch();
-      const relaunched = fresh.data?.results?.find(b => b.id === res.relaunched.batch_id);
+      const relaunched = fresh.data?.results?.find(b => b.id === res.relaunched?.batch_id);
       if (relaunched) {
         setSelectedBatch(relaunched);
         setResultPage(1);
@@ -980,7 +988,7 @@ export default function EstimationPage() {
         </div>
 
         {/* ── Body : liste batches + détail ────────────────────────────────── */}
-        <div style={{ display: "grid", gridTemplateColumns: "300px 1fr", gap: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "300px minmax(0, 1fr)", gap: 14 }}>
 
           {/* Colonne gauche : liste des batchs */}
           <div className="ep-card" style={{
@@ -1186,9 +1194,10 @@ export default function EstimationPage() {
                   }}>
                     {/* Tab bar */}
                     <div style={{ padding: "0 18px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-                      <div style={{ display: "flex", gap: 0 }}>
+                      <div style={{ display: "flex", gap: 0, flexWrap: "wrap" }}>
                         {([
                           { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
+                          { key: "fiabilite",   label: "Fiabilité et validation", icon: <CheckCircle2 size={13}/> },
                           { key: "detail",      label: "Détail du calcul", icon: <Activity size={13}/> },
                           { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
                           { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
@@ -1355,6 +1364,7 @@ export default function EstimationPage() {
                     {/* ── Onglet Contrôle a posteriori (ES-11 / C25) ─────── */}
                     {activeTab === "controle" && <ComparaisonFactureBloc data={controleQ.data?.comparaison_facture} isLoading={controleQ.isLoading} />}
                     {activeTab === "controle" && <ControleTab data={controleQ.data ?? null} isLoading={controleQ.isLoading} />}
+                    {activeTab === "fiabilite" && <FiabiliteTab key={selectedBatch.id} batch={selectedBatch} />}
                     {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
                     {activeTab === "detail" && <DetailCalculTab batch={selectedBatch} />}
 
@@ -1550,7 +1560,9 @@ export default function EstimationPage() {
                   <div role="status" style={{ padding: "10px 14px", borderRadius: 10, textAlign: "left",
                     background: "rgba(37,99,235,.06)", border: "1px solid rgba(37,99,235,.15)",
                     fontSize: 12.5, color: "#1e40af" }}>
-                    {importResult.relaunched.already_running
+                    {!importResult.relaunched
+                      ? <>La provision du mois est déjà validée : elle n'a pas été recalculée.</>
+                      : importResult.relaunched.already_running
                       ? <>Une estimation <strong>{importResult.relaunched.label}</strong> était déjà en cours : la comparaison utilisera son résultat.</>
                       : <>Estimation <strong>{importResult.relaunched.label}</strong> relancée. La comparaison s'affichera dès la fin du calcul.</>}
                   </div>

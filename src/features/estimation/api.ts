@@ -59,7 +59,7 @@ export interface RapportBatch {
   hors_scope_avec_facture_ou_provision?: string[];
   indicateurs?: Record<string, number>;
   s?: { retenu: string | null; brut: string | null; nb_sites: number | null; periode: string; hors_bornes: boolean; valide: boolean };
-  fiabilite?: number | null;
+  fiabilite?: { indice: number | null } | null;
 }
 
 export interface EstimationResult {
@@ -121,10 +121,20 @@ export interface EstimationResult {
   load_w?: string | null;
   f_utilise?: string | null;
   c27_ecart?: string | null;
+  // A7 : fiabilité et décision du Grid Manager
+  score_fiabilite?: number | null;
+  classe_fiabilite?: "A" | "B" | "C" | "D" | "NC" | "";
+  motifs_fiabilite?: [string, number][];
+  decision_gm?: "VALIDE" | "AJUSTE" | "REVUE_TERRAIN" | "";
+  valeur_validee_kwh?: string | null;
+  montant_valide?: string | null;
+  decision_auteur_nom?: string | null;
+  decision_date?: string | null;
+  decision_commentaire?: string;
   // Corrections v1.1 (22/12/2026) : K brut, origine de F, périmètre, motif, diagnostic
   k_brut?: string | null;
   f_source?: string | null;
-  perimetre?: "IN_SCOPE" | "FACTURE_6M" | "PROVISION_GM" | "HORS_SCOPE" | null;
+  perimetre?: "IN_SCOPE" | "FACTURE_6M" | "LOT_M1" | "PROVISION_GM" | "HORS_SCOPE" | null;
   motif_nc?: string | null;
   diagnostic?: {
     reference_outlier_kwh?: string | null;
@@ -167,6 +177,9 @@ export interface ControleAPosteriori {
   par_etape: Record<string, ControleIndicateurs>;
   par_confiance: Record<string, ControleIndicateurs>;
   c25: { provision_htva: number; certifie_htva: number; ecart: number | null; tolerance: number; conforme: boolean | null };
+  /** A7.6 : provision du Grid Manager (calcul + ajustements) face au facturé certifié. */
+  provision_validee?: { validee: boolean; statut: StatutProvision; provision_htva: number; certifie_htva: number; ecart: number | null;
+                        conforme: boolean | null; nb_ajustes: number; kwh: ControleIndicateurs };
   sites_sans_facture_certifiee: number;
   factures_non_certifiees: number;
   sites: { site_id: string; etape: string | null; confiance: string | null; estime_kwh: number | null; facture_kwh: number | null; ecart: number | null;
@@ -247,7 +260,7 @@ export interface HistoryImportResult {
     label:           string;
     status:          EstimationBatch["status"];
     already_running: boolean;
-  };
+  } | null;   // null : la provision du mois est validée, elle n'est pas recalculée
 }
  
 export interface ExternalImportResult {
@@ -330,3 +343,56 @@ export const importEstimationHistory = async (
 
   return data;
 };
+// ─── A7 (note grid v2) : fiabilité et circuit de validation du Grid Manager ───
+export type StatutProvision = "CALCULE" | "A_VALIDER" | "EN_REVUE_GM" | "VALIDE" | "TRANSMIS_COMPTA";
+export type DecisionGM = "VALIDE" | "AJUSTE" | "REVUE_TERRAIN";
+export interface ClasseFiabilite {
+  classe: "A" | "B" | "C" | "D" | "NC";
+  sites: number; montant: number; part: number | null;
+  sites_mois?: number | null; part_5pct?: number | null; part_10pct?: number | null; biais?: number | null; p10?: number | null; p90?: number | null;
+}
+export interface Fiabilite {
+  batch_id: number; label: string; indice: number | null; provision: number; nb_sites: number;
+  classes: ClasseFiabilite[];
+  calibration: { mois: string[]; total: { sites_mois: number } };
+  fourchette: { bas: number; centre: number; haut: number } | null;
+  bareme: { FIAB_BASE_ETAPES: Record<string, number>; FIAB_AJUSTEMENTS: Record<string, number>; FIAB_CLASSES: Record<string, number> };
+  libelles: Record<string, string>;
+  suivi: { mois: string; indice: number | null; statut_provision: StatutProvision; sites_factures: number; part_10pct: number | null; biais: number | null }[];
+}
+export interface GardeFou {
+  code: string; titre: string; etat: "BLOQUANT" | "A_TRAITER" | "VIGILANCE" | "CONFORME" | "LEVE";
+  sites: number; montant: number | null; constat: string; derogeable: boolean;
+  derogation: { motif: string; auteur: string; date: string } | null;
+  filtre: Record<string, string> | null;
+}
+export interface LigneJournal {
+  id: number; action: string; auteur: string; date: string; commentaire: string;
+  avant: { kwh?: number | null; montant?: number | null }; apres: { kwh?: number | null; montant?: number | null };
+}
+export interface EtatValidation {
+  batch_id: number; label: string; statut: StatutProvision; statut_libelle: string;
+  valide_par: string; valide_le: string | null; transmis_par: string; transmis_le: string | null;
+  provision_validee: number | null; peut_valider: boolean;
+  totaux: { calculee: number; ajustements: number; validee: number; sites: number; sans_montant: number;
+            gardes: number; ajustes: number; revue_terrain: number; sans_decision_cd: number };
+  mois_precedent: { label: string; provision: number } | null;
+  garde_fous: GardeFou[]; bloquants: number; journal: LigneJournal[];
+}
+export type ActionLot = "OUVRIR_REVUE" | "VALIDER" | "ROUVRIR" | "TRANSMETTRE";
+
+export const fetchFiabilite = async (id: number): Promise<Fiabilite> => (await api.get(`/estimation/batches/${id}/fiabilite/`)).data;
+export const fetchValidation = async (id: number): Promise<EtatValidation> => (await api.get(`/estimation/batches/${id}/validation/`)).data;
+export const changerStatutLot = async (id: number, action: ActionLot, commentaire = ""): Promise<EtatValidation> =>
+  (await api.post(`/estimation/batches/${id}/statut/`, { action, commentaire })).data;
+export const leverGardeFou = async (id: number, code: string, motif: string): Promise<EtatValidation> =>
+  (await api.post(`/estimation/batches/${id}/derogation/`, { code, motif })).data;
+export const fetchSitesAbsents = async (id: number): Promise<{ sites: { site_id: string; nom: string; attendu_par: string }[] }> =>
+  (await api.get(`/estimation/batches/${id}/sites-absents/`)).data;
+export const fetchSitesRevue = async (id: number, page: number, filtres: Record<string, string>): Promise<{ results: EstimationResult[]; count: number }> =>
+  (await api.get("/estimation/results/", { params: { batch: id, page, page_size: 25, tri: "risque", ...filtres } })).data;
+export const deciderSite = async (id: number, corps: { decision: DecisionGM; kwh?: string; montant?: string; commentaire?: string }): Promise<EstimationResult> =>
+  (await api.post(`/estimation/results/${id}/decision/`, corps)).data;
+export const fetchJournalSite = async (id: number): Promise<{ journal: LigneJournal[] }> => (await api.get(`/estimation/results/${id}/journal/`)).data;
+export const telechargerProvision = async (id: number): Promise<Blob> =>
+  (await api.get(`/estimation/batches/${id}/export-provision/`, { responseType: "blob" })).data;

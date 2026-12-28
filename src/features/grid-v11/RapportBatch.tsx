@@ -15,7 +15,7 @@ const MOTIFS: Record<string, string> = {
   AUTRE: "Autre",
 };
 const PERIMETRES: Record<string, string> = {
-  IN_SCOPE: "Périmètre déclaré", FACTURE_6M: "Facture SENELEC < 6 mois", PROVISION_GM: "Provision Grid Manager M−1",
+  IN_SCOPE: "Périmètre déclaré", FACTURE_6M: "Facture SENELEC < 6 mois", LOT_M1: "Présent dans le lot du mois précédent", PROVISION_GM: "Provision Grid Manager M−1",
 };
 const INDICATEURS: [string, string][] = [
   ["HISTO_OUTLIER", "Historique aberrant (> 3 × R, alerte)"],
