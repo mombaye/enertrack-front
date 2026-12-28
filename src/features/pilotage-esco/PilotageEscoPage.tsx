@@ -12,6 +12,7 @@ import { GLOBAL_STYLES, Pager, Skeleton } from "@/features/fuel-tracking/ui";
 import { tdCompact, thCompact } from "@/features/fuel-tracking/sheets/SuivisConsoVues";
 import { fetchAccueil, fetchTickets, type Accueil, type FiltresTickets, type Levier, type NonDispo, type SourceFraicheur, type Ticket } from "./api";
 import TicketDialog from "./TicketDialog";
+import { useActualisation } from "@/components/ActualisationModal";
 
 const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -57,6 +58,7 @@ const FOCUS: { v: Focus; label: string; icon: ReactNode }[] = [
 function Entete({ focus, maj, sources, onActualiser, actualisation }: {
   focus: Focus; maj?: string; sources: SourceFraicheur[]; onActualiser: () => void; actualisation: boolean;
 }) {
+  const actu = useActualisation();
   return (
     <header style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
       <div style={{ flex: "1 1 320px" }}>
@@ -77,7 +79,8 @@ function Entete({ focus, maj, sources, onActualiser, actualisation }: {
           );
         })}
       </div>
-      <button type="button" onClick={onActualiser}
+      {actu.modal}
+      <button type="button" onClick={() => actu.lancer(onActualiser)}
         style={{ height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
         {actualisation ? "Actualisation…" : "Actualiser"}
       </button>

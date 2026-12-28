@@ -17,6 +17,7 @@ import { FT } from "../theme";
 import { fmt, monthLabel } from "../helpers";
 import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
 import { Evolution } from "./VueEnsemble";
+import { useActualisation } from "@/components/ActualisationModal";
 
 type OngletFuel = "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION";
 
@@ -183,6 +184,7 @@ function EnteteDashboard({ periode, periodPicker, sources, onActualiser, actuali
   periode?: string; periodPicker?: ReactNode; sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean;
 }) {
   const action: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer" };
+  const actu = useActualisation();
   return (
     <header style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
       <div style={{ flex: "1 1 320px" }}>
@@ -192,8 +194,9 @@ function EnteteDashboard({ periode, periodPicker, sources, onActualiser, actuali
       {periodPicker && <div style={{ background: "#fff", borderRadius: 10, color: FT.text }}>{periodPicker}</div>}
       <SourcePill label="Snowflake" status={sources?.snowflake} />
       <SourcePill label="ENOC" status={sources?.enoc} />
-      {onActualiser && <button type="button" className="ft-sans-impression" onClick={onActualiser} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
+      {onActualiser && <button type="button" className="ft-sans-impression" onClick={() => actu.lancer(onActualiser)} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
         {actualisation ? "Actualisation…" : "Actualiser"}</button>}
+      {actu.modal}
       <button type="button" className="ft-sans-impression" onClick={() => exporterPdf(periode)} title="Choisir « Enregistrer en PDF » dans la fenêtre d'impression"
         style={{ ...action, border: "none", background: "#fff", color: FT.navy }}>Exporter PDF</button>
     </header>

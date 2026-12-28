@@ -13,6 +13,7 @@ import { EtapesCloture, Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
 import { ChaineComptablePanel } from "./ChaineComptablePanel";
 import { ChainesPeriodePanel } from "./ChainesPeriodePanel";
+import { useActualisation } from "@/components/ActualisationModal";
 
 type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefined;
 
@@ -118,6 +119,7 @@ export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onAct
   onglets: Array<[OngletConso, string, string | number | null]>; onActualiser: () => void; onExport: () => void; exportBusy: boolean;
   periodPicker?: ReactNode; sources?: FuelConsommationSources; actualisation?: boolean;
 }) {
+  const actu = useActualisation();
   const mois = moisLib(d?.vue_ensemble?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
   const per = d?.periode;
   const sites = d?.vue_ensemble?.certification.sites ?? d?.total;
@@ -136,9 +138,10 @@ export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onAct
           {periodPicker && <div style={{ background: "#fff", borderRadius: 10, color: FT.text }}>{periodPicker}</div>}
           <SourcePill label="Snowflake" status={sources?.snowflake} />
           <SourcePill label="ENOC" status={sources?.enoc} />
-          <button type="button" onClick={onActualiser} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
+          <button type="button" onClick={() => actu.lancer(onActualiser)} style={{ ...action, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
             {actualisation ? "Actualisation…" : "Actualiser"}
           </button>
+          {actu.modal}
           <button type="button" onClick={onExport} disabled={exportBusy} style={{ ...action, border: "none", background: "#fff", color: FT.navy }}>
             {exportBusy ? "Export en cours…" : vue === "direction" ? "Exporter le rapport" : "Exporter la clôture"}
           </button>
