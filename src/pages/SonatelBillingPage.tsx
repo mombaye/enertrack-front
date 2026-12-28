@@ -1,3 +1,4 @@
+import { EnTetePage, btnContour, btnPlein } from "@/components/EnTetePage";
 import { useMemo, useState, useCallback } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,12 +7,8 @@ import {
   FileSpreadsheet,
   BarChart3,
   TrendingUp,
-  ShieldAlert,
   ChevronLeft,
   ChevronRight,
-  Wallet,
-  BadgeCheck,
-  AlertTriangle,
   RefreshCw,
   Download,
   Loader2,
@@ -31,6 +28,7 @@ import {
   getSonatelBillingStats,
   updateInvoiceStatus,
 } from "@/features/sonatelBilling/api";
+import { CarteKpi, GrilleKpi } from "../components/CarteKpi";
 
 const COLORS = {
   navy: "#0f172a",
@@ -112,55 +110,8 @@ function PayPill({ value, updatedAt }: { value?: string | null; updatedAt?: stri
   );
 }
 
-function StatCard({
-  label,
-  value,
-  icon,
-  tone = "blue",
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ReactNode;
-  tone?: "blue" | "green" | "amber" | "red";
-}) {
-  const toneMap = {
-    blue: { bg: COLORS.blueSoft, color: COLORS.blue },
-    green: { bg: COLORS.greenSoft, color: COLORS.green },
-    amber: { bg: COLORS.amberSoft, color: COLORS.amber },
-    red: { bg: COLORS.redSoft, color: COLORS.red },
-  }[tone];
-
-  return (
-    <div
-      style={{
-        background: COLORS.white,
-        border: `1px solid ${COLORS.slate200}`,
-        borderRadius: 18,
-        padding: 18,
-        boxShadow: "0 8px 24px rgba(15,23,42,0.05)",
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: COLORS.slate500, textTransform: "uppercase", letterSpacing: ".06em" }}>
-          {label}
-        </span>
-        <span
-          style={{
-            width: 34,
-            height: 34,
-            display: "grid",
-            placeItems: "center",
-            borderRadius: 10,
-            background: toneMap.bg,
-            color: toneMap.color,
-          }}
-        >
-          {icon}
-        </span>
-      </div>
-      <div style={{ fontSize: 24, fontWeight: 800, color: COLORS.navy }}>{value}</div>
-    </div>
-  );
+function StatCard({ label, value, tone = "blue" }: { label: string; value: string | number; tone?: "blue" | "green" | "amber" | "red" }) {
+  return <CarteKpi label={label} valeur={value} ton={{ blue: undefined, green: COLORS.green, amber: COLORS.amber, red: COLORS.red }[tone]} />;
 }
 
 function Pagination({
@@ -786,76 +737,22 @@ const outScopeCountQ = useQuery({
 
 
   return (
-    <div style={{ minHeight: "100vh", background: "linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%)", padding: 24 }}>
+    <div style={{ minHeight: "100vh", padding: 0 }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       <div style={{ display: "grid", gap: 18 }}>
-        <div
-          style={{
-            background: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
-            borderRadius: 24,
-            padding: 24,
-            color: "white",
-            boxShadow: "0 20px 40px rgba(15,23,42,.20)",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
-            <div>
-              <div style={{ fontSize: 28, fontWeight: 900, marginBottom: 6 }}>Billing Sonatel</div>
-              <div style={{ color: "#cbd5e1", fontSize: 14 }}>
-                Factures, synthèses mensuelles, agrégats contrat et suivi des paiements
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <EnTetePage titre="Base Factures" sousTitre="Factures, synthèses mensuelles, agrégats contrat et suivi des paiements">
               {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => {
-                    setTab(t.key);
-                    setPage(1);
-                    if (t.key !== "INVOICES") setPaymentStatus("");
-                  }}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "10px 14px",
-                    borderRadius: 12,
-                    border: "none",
-                    cursor: "pointer",
-                    fontWeight: 700,
-                    background: tab === t.key ? "#ffffff" : "rgba(255,255,255,.08)",
-                    color: tab === t.key ? COLORS.navy : "#ffffff",
-                  }}
-                >
+                <button key={t.key} type="button" aria-pressed={tab === t.key} style={tab === t.key ? btnPlein : btnContour}
+                  onClick={() => { setTab(t.key); setPage(1); if (t.key !== "INVOICES") setPaymentStatus(""); }}>
                   {t.icon}
                   {t.label}
                 </button>
               ))}
-
-              <button
-                onClick={() => setShowDB(true)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: "10px 14px",
-                  borderRadius: 12,
-                  border: "1.5px solid rgba(255,255,255,.25)",
-                  cursor: "pointer",
-                  fontWeight: 700,
-                  background: "rgba(255,255,255,.05)",
-                  color: "#ffffff",
-                  marginLeft: 8,
-                }}
-              >
+              <button type="button" onClick={() => setShowDB(true)} style={btnContour}>
                 <Database size={15} />
                 Base de données
               </button>
-
-            </div>
-          </div>
-        </div>
+        </EnTetePage>
 
         <div
           style={{
@@ -991,12 +888,12 @@ const outScopeCountQ = useQuery({
         </div>
 
         {tab === "INVOICES" && summary && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
-            <StatCard label="Montant HT (interval)" value={money(summary.totalHT)} icon={<Wallet size={16} />} tone="blue" />
-            <StatCard label="Factures payées" value={summary.paid} icon={<BadgeCheck size={16} />} tone="green" />
-            <StatCard label="Factures impayées" value={summary.unpaid} icon={<AlertTriangle size={16} />} tone="red" />
-            <StatCard label="Hors scope" value={summary.outScope} icon={<ShieldAlert size={16} />} tone="amber" />
-          </div>
+          <GrilleKpi>
+            <StatCard label="Montant HT (interval)" value={money(summary.totalHT)} tone="blue" />
+            <StatCard label="Factures payées" value={summary.paid} tone="green" />
+            <StatCard label="Factures impayées" value={summary.unpaid} tone="red" />
+            <StatCard label="Hors scope" value={summary.outScope} tone="amber" />
+          </GrilleKpi>
         )}
 
         <div

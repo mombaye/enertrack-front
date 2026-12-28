@@ -1,4 +1,5 @@
 
+import { EnTetePage } from "@/components/EnTetePage";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   fetchMonthlyLoads,
@@ -981,26 +982,7 @@ export default function FinancialDataPage() {
         @keyframes fadeIn  { from{opacity:0} to{opacity:1} }
       `}</style>
 
-      {/* Header */}
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-        flexWrap:"wrap",gap:14,marginBottom:24}}>
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
-          <div style={{width:36,height:36,borderRadius:10,
-            background:"linear-gradient(135deg,#1e3a8a,#2d52b8)",
-            display:"grid",placeItems:"center",boxShadow:"0 4px 14px rgba(30,58,138,.25)"}}>
-            <Database size={18} color="white"/>
-          </div>
-          <div>
-            <h1 style={{fontSize:20,fontWeight:800,color:"#0f172a",
-              letterSpacing:"-.03em",margin:0,fontFamily:"'Outfit',sans-serif"}}>
-              Données financières
-            </h1>
-            <p style={{fontSize:12.5,color:"#64748b",margin:0}}>
-              Loads mensuels & catalogue redevances
-            </p>
-          </div>
-        </div>
-      </div>
+      <EnTetePage titre="Données financières" sousTitre="Loads mensuels et catalogue des redevances" style={{marginBottom:16}}/>
 
       {/* Tabs */}
       <div style={{display:"flex",gap:4,marginBottom:18,

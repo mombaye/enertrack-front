@@ -6,9 +6,12 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { FT } from "@/features/fuel-tracking/theme";
+import { telechargerExcel } from "@/features/fuel-tracking/exportExcel";
+import { SuiviReclamations } from "@/features/pilotage-esco/PanneauxGrid";
+import { OuvrirTicket } from "@/features/pilotage-esco/OuvrirTicket";
 import { getPgDataset, pgApiError, type PgFilterState } from "@/services/pilotageGrid";
 import { INK, MUTED, RULE, dfr, energy, fmtN, ml, money } from "../format";
-import { KpiRow, Panel, StateBox, smallBtn, td, tdn, th, thn } from "../PgUi";
+import { KpiRow, Panel, STYLE_ACTION, StateBox, smallBtn, td, tdn, th, thn } from "../PgUi";
 
 // gp : [dernière fin de facture, états (chaîne « 0..3 » par mois), % couvert[], estimé non parvenu[], source[], provision[], kWh estimés, inList]
 type Gp = [string | null, string, number[], number[], number[], number[], number, unknown] | null;
@@ -135,13 +138,18 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
   if (q.isLoading) return <StateBox kind="loading">Chargement des factures non parvenues…</StateBox>;
   if (q.isError || !q.data) return <StateBox kind="error">Non parvenues indisponibles : {pgApiError(q.error)}</StateBox>;
   const Q = q.data, GM = Q.pm;
+  const aReclamer = list.filter((s) => s.g.st <= 2);
+  const manquants = (s: GapSite) => GM.filter((_, i) => s.gp[3][i] > 0);
+  const exporter = (nom: string, l: GapSite[]) => telechargerExcel(`${nom}_${Q.corr.today}`,
+    ["Site", "Nom", "Contrat", "Région", "Porteur", "Tarif", "Fin dernière facture", "Jours depuis", "Mois manquants", "Liste des mois manquants", "Estimation HTVA (FCFA)", "Estimation kWh", "Statut"],
+    l.map((s) => [s.lab, s.dname, s.ca, s.reg, s.por, s.tar, s.last, s.g.tail, s.g.nMiss, manquants(s).join(", "), Math.round(s.g.tot), Math.round(s.g.kwh), GST[s.g.st][1]]), "Non parvenues");
   const sum = list.reduce((a, s) => a + s.g.tot, 0);
   const toggle = (i: number) => { setSel((p) => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n; }); setShown(100); };
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 14 }}>
       <p style={{ margin: 0, fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
-        Référentiel : {fmtN(Q.corr.compil)} Site_ID de la compil provisions. Pour chaque site et chaque mois du 15/07/2023 au 31/08/2026 (dernier mois
+        Référentiel : {fmtN(Q.corr.compil)} Site_ID de la compil provisions. Pour chaque site et chaque mois de {ml(GM[0])} à {ml(GM[GM.length - 1])} (dernier mois
         provisionné), les jours couverts par les factures reçues sont comparés aux jours attendus. Un mois est attendu lorsque la compil porte une provision
         positive et que la source n'est pas hors scope, off-grid, fournisseur tiers, groupe électrogène, en raccordement, démonté ou closing board.
         L'estimation vaut la provision du mois × la part des jours non couverts. Les écarts de 3 jours ou moins sont ignorés. Retard et ancienneté sont
@@ -155,6 +163,8 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
         ["Consommation estimée", energy(agg.K), "non parvenue"],
         ...[0, 1, 2, 3].map((i): [string, string, string] => [GST[i][1], `${fmtN(agg.c[i])} sites`, `${money(agg.e[i])} FCFA estimés`]),
       ]} />
+
+      <SuiviReclamations aReclamer={agg.c[0] + agg.c[1] + agg.c[2]} montant={agg.e[0] + agg.e[1] + agg.e[2]} />
 
       <Panel title="Montant non parvenu estimé par mois" note="HTVA estimé à partir des provisions de la compil, au prorata des jours non couverts, selon la source de la provision.">
         <div style={{ height: 300 }}>
@@ -180,6 +190,9 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
             </button>
           ))}
           <span style={{ flex: 1 }} />
+          <button type="button" style={smallBtn} disabled={list.length === 0} onClick={() => exporter("non_parvenues", list)}>Exporter (Excel)</button>
+          <button type="button" style={{ ...smallBtn, background: FT.navy, color: "#fff" }} disabled={aReclamer.length === 0} onClick={() => exporter("reclamation_senelec", aReclamer)}
+            title="Fichier Excel des sites filtrés sans facture ou en retard de plus de 2 mois, avec les mois manquants, à joindre au courrier">Préparer la réclamation ({fmtN(aReclamer.length)})</button>
           <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setShown(100); }} placeholder="Site_ID, nom, contrat…" aria-label="Rechercher un site"
             style={{ height: 34, padding: "0 10px", borderRadius: 8, border: `1px solid ${FT.borderStrong}`, fontSize: 12.5, minWidth: 220 }} />
         </div>
@@ -188,7 +201,8 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
             <span key={i}><span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, marginRight: 6, background: CELL[i].bg, boxShadow: i === 2 ? "inset 0 0 0 1px #C3CACD" : undefined }} />{CELL[i].label}</span>
           ))}
         </div>
-        <div style={{ overflow: "auto", maxHeight: 620 }}>
+        <div className="pg-action" style={{ overflow: "auto", maxHeight: 620 }}>
+          <style>{STYLE_ACTION}</style>
           <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
             <thead><tr>
               <th scope="col" style={th}>Site</th><th scope="col" style={th}>Site_Name</th>
@@ -198,11 +212,11 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
                 </div>
               </th>
               <th scope="col" style={th}>Fin dernière facture</th><th scope="col" style={thn}>Jours depuis</th><th scope="col" style={thn}>Mois manquants</th>
-              <th scope="col" style={thn}>Estimation HTVA</th><th scope="col" style={thn}>Estimation kWh</th><th scope="col" style={th}>Statut</th>
+              <th scope="col" style={thn}>Estimation HTVA</th><th scope="col" style={thn}>Estimation kWh</th><th scope="col" style={th}>Statut</th><th scope="col" style={th}><span className="sr-only">Action</span></th>
             </tr></thead>
             <tbody>
               {list.length === 0 ? (
-                <tr><td colSpan={9} style={{ ...td, color: MUTED, padding: "16px 10px" }}>Aucun site ne correspond. Réactivez un statut ou élargissez les filtres.</td></tr>
+                <tr><td colSpan={10} style={{ ...td, color: MUTED, padding: "16px 10px" }}>Aucun site ne correspond. Réactivez un statut ou élargissez les filtres.</td></tr>
               ) : list.slice(0, shown).map((s) => {
                 const g = s.g;
                 const hl = { color: FT.red, background: "rgba(176,66,90,.10)", fontWeight: 650 };
@@ -218,6 +232,10 @@ export function NonParvenuesSection({ filters, onOpenSite }: { filters: PgFilter
                     <td style={{ ...tdn, ...(g.tot > 0 && g.st < 4 ? hl : {}) }}>{g.tot ? fmtN(g.tot) : "–"}</td>
                     <td style={tdn}>{g.kwh ? fmtN(g.kwh) : "–"}</td>
                     <td style={td}><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span aria-hidden style={{ width: 10, height: 10, borderRadius: 2, background: GST[g.st][2] }} />{GST[g.st][1]}</span></td>
+                    <td style={td} onKeyDown={(e) => e.stopPropagation()}>{g.st <= 3 && g.tot > 0 && /^[A-Z]{3}_/.test(s.id) && (
+                      <OuvrirTicket style={{ ...smallBtn, padding: "3px 9px" }} pre={{ source: "NON_PARVENUE", site_code: s.id, montant: g.tot, periode: manquants(s).at(-1),
+                        probleme: `Facture non parvenue : ${g.nMiss} mois manquant(s) (${manquants(s).slice(-6).map(ml).join(", ")}), contrat ${s.ca || "n.d."}, dernière facture ${s.last ? dfr(s.last) : "aucune"}.` }}>Ticket</OuvrirTicket>
+                    )}</td>
                   </tr>
                 );
               })}

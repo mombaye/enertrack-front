@@ -232,6 +232,7 @@ export type CertResultFilters = {
   fms_available?: boolean;
   flag_mesure_alert?: boolean; // ✅ v4
   flag_index_incoherent?: boolean;
+  tri?: "montant";
 };
 
 export async function listCertResults(params?: CertResultFilters & { page?: number; page_size?: number }) {

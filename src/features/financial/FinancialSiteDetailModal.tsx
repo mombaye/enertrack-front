@@ -19,9 +19,7 @@ import {
   Clock,
   Database,
   Eye,
-  Gauge,
   Info,
-  Layers,
   LineChart as LineIcon,
   Loader2,
   PanelRightClose,
@@ -32,14 +30,10 @@ import {
   Sun,
   TableProperties,
   Target,
-  TrendingDown,
-  TrendingUp,
   UserPlus,
-  Wallet,
   X,
   XCircle,
-  Zap,
-} from "lucide-react";
+  } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import {
   createBORequest,
@@ -65,6 +59,7 @@ import {
 } from "recharts";
 import { api } from "@/services/api";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { CarteKpi } from "../../components/CarteKpi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Design tokens
@@ -358,20 +353,8 @@ function DeltaBadge({ value }: { value: number | null }) {
   );
 }
 
-function KpiCard({ label, value, sub, icon, color, hint }: { label: string; value: string; sub?: string; icon: ReactNode; color: string; hint?: string }) {
-  return (
-    <div style={{ position: "relative", overflow: "hidden", borderRadius: 18, background: "#fff", border: `1px solid ${C.slate[200]}`, padding: "14px 15px", boxShadow: "0 12px 30px rgba(15,23,42,.06)" }} title={hint}>
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 92% 10%,${color}22,transparent 30%)` }} />
-      <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, color: C.slate[500], fontWeight: 950, textTransform: "uppercase", letterSpacing: ".08em" }}>{label}</div>
-          <div style={{ marginTop: 7, color, fontSize: 18, fontWeight: 950, letterSpacing: "-.03em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-          {sub ? <div style={{ marginTop: 4, fontSize: 11, color: C.slate[500], whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div> : null}
-        </div>
-        <div style={{ width: 38, height: 38, borderRadius: 14, background: `${color}12`, color, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
-      </div>
-    </div>
-  );
+function KpiCard({ label, value, sub, color, hint }: { label: string; value: string; sub?: string; color: string; hint?: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} aide={hint} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(color) ? color : undefined} />;
 }
 
 function Panel({ children, style }: { children: ReactNode; style?: CSSProperties }) {
@@ -875,12 +858,12 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
           <>
             {/* KPI strip */}
             <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(6,minmax(145px,1fr))", gap: 10, flexShrink: 0 }}>
-              <KpiCard label="Marge cumulée" value={fmtMoney(aggregates.totalMarge)} sub={`${data.summary.count_ok} OK · ${data.summary.count_nok} NOK`} color={colorByValue(aggregates.totalMarge)} icon={aggregates.totalMarge !== null && aggregates.totalMarge < 0 ? <TrendingDown size={19} /> : <TrendingUp size={19} />} />
-              <KpiCard label="Redevance" value={fmtMoney(aggregates.totalRedevance)} sub="Total attendu" color={C.blue[600]} icon={<Wallet size={19} />} />
-              <KpiCard label="Montant HTVA" value={fmtMoney(aggregates.totalFacture)} sub="Facturé Sénélec" color={C.orange.main} icon={<ReceiptText size={19} />} />
-              <KpiCard label="Écart Fact/FMS" value={fmtPct(aggregates.gapFms)} sub="Facturée vs mesure" color={Math.abs(aggregates.gapFms ?? 0) <= 10 ? C.ok.main : C.warn.main} icon={<Gauge size={19} />} />
-              <KpiCard label="Coût moyen" value={aggregates.costKwh !== null ? `${fmt(aggregates.costKwh)} FCFA/kWh` : "—"} sub="HTVA / kWh" color={C.cyan.main} icon={<Zap size={19} />} />
-              <KpiCard label="Pénalités" value={fmtMoney((aggregates.totalCosphi ?? 0) + (aggregates.totalPenalite ?? 0))} sub="Cos φ + puissance" color={C.nok.main} icon={<AlertTriangle size={19} />} />
+              <KpiCard label="Marge cumulée" value={fmtMoney(aggregates.totalMarge)} sub={`${data.summary.count_ok} OK · ${data.summary.count_nok} NOK`} color={colorByValue(aggregates.totalMarge)} />
+              <KpiCard label="Redevance" value={fmtMoney(aggregates.totalRedevance)} sub="Total attendu" color={C.blue[600]} />
+              <KpiCard label="Montant HTVA" value={fmtMoney(aggregates.totalFacture)} sub="Facturé Sénélec" color={C.orange.main} />
+              <KpiCard label="Écart Fact/FMS" value={fmtPct(aggregates.gapFms)} sub="Facturée vs mesure" color={Math.abs(aggregates.gapFms ?? 0) <= 10 ? C.ok.main : C.warn.main} />
+              <KpiCard label="Coût moyen" value={aggregates.costKwh !== null ? `${fmt(aggregates.costKwh)} FCFA/kWh` : "—"} sub="HTVA / kWh" color={C.cyan.main} />
+              <KpiCard label="Pénalités" value={fmtMoney((aggregates.totalCosphi ?? 0) + (aggregates.totalPenalite ?? 0))} sub="Cos φ + puissance" color={C.nok.main} />
             </div>
 
             {/* Tabs */}

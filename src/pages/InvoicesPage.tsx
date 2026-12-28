@@ -1,3 +1,4 @@
+import { EnTetePage } from "@/components/EnTetePage";
 import { useState, useEffect } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -146,21 +147,15 @@ export default function InvoicesPage() {
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 items-end justify-between sticky top-0 z-30 bg-blue-50 pb-4 pt-2 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-blue-900 mb-1">Factures énergie</h1>
-          <div className="text-blue-900/60 text-sm font-medium mb-2">
-            Visualisez, importez et analysez vos factures d’énergie par site, période ou globalement.
-          </div>
-        </div>
+      <EnTetePage titre="Factures énergie" sousTitre="Factures d’énergie par site, par période ou globalement : import et analyse." style={{ marginBottom: 14 }}>
         <div className="flex flex-wrap gap-3 items-center">
          <div className="flex gap-2 items-center">
           <div>
-            <div className="text-sm font-medium text-blue-900 mb-1">Date de début</div>
+            <div className="text-xs font-bold text-white/80 mb-1">Date de début</div>
             <DatePicker value={startDate} onChange={setStartDate} />
           </div>
           <div>
-            <div className="text-sm font-medium text-blue-900 mb-1">Date de fin</div>
+            <div className="text-xs font-bold text-white/80 mb-1">Date de fin</div>
             <DatePicker value={endDate} onChange={setEndDate} />
           </div>
         </div>
@@ -194,7 +189,7 @@ export default function InvoicesPage() {
             </Button>
           </label>
         </div>
-      </div>
+      </EnTetePage>
 
       <Tabs defaultValue="factures" onValueChange={setActiveTab} className="w-full">
         <TabsList>

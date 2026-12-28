@@ -338,7 +338,37 @@ color-scheme:light}
 #p-red .ban h1{color:#fff}
 #p-red{font-family:inherit}
 </style>
-<style id="pg-embed">header.top{display:none!important}.tabs{display:none!important}.bar{position:static!important;border-bottom:none!important;padding-top:6px!important}</style></head>
+<style id="pg-embed">header.top{display:none!important}.tabs{display:none!important}.bar{position:static!important;border-bottom:none!important;padding-top:6px!important}</style><style>
+/* 28/12/2026 — habillage au design du module Fuel (couleurs et cartes seulement ; contenu, calculs et couleurs des séries inchangés). */
+:root,:root[data-theme="light"]{--bg:#F5F7FA;--surface:#FFFFFF;--ink:#0B1220;--muted:#4B5768;--rule:#DDE3EA;--soft:#EEF2F7;--sel:#EBF2FF;--focus:#0B1F4D}
+body{font-size:13.5px;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap,.wrap *{font-stretch:normal!important}
+h2,#p-dem h2{font-size:15px;font-weight:800;color:var(--ink)}
+.tabtitle{font-size:17px;font-weight:800}
+.note,#p-dem .note{font-size:12px}
+.panel,#p-dem .panel,.fiche{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.kpis,#p-dem .kpis{border:0;gap:12px;grid-template-columns:repeat(3,1fr)}
+#p-dem .kpis{grid-template-columns:repeat(5,1fr)}
+.kpis.g8{grid-template-columns:repeat(4,1fr)}
+@media (max-width:900px){.kpis,.kpis.g8,#p-dem .kpis,#p-red .cards{grid-template-columns:repeat(2,1fr)!important}}
+.kpis .kpi,.kpis .kpi:first-child,.kpis.g8 .kpi,.kpis.g8 .kpi:nth-child(4n+1),.kpis.g8 .kpi:nth-child(n+5),#p-dem .kpi,#p-dem .kpi:first-child{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:18px 20px;container-type:inline-size;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.kpi .v,#p-dem .kpi .v{font-size:clamp(18px,15cqw,32px);font-weight:800;color:#0B1F4D;margin:8px 0 4px;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi .l,#p-dem .kpi .l{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.kpi .d,#p-dem .kpi .d{font-size:12.5px;margin:0}
+#p-red .cards{grid-template-columns:repeat(4,1fr);gap:12px}
+#p-red .card{border-radius:10px;padding:18px 20px;text-align:left;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+#p-red .card .l{order:-1;font-size:11.5px;font-weight:800;letter-spacing:.04em;color:var(--muted);margin:0}
+#p-red .card .v{font-size:30px;font-weight:800;margin:8px 0 4px;line-height:1.2;font-variant-numeric:tabular-nums}
+#p-red .card .s{font-size:12.5px}
+th,#p-dem th,.sitetbl thead .stk,tr.grow th,.grp{background:#1F3864;color:#fff;font-size:11px;font-weight:700}
+th.sort:hover{color:#DCE6F7}
+th .yr{color:#fff}
+.sid{font-size:26px;color:#0B1F4D}.sname{font-size:15px}
+.btn,select,input[type=search],input[list],.seg,#p-dem .btn,#p-dem select,#p-dem input[type=search],#p-dem .seg{border-radius:8px}
+.seg button[aria-pressed=true],#p-dem .seg button[aria-pressed=true]{background:#0B1F4D;color:#fff}
+.chip[aria-pressed=true]{border-color:#0B1F4D;box-shadow:inset 0 0 0 1px #0B1F4D}
+</style>
+</head>
 <body>
 <div class="wrap">
 <header class="top">

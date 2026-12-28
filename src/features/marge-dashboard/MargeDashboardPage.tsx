@@ -1,9 +1,10 @@
 // src/features/marge-dashboard/MargeDashboardPage.tsx
+import { EnTetePage } from "@/components/EnTetePage";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import {
-  TrendingDown, TrendingUp, Percent, Scale, Search, ChevronLeft, ChevronRight,
+  Search, ChevronLeft, ChevronRight,
   Download, Upload, X, CheckCircle, AlertCircle, ChevronDown,
 } from "lucide-react";
 import { useMargeDashboard, importMargeDashboard, type MargeRow, type MargePeriod, type ImportResult } from "./api";
@@ -14,6 +15,7 @@ import {
   fmtPct, EMPTY_FILTERS, CLIENT_FAMILIES, clientFamilyLabel,
   type ScopeMode, type BaseMode, type Filters, type AnnotatedRow,
 } from "./calc";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const C = {
@@ -51,17 +53,8 @@ function SectionTitle({ num, children, desc }: { num?: string; children: ReactNo
 function CardH3({ children }: { children: ReactNode }) {
   return <h3 style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".04em", color: C.slate[500], margin: "0 0 12px", fontWeight: 700 }}>{children}</h3>;
 }
-function KpiCard({ label, value, sub, icon, accent }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string }) {
-  return (
-    <div style={{ background: "#fff", borderRadius: 16, border: CARD_BORDER, boxShadow: CARD_SHADOW, padding: "18px 20px", minHeight: 104, display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ fontSize: 10.5, fontWeight: 700, color: C.slate[400], letterSpacing: ".06em", textTransform: "uppercase" }}>{label}</span>
-        <div style={{ width: 32, height: 32, borderRadius: 9, background: `${accent}15`, color: accent, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</div>
-      </div>
-      <div style={{ fontSize: 21, fontWeight: 800, color: C.slate[900], letterSpacing: "-.02em", fontFamily: "ui-monospace, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-      {sub ? <div style={{ fontSize: 11, color: C.slate[400] }}>{sub}</div> : null}
-    </div>
-  );
+function KpiCard({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 function RadioPill({ checked, onClick, children }: { checked: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -539,19 +532,10 @@ export default function MargeDashboardPage() {
     <div style={{ display: "flex", flexDirection: "column" }}>
 
       {/* ── En-tête ──────────────────────────────────────────────────────── */}
-      <header style={{ background: "#fff", borderRadius: 20, padding: "22px 24px 20px", boxShadow: CARD_SHADOW, border: CARD_BORDER, marginBottom: 22 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: "ui-monospace, Menlo, monospace", fontSize: 11, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: C.blue[700], marginBottom: 8 }}>
-              Aktivco · Grid &amp; Energy Manager · Module Évaluation Financière
-            </div>
-            <h1 style={{ fontSize: 22, fontWeight: 900, margin: "0 0 6px", letterSpacing: "-.03em", color: "#0f172a" }}>Dashboard d'Analyse de Marge Grid — Focus Sites en Marge Négative</h1>
-            <div style={{ fontSize: 13, color: "#64748b", maxWidth: 760, lineHeight: 1.5 }}>
-              Comparaison {meta.month_a_label} → {meta.month_b_label} {meta.year} — {scopeLabel}
-              {scopeMode !== "portfolio" && scopeValue ? <> · <span style={{ fontFamily: "ui-monospace, Menlo, monospace", background: C.blue[50], color: C.blue[700], padding: "2px 8px", borderRadius: 20, border: `1px solid ${C.blue[100]}` }}>{clientFamilyLabel(scopeValue) ?? scopeValue}</span></> : null}
-              {" — "}<strong style={{ color: "#0f172a" }}>{kpis.total.toLocaleString("fr-FR")} sites</strong>
-            </div>
-          </div>
+      <EnTetePage titre="Dashboard Marge" style={{ marginBottom: 16 }} sousTitre={<>
+        Sites en marge négative · comparaison {meta.month_a_label} → {meta.month_b_label} {meta.year} — {scopeLabel}
+        {scopeMode !== "portfolio" && scopeValue ? <> · {clientFamilyLabel(scopeValue) ?? scopeValue}</> : null} — <strong>{kpis.total.toLocaleString("fr-FR")} sites</strong>
+      </>}>
           <div ref={selectorRef} style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center", flexWrap: "wrap" }}>
 
             {/* ── ① Périmètre typologique ── */}
@@ -696,8 +680,7 @@ export default function MargeDashboardPage() {
               <Upload size={15} /> Importer
             </button>
           </div>
-        </div>
-      </header>
+      </EnTetePage>
 
       {/* ── Modal Import ─────────────────────────────────────────────────── */}
       {importOpen && (
@@ -761,13 +744,13 @@ export default function MargeDashboardPage() {
       )}
 
       {/* ── KPI cards ────────────────────────────────────────────────────── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 14, marginBottom: 10 }}>
-        <KpiCard label="Sites NOK" value={kpis.nokCount.toLocaleString("fr-FR")} sub={`${fmtPct(kpis.nokPct)} du périmètre`} icon={<TrendingDown size={17} />} accent={C.nok.main} />
-        <KpiCard label="Marge négative cumulée" value={fmtXof(kpis.sumNok)} sub={fmtXofExact(kpis.sumNok)} icon={<TrendingDown size={17} />} accent={C.nok.main} />
-        <KpiCard label="Marge nég. moy. / site NOK" value={fmtXof(kpis.avgNok)} sub={fmtXofExact(kpis.avgNok)} icon={<Percent size={17} />} accent={C.warn.main} />
-        <KpiCard label="Marge positive cumulée" value={fmtXof(kpis.sumOk)} sub={fmtXofExact(kpis.sumOk)} icon={<TrendingUp size={17} />} accent={C.ok.main} />
-        <KpiCard label="Solde net · RAS" value={fmtXof(kpis.net)} sub={`${kpis.rasCount.toLocaleString("fr-FR")} sites hors calcul`} icon={<Scale size={17} />} accent={C.blue[700]} />
-      </div>
+      <GrilleKpi>
+        <KpiCard label="Sites NOK" value={kpis.nokCount.toLocaleString("fr-FR")} sub={`${fmtPct(kpis.nokPct)} du périmètre`} accent={C.nok.main} />
+        <KpiCard label="Marge négative cumulée" value={fmtXof(kpis.sumNok)} sub={fmtXofExact(kpis.sumNok)} accent={C.nok.main} />
+        <KpiCard label="Marge nég. moy. / site NOK" value={fmtXof(kpis.avgNok)} sub={fmtXofExact(kpis.avgNok)} accent={C.warn.main} />
+        <KpiCard label="Marge positive cumulée" value={fmtXof(kpis.sumOk)} sub={fmtXofExact(kpis.sumOk)} accent={C.ok.main} />
+        <KpiCard label="Solde net · RAS" value={fmtXof(kpis.net)} sub={`${kpis.rasCount.toLocaleString("fr-FR")} sites hors calcul`} accent={C.blue[700]} />
+      </GrilleKpi>
 
       {/* ── Détail des sites en marge négative (EN HAUT) ─────────────────── */}
       <SectionTitle desc="Triable, filtrable, recherche libre">Détail des sites en marge négative</SectionTitle>

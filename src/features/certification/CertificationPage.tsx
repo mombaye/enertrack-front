@@ -1,6 +1,8 @@
 // src/features/certification/CertificationPage.tsx
 // v4 — "Precision Finance" design · Grid primaire · ACM fallback · MESURE_A_VERIFIER
 
+import { OuvrirTicket } from "@/features/pilotage-esco/OuvrirTicket";
+import { Link } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import ControlesCertificationPanel from "@/features/grid-v11/ControlesCertificationPanel";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -29,6 +31,7 @@ import type { CSSProperties } from "react";
 import { FT } from "@/features/fuel-tracking/theme";
 import { GLOBAL_STYLES, Pager, Skeleton } from "@/features/fuel-tracking/ui";
 import { thCompact } from "@/features/fuel-tracking/sheets/SuivisConsoVues";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 
 // ─── Import billing ──────────────────────────────────────────────────────────
 async function importBillingFile(file: File, echeance: string) {
@@ -591,6 +594,15 @@ function ResultRow({ result: listed }: { result: CertificationResult }) {
             </span>
           ) : <span className="text-slate-300 text-[11px]">—</span>}
         </td>
+
+        <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+          {result.site_id && !["CERTIFIED_FMS", "CERTIFIED_SENELEC", "CERTIFIED_WITH_GAP", "PENDING_CERTIFICATION"].includes(result.status) ? (
+            <OuvrirTicket style={{ ...boutonContour, height: 26, padding: "0 9px", fontSize: 11.5 }} pre={{
+              source: "CERTIFICATION", site_code: result.site_id, montant: result.montant_ttc ? Number(result.montant_ttc) : null, periode: result.date_fin_periode?.slice(0, 7),
+              probleme: `Facture ${result.numero_facture} (contrat ${result.numero_compte_contrat}) à réclamer ou vérifier : ${STATUS_CFG[result.status]?.label ?? result.status}.${result.observations ? ` ${result.observations}` : ""}`,
+            }}>Ticket</OuvrirTicket>
+          ) : <span className="text-slate-300 text-[11px]">—</span>}
+        </td>
       </tr>
 
       {/* ── Detail modal ── */}
@@ -835,20 +847,11 @@ function ResultRow({ result: listed }: { result: CertificationResult }) {
 }
 
 // ─── Tableau de bord de la campagne : KPI et monitoring des sites (cahier v4 §3.1, §2.4) ──
-function Kpi({ label, value, sub, tone = "text-slate-800", alert, onClick }: {
+function Kpi({ label, value, sub, tone, alert, onClick }: {
   label: string; value: string; sub?: string; tone?: string; alert?: "red" | "orange" | "amber"; onClick?: () => void;
 }) {
-  const bord = alert === "red" ? FT.red : alert === "orange" ? FT.orange : alert === "amber" ? "#D97706" : null;
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag onClick={onClick} className={onClick ? "cert-kpi-clic" : undefined}
-      style={{ textAlign: "left", borderRadius: 12, padding: "11px 13px", background: bord ? (alert === "red" ? FT.redL : FT.orangeL) : FT.card,
-               border: `1px solid ${FT.border}`, borderLeft: `4px solid ${bord ?? FT.navy}`, cursor: onClick ? "pointer" : "default" }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase", lineHeight: 1.25 }}>{label}</div>
-      <div className={`tabular-nums ${tone}`} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15, marginTop: 4 }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: FT.textMid, marginTop: 2, lineHeight: 1.3 }}>{sub}{onClick ? " →" : ""}</div>}
-    </Tag>
-  );
+  const ton = alert === "red" ? FT.red : alert ? FT.orange : tone?.includes("emerald") ? FT.green : tone?.includes("amber") ? FT.orange : undefined;
+  return <CarteKpi label={label} valeur={value} sous={sub} ton={ton} onClick={onClick} />;
 }
 
 const pctStr = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleString("fr-FR")} %`);
@@ -868,7 +871,7 @@ function BatchDashboard({ batchId, status }: { batchId: number; status: string }
   return (
     <div style={{ marginTop: 16 }}>
       <div style={{ ...etiquetteMaj, marginBottom: 8 }}>Tableau de bord de l'échéance</div>
-      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))" }}>
+      <GrilleKpi>
         <Kpi label="Sites monitorés" value={sites ? numStr(sites.nb_sites_monitores) : sitesError ? "—" : "…"} sub="référentiel contrats" />
         <Kpi label="Sites avec facture" value={sites ? numStr(sites.nb_sites_avec_facture) : "…"} />
         <Kpi label="⚠ Sites sans facture" value={sites ? numStr(sites.nb_sites_sans_facture) : "…"}
@@ -890,7 +893,7 @@ function BatchDashboard({ batchId, status }: { batchId: number; status: string }
         <Kpi label="Délai moyen validation" value={k ? numStr(k.delai_validation_j, " j") : "…"} sub="cible < 3 j" />
         <Kpi label="Taux d'approbation manuelle" value={k ? pctStr(k.taux_approbation_manuelle) : "…"} />
         <Kpi label="Écart montant moyen" value={k ? pctStr(k.ecart_montant_moyen_pct) : "…"} sub="cible < 3 %" />
-      </div>
+      </GrilleKpi>
 
       <Dialog open={showSites} onOpenChange={setShowSites}>
         <DialogContent className="max-w-3xl" style={{ maxHeight: "calc(100vh - 48px)", overflowY: "auto" }}>
@@ -1082,6 +1085,7 @@ export default function CertificationPage() {
   }, [pollData]);
 
   // Pagination serveur : l'API renvoie les résultats par pages ; sans elle, seules les 20 premières factures s'affichaient.
+  const [triMontant, setTriMontant] = useState(false);
   const filters: CertResultFilters = {
     cert_batch: selectedBatchId ?? undefined,
     status: statusSel.length ? statusSel.join(",") : undefined,
@@ -1093,6 +1097,7 @@ export default function CertificationPage() {
     variation_min: variationMin > 0 ? variationMin : undefined,
     flag_mesure_alert: onlyAlerts ? true : undefined, // ✅ v4
     flag_index_incoherent: onlyIndex ? true : undefined,
+    tri: triMontant ? "montant" : undefined,
   };
   const filtersKey = JSON.stringify(filters);
   const filtersActive = statusSel.length > 0 || !!category || !!siteQ || !!dateFrom || !!dateTo || !!decisionF
@@ -1315,8 +1320,13 @@ export default function CertificationPage() {
             <div style={{ padding: "14px 16px 0", display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
               <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: FT.text }}>Factures de la campagne</h2>
               <span style={{ fontSize: 12, color: FT.textSub }}>{resultsTotal.toLocaleString("fr-FR")} résultat{resultsTotal > 1 ? "s" : ""}{filtersActive ? " · filtrés" : ""}</span>
+              <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                <button onClick={() => setTriMontant(v => !v)} aria-pressed={triMontant} title="Plus gros montants TTC d'abord"
+                  style={triMontant ? boutonPlein : boutonContour}>Trier par montant</button>
+                <Link to="/pilotage-esco#tickets" style={{ ...boutonContour, textDecoration: "none" }}>Voir les tickets</Link>
+              </div>
               {selectedBatch?.status === "DONE" && (
-                <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                <div style={{ display: "flex", gap: 8 }}>
                   <button onClick={() => handleExport("xlsx")} disabled={isExporting} style={{ ...boutonPlein, background: FT.green }}>
                     {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />} Export Excel
                   </button>
@@ -1411,6 +1421,7 @@ export default function CertificationPage() {
                       <th style={thCompact}>Montant</th>
                       <th style={thCompact}>Source</th>
                       <th style={thCompact}>Obs.</th>
+                      <th style={thCompact}>Action</th>
                     </tr>
                   </thead>
                   <tbody>

@@ -1,6 +1,6 @@
+import { EnTetePage, btnEntete, btnEntetePlein } from "@/components/EnTetePage";
 import { useEffect, useRef, useState } from "react";
 import {
-  Building2,
   Search,
   Filter,
   Upload,
@@ -8,14 +8,11 @@ import {
   RefreshCw,
   Pencil,
   Trash2,
-  Factory,
   CheckCircle2,
   XCircle,
-  SunMedium,
   FileSpreadsheet,
   Loader2,
   Save,
-  ShieldCheck,
   Database,
 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -33,6 +30,7 @@ import {
   useSitesStats,
   useUpdateSite,
 } from "./hooks";
+import { CarteKpi, GrilleKpi } from "../../../components/CarteKpi";
 
 type SiteFormState = {
   site_id: string;
@@ -254,33 +252,8 @@ function ScopeBadge({ value }: { value: Site["scope_status"] }) {
   return <SoftBadge label="—" />;
 }
 
-function StatCard({
-  title,
-  value,
-  icon,
-  hint,
-}: {
-  title: string;
-  value: string | number;
-  icon: React.ReactNode;
-  hint: string;
-}) {
-  return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
-            {title}
-          </p>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-            {value}
-          </p>
-          <p className="mt-2 text-sm text-slate-500">{hint}</p>
-        </div>
-        <div className="rounded-2xl bg-blue-900 p-3 text-white shadow-lg">{icon}</div>
-      </div>
-    </div>
-  );
+function StatCard({ title, value, hint }: { title: string; value: string | number; hint: string }) {
+  return <CarteKpi label={title} valeur={value} sous={hint} />;
 }
 
 function SiteFormModal({
@@ -729,28 +702,12 @@ export default function AdminSitesPage() {
       />
 
       <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 md:px-6 xl:px-8">
-        <div className="overflow-hidden rounded-[28px] bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 p-6 text-white shadow-xl">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-blue-100">
-                <Building2 className="h-4 w-4" />
-                Administration
-              </div>
-              <h1 className="mt-4 text-3xl font-extrabold tracking-tight md:text-4xl">
-                Gestion des sites
-              </h1>
-              <p className="mt-2 max-w-3xl text-sm text-blue-100/85 md:text-base">
-                Gérez le référentiel des sites, l’import Excel, les informations de
-                facturation, le scope et les règles de cible Grid.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-3">
+        <EnTetePage titre="Gestion des sites" sousTitre="Référentiel des sites, import Excel, informations de facturation, scope et règles de cible Grid.">
               <button
                 onClick={handleImportClick}
                 disabled={importMutation.isPending}
                 title="Référentiel sites, ou fichier Ops « Proposition de load » (Site_ID, Site_Name, typologies, Configuration, Average_Load) : crée les sites manquants, complète les existants sans rien effacer et charge le load du mois."
-                className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15 disabled:opacity-70"
+                style={btnEntete}
               >
                 {importMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -763,7 +720,7 @@ export default function AdminSitesPage() {
               <button
                 onClick={handleGridImportClick}
                 disabled={importGridMutation.isPending}
-                className="inline-flex items-center gap-2 rounded-2xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15 disabled:opacity-70"
+                style={btnEntete}
               >
                 {importGridMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -775,47 +732,40 @@ export default function AdminSitesPage() {
 
               <button
                 onClick={openCreate}
-                className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-blue-950 shadow-lg transition hover:-translate-y-0.5"
+                style={btnEntetePlein}
               >
                 <Plus className="h-4 w-4" />
                 Nouveau site
               </button>
-            </div>
-          </div>
-        </div>
+        </EnTetePage>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+        <GrilleKpi>
           <StatCard
             title="Total sites"
             value={stats.total}
             hint="Référentiel global"
-            icon={<Building2 className="h-5 w-5" />}
           />
           <StatCard
             title="Modernisés"
             value={stats.modernized}
             hint="Sites marqués Oui"
-            icon={<RefreshCw className="h-5 w-5" />}
           />
           <StatCard
             title="Indoor"
             value={stats.indoor}
             hint="Typologie de site"
-            icon={<Factory className="h-5 w-5" />}
           />
           <StatCard
             title="À solariser"
             value={stats.solarPending}
             hint="Sites non encore solarisés"
-            icon={<SunMedium className="h-5 w-5" />}
           />
           <StatCard
             title="In scope"
             value={stats.inScope}
             hint="Périmètre ESCO"
-            icon={<ShieldCheck className="h-5 w-5" />}
           />
-        </div>
+        </GrilleKpi>
 
         <div className="rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center">

@@ -1,16 +1,13 @@
+import { SynthesePenalites } from "@/features/pilotage-esco/PanneauxGrid";
+import { EnTetePage } from "@/components/EnTetePage";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   CalendarDays,
-  Gauge,
   Loader2,
   RefreshCcw,
   Search,
-  ShieldAlert,
   SlidersHorizontal,
-  TrendingUp,
-  Wallet,
   Zap,
 } from "lucide-react";
 
@@ -19,6 +16,8 @@ import {
   type ImpactedSiteRow,
   type PenaltyFilter,
 } from "./api";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
+import { FT } from "@/features/fuel-tracking/theme";
 
 type Row = Omit<ImpactedSiteRow, "cosphi_kind"> & {
   period: string;
@@ -116,49 +115,8 @@ function Badge({
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  helper,
-  icon,
-  tone = "blue",
-}: {
-  label: string;
-  value: string;
-  helper?: string;
-  icon: React.ReactNode;
-  tone?: "blue" | "red" | "amber" | "green";
-}) {
-  const styles = {
-    blue: "bg-blue-50 text-[#0B1F4D]",
-    red: "bg-red-50 text-red-700",
-    amber: "bg-amber-50 text-amber-700",
-    green: "bg-emerald-50 text-emerald-700",
-  };
-
-  return (
-    <div className="rounded-[10px] border border-slate-200 border-l-4 border-l-[#1A56C4] bg-white px-4 py-3 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-            {label}
-          </p>
-          <p className="mt-1.5 text-[22px] font-extrabold tabular-nums text-[#0B1F4D]">
-            {value}
-          </p>
-          {helper ? (
-            <p className="mt-1 text-xs font-medium text-slate-500">{helper}</p>
-          ) : null}
-        </div>
-
-        <div
-          className={`flex h-9 w-9 items-center justify-center rounded-xl ${styles[tone]}`}
-        >
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
+function KpiCard({ label, value, helper, tone = "blue" }: { label: string; value: string; helper?: string; tone?: "blue" | "red" | "amber" | "green" }) {
+  return <CarteKpi label={label} valeur={value} sous={helper} ton={{ blue: undefined, red: FT.red, amber: FT.orange, green: FT.green }[tone]} />;
 }
 
 function SectionTitle({
@@ -275,48 +233,14 @@ export default function PenaltyTrackingPage() {
   return (
     <div className="bg-[#F5F7FA]">
       <div className="mx-auto max-w-[1540px] space-y-4">
-        {/* Header */}
-        <div className="rounded-[10px] border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-5 p-5 xl:flex-row xl:items-center xl:justify-between">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#0B1F4D]">
-                <ShieldAlert size={14} />
-                Module dédié
-              </div>
-
-              <h2 className="mt-2 text-[17px] font-extrabold text-[#0B1220]">
-                Suivi Pénalités
-              </h2>
-
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-                Analyse des bonus/malus Cos Phi et des pénalités Prime Fixe par site, contrat et mois.
-                Les montants sont issus des synthèses mensuelles de facturation.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 xl:w-[420px]">
-              <div className="rounded-[10px] bg-[#0B1F4D] px-4 py-3 text-white">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-100">
-                  Impact total
-                </p>
-                <p className="mt-1 text-xl font-extrabold">
-                  {money(totalImpact)} FCFA
-                </p>
-                <p className="text-xs text-blue-100">sur la période</p>
-              </div>
-
-              <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                  Sites impactés
-                </p>
-                <p className="mt-1 text-xl font-extrabold text-slate-950">
-                  {rows.length}
-                </p>
-                <p className="text-xs text-slate-500">lignes affichées</p>
-              </div>
-            </div>
+        <EnTetePage titre="Pénalités" sousTitre="Bonus et malus cos φ, pénalités de prime fixe, par site, contrat et mois (synthèses mensuelles de facturation).">
+          <div className="text-right">
+            <p className="text-[17px] font-extrabold text-[#0B1F4D]">{money(totalImpact)} FCFA</p>
+            <p className="text-xs text-slate-500">impact total de la période · {rows.length} lignes affichées</p>
           </div>
-        </div>
+        </EnTetePage>
+
+        <SynthesePenalites />
 
         {/* Filters */}
         <div className="rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
@@ -406,12 +330,11 @@ export default function PenaltyTrackingPage() {
         </div>
 
         {/* KPI */}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <GrilleKpi>
           <KpiCard
             label="Malus Cos Phi"
             value={`${money(totalCosphiPenalty)} FCFA`}
             helper="montants Cos Phi positifs"
-            icon={<Gauge size={18} />}
             tone="red"
           />
 
@@ -419,7 +342,6 @@ export default function PenaltyTrackingPage() {
             label="Bonus Cos Phi"
             value={`${money(totalCosphiBonus)} FCFA`}
             helper="montants Cos Phi négatifs"
-            icon={<TrendingUp size={18} />}
             tone="green"
           />
 
@@ -427,7 +349,6 @@ export default function PenaltyTrackingPage() {
             label="Pénalité Prime"
             value={`${money(totalPenalty)} FCFA`}
             helper={`${q.data?.summary.sites_penalty_count || 0} site(s) concerné(s)`}
-            icon={<AlertTriangle size={18} />}
             tone="amber"
           />
 
@@ -435,10 +356,9 @@ export default function PenaltyTrackingPage() {
             label="Impact net"
             value={`${money(totalImpact)} FCFA`}
             helper="malus + pénalités prime - bonus"
-            icon={<Wallet size={18} />}
             tone={totalImpact >= 0 ? "blue" : "green"}
           />
-        </div>
+        </GrilleKpi>
 
         {/* Top cards */}
         {topRows.length > 0 && (

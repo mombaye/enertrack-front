@@ -54,7 +54,10 @@ export default function LoginPage() {
   const [focusedField, setFocused] = useState<string | null>(null);
 
   const fromPath = useMemo(
-    () => (location.state as any)?.from?.pathname || null,
+    () => {   // cible complète : le site (?site=…) et l'ancre (#tickets) sont conservés
+      const f = (location.state as any)?.from;
+      return f?.pathname ? `${f.pathname}${f.search ?? ""}${f.hash ?? ""}` : null;
+    },
     [location.state]
   );
 

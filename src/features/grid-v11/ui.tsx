@@ -24,8 +24,8 @@ export const Erreur = ({ children }: { children: ReactNode }) => (
 export function Kpi({ label, value, color = "#0f172a" }: { label: string; value: ReactNode; color?: string }) {
   return (
     <div style={{ minWidth: 110 }}>
-      <div style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 800, color }}>{value}</div>
+      <div style={{ fontSize: 11, color: "#64748b", fontWeight: 800, textTransform: "uppercase", letterSpacing: ".04em" }}>{label}</div>
+      <div style={{ fontSize: 26, fontWeight: 800, color, lineHeight: 1.25, fontVariantNumeric: "tabular-nums" }}>{value}</div>
     </div>
   );
 }

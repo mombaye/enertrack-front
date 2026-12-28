@@ -2,6 +2,7 @@
 // V2 — Page financière complète
 // Focus : marges financières, redevances, montant HTVA, récurrence NOK, imports et analyse site.
 
+import { EnTetePage } from "@/components/EnTetePage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -31,11 +32,9 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Target,
   TrendingDown,
   TrendingUp,
   Upload,
-  Wallet,
   X,
   XCircle,
 } from "lucide-react";
@@ -85,6 +84,7 @@ import {
   type BOAnalysisRequest,
 } from "@/features/bo-analysis/api";
 import BOBulkActivationModal, { type BOBulkItem } from "@/features/bo-analysis/BOBulkActivationModal";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Design tokens
@@ -124,7 +124,6 @@ const C = {
 };
 
 const PAGE_BG = "linear-gradient(180deg,#F8FAFC 0%,#EEF4FF 100%)";
-const HDR = "linear-gradient(135deg, #0B1F4D 0%, #123C8C 45%, #1A56C4 75%, #3272E0 100%)";
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 const ZONES = ["DKR", "THIES", "DIOURBEL", "LOUGA", "KAOLACK", "ZIGUINCHOR", "SAINT-LOUIS", "TAMBACOUNDA", "KOLDA", "FATICK", "MATAM", "KAFFRINE", "SEDHIOU", "KEDOUGOU"];
 
@@ -390,24 +389,8 @@ function SectionTitle({ icon, title, subtitle, right }: { icon: ReactNode; title
   );
 }
 
-function KpiCard({ label, value, sub, icon, accent, help, negative }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string; help?: string; negative?: boolean }) {
-  return (
-    <div style={{ position: "relative", overflow: "hidden", borderRadius: 10, background: "rgba(255,255,255,.09)", border: "1px solid rgba(255,255,255,.14)", padding: "14px 15px", minHeight: 94, boxShadow: "inset 0 1px 0 rgba(255,255,255,.12)" }}>
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 90% 12%,${accent}33,transparent 32%)` }} />
-      <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <div style={{ fontSize: 10, fontWeight: 950, color: "rgba(255,255,255,.52)", letterSpacing: ".08em", textTransform: "uppercase" }}>{label}</div>
-            {help ? <HelpTip text={help} /> : null}
-          </div>
-          <div style={{ fontSize: 21, fontWeight: 950, color: negative ? "#FCA5A5" : "#fff", marginTop: 8, letterSpacing: "-.03em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-          {sub ? <div style={{ fontSize: 11, color: "rgba(255,255,255,.48)", marginTop: 4 }}>{sub}</div> : null}
-        </div>
-        <div style={{ width: 38, height: 38, borderRadius: 14, background: "rgba(255,255,255,.10)", color: accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: `linear-gradient(90deg,${accent},transparent)` }} />
-    </div>
-  );
+function KpiCard({ label, value, sub, accent, help }: { label: string; value: string; sub?: string; accent: string; help?: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 
 function EmptyState({ title, text, icon = <Database size={22} /> }: { title: string; text: string; icon?: ReactNode }) {
@@ -766,34 +749,21 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
       `}</style>
 
       <div style={{ maxWidth: 1600, margin: "0 auto", padding: "22px 24px 70px" }}>
-      <div style={{ background: HDR, color: "#fff", borderRadius: 10, padding: "22px 24px 18px", boxShadow: "0 4px 20px -8px rgba(11,31,77,.35)", marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
-          <div>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 9px", background: "rgba(255,255,255,.10)", border: "1px solid rgba(255,255,255,.14)", borderRadius: 999, fontSize: 11, fontWeight: 950, color: "rgba(255,255,255,.72)" }}>
-              <Wallet size={13} /> Module financier · Marges & redevances
-            </div>
-            <h1 style={{ margin: "12px 0 4px", fontSize: 27, lineHeight: 1.1, letterSpacing: "-.04em", fontWeight: 950 }}>Analyse financière des marges Aktivco</h1>
-            <div style={{ fontSize: 13, color: "rgba(255,255,255,.62)", maxWidth: 900 }}>Suivi des redevances, factures HTVA, marges, récurrences NOK et analyse détaillée par site.</div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
+      <EnTetePage titre="Dashboard Financier" sousTitre="Redevances, factures HTVA, marges, récurrences NOK et analyse détaillée par site." style={{ marginBottom: 16 }}>
             <PeriodPicker startKey={startKey} endKey={endKey} onChange={(s, e) => { setStartKey(s); setEndKey(e); }} />
             <button type="button" onClick={refreshAll} style={{ ...iconButtonStyle, background: "rgba(255,255,255,.12)", color: "#fff", border: "1px solid rgba(255,255,255,.18)" }}><RefreshCw size={14} className={loadingEval || loadingChart ? "spin" : ""} /> Actualiser</button>
             <button type="button" onClick={onLock} style={{ ...iconButtonStyle, background: "rgba(255,255,255,.08)", color: "rgba(255,255,255,.82)", border: "1px solid rgba(255,255,255,.12)" }}><Lock size={14} /> Verrouiller</button>
-          </div>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(6,minmax(150px,1fr))", gap: 12, marginTop: 18 }}>
-          <KpiCard label="Marge cumulée" value={fmtMoney(stats.totalMarge)} sub={`${stats.countOk} OK · ${stats.countNok} NOK`} accent={moneyColor(stats.totalMarge)} icon={stats.totalMarge < 0 ? <TrendingDown size={22} /> : <TrendingUp size={22} />} negative={stats.totalMarge < 0} help="Somme des marges : redevance - montant HTVA réel." />
-          <KpiCard label="Redevance" value={fmtMoney(stats.totalRedevance)} sub="Total attendu" accent={C.blue[300]} icon={<Wallet size={22} />} help="Somme des redevances calculées depuis le catalogue." />
-          <KpiCard label="Facture HTVA" value={fmtMoney(stats.totalFacture)} sub="Total réel Sénélec" accent={C.orange.main} icon={<Database size={22} />} help="Montant hors TVA réel facturé." />
-          <KpiCard label="Marge NOK" value={String(stats.countNok)} sub={`${stats.countTotal} lignes analysées`} accent={stats.countNok ? C.nok.main : C.ok.main} icon={stats.countNok ? <XCircle size={22} /> : <CheckCircle2 size={22} />} help="Nombre de lignes dont la marge est négative." />
-          <KpiCard label="Hors catalogue" value={String(stats.countHc)} sub={`${stats.countPc} périodes courtes`} accent={stats.countHc ? C.warn.main : C.cyan.main} icon={<AlertTriangle size={22} />} help="Sites dont le load a nécessité un fallback catalogue." />
-          <KpiCard label="Redev./Fact." value={fmtPct(stats.ratio)} sub="Écart global" accent={stats.ratio === null ? C.slate[300] : stats.ratio >= 0 ? C.ok.main : C.nok.main} icon={<Target size={22} />} help="Écart entre la redevance attendue et le montant HTVA réel." />
-        </div>
-      </div>
+      </EnTetePage>
 
       <div style={{ display: "grid", gap: 16 }}>
+        <GrilleKpi>
+          <KpiCard label="Marge cumulée" value={fmtMoney(stats.totalMarge)} sub={`${stats.countOk} OK · ${stats.countNok} NOK`} accent={moneyColor(stats.totalMarge)} help="Somme des marges : redevance - montant HTVA réel." />
+          <KpiCard label="Redevance" value={fmtMoney(stats.totalRedevance)} sub="Total attendu" accent={C.blue[300]} help="Somme des redevances calculées depuis le catalogue." />
+          <KpiCard label="Facture HTVA" value={fmtMoney(stats.totalFacture)} sub="Total réel Sénélec" accent={C.orange.main} help="Montant hors TVA réel facturé." />
+          <KpiCard label="Marge NOK" value={String(stats.countNok)} sub={`${stats.countTotal} lignes analysées`} accent={stats.countNok ? C.nok.main : C.ok.main} help="Nombre de lignes dont la marge est négative." />
+          <KpiCard label="Hors catalogue" value={String(stats.countHc)} sub={`${stats.countPc} périodes courtes`} accent={stats.countHc ? C.warn.main : C.cyan.main} help="Sites dont le load a nécessité un fallback catalogue." />
+          <KpiCard label="Redev./Fact." value={fmtPct(stats.ratio)} sub="Écart global" accent={stats.ratio === null ? C.slate[300] : stats.ratio >= 0 ? C.ok.main : C.nok.main} help="Écart entre la redevance attendue et le montant HTVA réel." />
+        </GrilleKpi>
         <Card>
           <div style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div style={{ position: "relative", minWidth: 260 }}>

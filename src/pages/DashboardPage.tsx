@@ -1,5 +1,6 @@
 // src/pages/DashboardPage.tsx
-import { useMemo, useState, useEffect, useRef } from "react";
+import { EnTetePage } from "@/components/EnTetePage";
+import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
@@ -8,14 +9,15 @@ import {
   Tooltip, Legend,
 } from "recharts";
 import {
-  Zap, TrendingUp, BarChart3, ShieldCheck, FileSpreadsheet,
-  ArrowRight, CheckCircle2, AlertTriangle, Clock, Database,
-  Activity, Calendar, RefreshCw, Wifi,
+  BarChart3, ShieldCheck, FileSpreadsheet,
+  ArrowRight, AlertTriangle, Clock, Database,
+  Calendar, RefreshCw, Wifi,
   PieChart as PieChartIcon,
 } from "lucide-react";
 import { getDashboardSummary } from "@/services/dashboard";
 import SyncFreshnessBanner from "@/components/SyncFreshnessBanner";
 import type { DashboardCertBatch } from "@/services/dashboard";
+import { CarteKpi, GrilleKpi } from "../components/CarteKpi";
 
 // ─── Tokens ──────────────────────────────────────────────────────────────────
 const T = {
@@ -59,29 +61,6 @@ function fmtDateTime(s: string | null): string {
 function pct(n: number, t: number) { return t === 0 ? 0 : Math.round(n/t*100); }
 
 // ─── Counter animation ────────────────────────────────────────────────────────
-function AnimatedNum({ target, prefix = "", suffix = "", duration = 1000 }: {
-  target: number; prefix?: string; suffix?: string; duration?: number;
-}) {
-  const [val, setVal] = useState(0);
-  const raf = useRef<number | null>(null);
-  const start = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!target) { setVal(0); return; }
-    start.current = null;
-    const step = (ts: number) => {
-      if (!start.current) start.current = ts;
-      const prog = Math.min((ts - start.current) / duration, 1);
-      const ease = 1 - Math.pow(1 - prog, 3);
-      setVal(Math.round(target * ease));
-      if (prog < 1) raf.current = requestAnimationFrame(step);
-    };
-    raf.current = requestAnimationFrame(step);
-    return () => { if (raf.current) cancelAnimationFrame(raf.current); };
-  }, [target, duration]);
-
-  return <>{prefix}{numFmt(val)}{suffix}</>;
-}
 
 // ─── SectionTitle ─────────────────────────────────────────────────────────────
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
@@ -96,36 +75,8 @@ function SectionTitle({ icon, children }: { icon: React.ReactNode; children: Rea
 }
 
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
-function KpiCard({ label, value, sub, icon, accent, delay = 0 }: {
-  label: string; value: React.ReactNode; sub?: string;
-  icon: React.ReactNode; accent?: string; delay?: number;
-}) {
-  return (
-    <div style={{
-      background: T.white, borderRadius: 16,
-      border: `1px solid ${T.border}`, padding: "18px 20px",
-      boxShadow: T.shadow,
-      display: "flex", flexDirection: "column", gap: 12,
-      animation: `db-in .4s cubic-bezier(.22,1,.36,1) ${delay}s both`,
-      transition: "box-shadow .2s, transform .2s",
-    }}
-    onMouseEnter={e => { const el = e.currentTarget as HTMLDivElement; el.style.boxShadow = "0 4px 20px rgba(0,60,113,.12)"; el.style.transform = "translateY(-2px)"; }}
-    onMouseLeave={e => { const el = e.currentTarget as HTMLDivElement; el.style.boxShadow = T.shadow; el.style.transform = "translateY(0)"; }}
-    >
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-        <span style={{ fontSize:10.5, fontWeight:700, color:"#94a3b8", letterSpacing:".06em", textTransform:"uppercase" as const }}>{label}</span>
-        <div style={{ width:32,height:32,borderRadius:9,
-          background: accent ? `${accent}15` : `${T.blue}10`,
-          display:"grid", placeItems:"center", color: accent || T.blue }}>
-          {icon}
-        </div>
-      </div>
-      <div style={{ fontFamily:"'Outfit',sans-serif", fontSize:22, fontWeight:800, color:"#0f172a", letterSpacing:"-.025em", lineHeight:1 }}>
-        {value}
-      </div>
-      {sub && <div style={{ fontSize:11, color:"#94a3b8" }}>{sub}</div>}
-    </div>
-  );
+function KpiCard({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} />;
 }
 
 // ─── Chart card wrapper ───────────────────────────────────────────────────────
@@ -348,25 +299,7 @@ export default function DashboardPage() {
         }}>
 
         {/* ══ PAGE HEADER ══════════════════════════════════════════════════════ */}
-        <div style={{
-          background:T.white, borderRadius:20,
-          boxShadow:T.shadow,
-          position:"relative", overflow:"hidden",
-          animation:"db-in .35s cubic-bezier(.22,1,.36,1) both",
-        }}>
-          <div style={{ padding:"22px 24px 20px" }}>
-            <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", flexWrap:"wrap", gap:12 }}>
-              {/* Left: title */}
-              <div>
-                <h1 className="display" style={{ fontSize:22,fontWeight:900,color:"#0f172a",letterSpacing:"-.03em",margin:0,lineHeight:1.2 }}>
-                  Tableau de bord
-                </h1>
-                <p style={{ fontSize:13, color:"#64748b", marginTop:4 }}>
-                  Vue globale · Facturation Sénélec × Certification FMS
-                </p>
-              </div>
-
-              {/* Right: date range + refresh */}
+        <EnTetePage titre="Tableau de bord" sousTitre="Vue globale · Facturation Sénélec × Certification FMS">
               <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
                 <div style={{ display:"flex", alignItems:"center", gap:6,
                   padding:"6px 12px", borderRadius:10,
@@ -398,41 +331,39 @@ export default function DashboardPage() {
                   <RefreshCw style={{ width:14,height:14, animation: isFetching ? "spin .8s linear infinite" : "none" }}/>
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
+        </EnTetePage>
 
         {/* ══ KPI ROW ══════════════════════════════════════════════════════ */}
         {data && (
-          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(160px,220px))", gap:10, justifyContent:"center" }}>
+          <GrilleKpi>
             <KpiCard
-              delay={.05} label="Factures" icon={<FileSpreadsheet size={14}/>}
-              value={<AnimatedNum target={b?.total_invoices ?? 0}/>}
+              label="Factures"
+              value={numFmt(b?.total_invoices ?? 0)}
               sub={`${b?.active_contracts ?? 0} contrats actifs`}
             />
             <KpiCard
-              delay={.10} label="Montant TTC" icon={<TrendingUp size={14}/>} accent={T.blue}
+              label="Montant TTC"
               value={money(b?.total_ttc, true)}
               sub={`HT : ${money(b?.total_ht, true)}`}
             />
             <KpiCard
-              delay={.15} label="NRJ (HT)" icon={<Zap size={14}/>} accent={T.orange}
+              label="NRJ (HT)"
               value={money(b?.total_nrj, true)}
               sub={`${b?.total_conso_kwh ? (parseFloat(b.total_conso_kwh)/1e6).toFixed(1)+" GWh" : "—"}`}
             />
             <KpiCard
-              delay={.20} label="Sites actifs" icon={<Activity size={14}/>} accent="#10b981"
-              value={<AnimatedNum target={b?.active_sites ?? 0}/>}
+              label="Sites actifs"
+              value={numFmt(b?.active_sites ?? 0)}
               sub={`${data.range.start} → ${data.range.end}`}
             />
             <KpiCard
-              delay={.25} label="Taux certifié" icon={<ShieldCheck size={14}/>} accent={c?.global_rate.certified_fms ? "#10b981" : "#94a3b8"}
+              label="Taux certifié"
               value={c && c.total_batches_in_range > 0
                 ? `${((c.global_rate.certified_fms ?? 0) + (c.global_rate.certified_senelec ?? 0)).toFixed(1)}%`
                 : "—"}   /* aucune campagne sur la période : pas de taux (≠ 0 %) */
               sub={`${c?.total_batches_in_range ?? 0} campagne(s)`}
             />
-          </div>
+          </GrilleKpi>
         )}
         </div>
         {/* ══ end sticky wrapper ══ */}

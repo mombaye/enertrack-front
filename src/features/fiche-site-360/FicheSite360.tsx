@@ -14,7 +14,10 @@ import { fetchFicheSite, type FicheSite } from "@/features/sites/base/api";
 import { STATUT_GE_LABELS } from "@/features/sites/admin/api";
 import { fetchEvaluationDetail, type EvaluationDetail } from "@/features/financial/api";
 import { getCphSiteDetail, getStockProjectionSite } from "@/services/fuelTracking";
-import { fetchTickets } from "@/features/pilotage-esco/api";
+import { fetchHistoriqueSite, fetchTickets, type HistoriqueSite } from "@/features/pilotage-esco/api";
+import { OuvrirTicket } from "@/features/pilotage-esco/OuvrirTicket";
+import { btnEntetePlein } from "@/components/EnTetePage";
+import { CarteKpi } from "../../components/CarteKpi";
 
 type Focus = "TOUT" | "GRID" | "FUEL";
 
@@ -40,6 +43,8 @@ export default function FicheSite360({ siteId, onChoisir }: { siteId: string | n
   const cph = useQuery({ queryKey: ["fiche360-cph", siteId, jour(debut)], queryFn: () => getCphSiteDetail(siteId!, { start: jour(debut), end: jour(fin) }), enabled: !!siteId && fuel, retry: false });
   const tickets = useQuery({ queryKey: ["fiche360-tickets", siteId], queryFn: () => fetchTickets({ statut: "", source: "", role: "", q: siteId!, mes_tickets: false, tri: "" }, 1, 20), enabled: !!siteId, retry: false });
 
+  const histo = useQuery({ queryKey: ["fiche360-historique", siteId], queryFn: () => fetchHistoriqueSite(siteId!), enabled: !!siteId, retry: false });
+
   const b = base.data;
   return (
     <div className="fuelbook" style={{ display: "grid", gap: 14 }}>
@@ -63,6 +68,7 @@ export default function FicheSite360({ siteId, onChoisir }: { siteId: string | n
           </span>
           <button type="submit" style={{ height: 34, padding: "0 13px", borderRadius: 9, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Afficher</button>
         </form>
+        {b && <OuvrirTicket style={{ ...btnEntetePlein, height: 34 }} pre={{ site_code: b.site_id }} />}
         <div role="radiogroup" aria-label="Focus de la fiche" style={{ display: "inline-flex", padding: 3, borderRadius: 11, background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)" }}>
           {([["TOUT", "Tout", null], ["GRID", "GRID", <Zap key="z" size={13} />], ["FUEL", "Fuel", <Fuel key="f" size={13} />]] as const).map(([v, l, ic]) => (
             <button key={v} role="radio" aria-checked={focus === v} onClick={() => setFocus(v)}
@@ -83,7 +89,8 @@ export default function FicheSite360({ siteId, onChoisir }: { siteId: string | n
             {grid && <BlocGrid b={b} m={marge.data} chargement={marge.isLoading} erreur={marge.isError} />}
             {fuel && <BlocFuel b={b} stock={stock.data} stockErreur={stock.isError} cph={cph.data} cphErreur={cph.isError} chargement={stock.isLoading || cph.isLoading} />}
           </div>
-          <BlocTickets siteId={b.site_id} grid={grid} t={tickets.data?.results} erreur={tickets.isError} chargement={tickets.isLoading} />
+          <BlocHistorique h={histo.data} marges={marge.data?.history} erreur={histo.isError} chargement={histo.isLoading} grid={grid} fuel={fuel} />
+          <BlocTickets siteId={b.site_id} grid={grid} fuel={fuel} t={tickets.data?.results} erreur={tickets.isError} chargement={tickets.isLoading} />
         </div>
       )}
     </div>
@@ -198,14 +205,53 @@ function BlocFuel({ b, stock, stockErreur, cph, cphErreur, chargement }: {
 }
 
 // ── Tickets ESCO du site ─────────────────────────────────────────────────────────────────────────────────────────────────
-function BlocTickets({ siteId, grid, t, erreur, chargement }: { siteId: string; grid: boolean; t?: { id: number; reference: string; site_code: string; probleme: string; montant_en_jeu: number | null; statut_libelle: string; statut: string; en_retard: boolean; echeance: string | null }[]; erreur: boolean; chargement: boolean }) {
-  const lignes = (t ?? []).filter((x) => x.site_code === siteId);
+function BlocHistorique({ h, marges, erreur, chargement, grid, fuel }: { h?: HistoriqueSite; marges?: EvaluationDetail["history"]; erreur: boolean; chargement: boolean; grid: boolean; fuel: boolean }) {
+  const l = h?.lignes ?? [], kwh = (v: number | null) => (v == null ? "n.d." : nf(v));
+  const d1 = (v: number | null, u: string) => (v == null ? null : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${u}`);
+  const der = l.find((x) => x.facturee_kwh != null);
+  const tetes = ["Mois", ...(grid ? ["Facturé (kWh)", "eFMS (kWh)", "Écart"] : []), "Solaire / cible (kWh)", ...(fuel ? ["GE (L)"] : []), ...(grid ? ["Coût du kWh", "Marge GRID", "Certification"] : [])];
+  return (
+    <Carte titre="Historique 6 mois — grid, solaire, carburant">
+      {chargement ? <Skeleton h={160} /> : erreur ? <Nd raison="Historique non accessible." /> : l.length === 0 ? <Nd raison="Aucune consommation sur les 12 derniers mois." /> : (
+        <>
+          {grid && (
+            <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", marginBottom: 12 }}>
+              <Mini label="Énergie facturée" valeur={der ? `${nf(der.facturee_kwh!)} kWh` : null} sous={der ? moisFr(der.periode) : undefined} />
+              <Mini label="Part solaire" valeur={d1(der?.part_solaire_pct ?? null, "%")} sous="solaire ÷ (solaire + facturé), hors groupe" />
+              <Mini label="Coût Sénélec du kWh" valeur={d1(der?.cout_kwh ?? null, "F")} sous="facture HT ÷ kWh facturés, hors carburant et O&M" />
+            </div>
+          )}
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>{tetes.map((x) => <th key={x} style={thCompact}>{x}</th>)}</tr></thead>
+              <tbody>
+                {l.map((x, i) => {
+                  const m = marges?.find((y) => y.period === x.periode)?.marge;
+                  return (
+                    <tr key={x.periode} style={{ background: i % 2 ? FT.cardAlt : "#fff" }}>
+                      <td style={{ ...tdCompact, fontWeight: 700 }}>{moisFr(x.periode)}</td>
+                      {grid && <><td style={tdCompact}>{kwh(x.facturee_kwh)}</td><td style={tdCompact}>{kwh(x.efms_kwh)}</td><td style={tdCompact}>{d1(x.ecart_pct, "%") ?? "n.d."}</td></>}
+                      <td style={tdCompact}>{kwh(x.solaire_kwh)} / {kwh(x.solaire_cible_kwh)}</td>
+                      {fuel && <td style={tdCompact}>{kwh(x.litres_ge)}</td>}
+                      {grid && <><td style={tdCompact}>{d1(x.cout_kwh, "F") ?? "n.d."}</td><td style={{ ...tdCompact, fontWeight: 800, color: Number(m) < 0 ? FT.red : FT.text }}>{fcfa(m) ?? "n.d."}</td><td style={tdCompact}>{x.certification ?? "n.d."}</td></>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Carte>
+  );
+}
+
+function BlocTickets({ siteId, grid, fuel, t, erreur, chargement }: { siteId: string; grid: boolean; fuel: boolean; t?: { id: number; source: string; reference: string; site_code: string; probleme: string; montant_en_jeu: number | null; statut_libelle: string; statut: string; en_retard: boolean; echeance: string | null }[]; erreur: boolean; chargement: boolean }) {
+  const lignes = (t ?? []).filter((x) => x.site_code === siteId && (x.source?.startsWith("FUEL_") ? fuel : grid));
   return (
     <Carte titre="Actions — tickets ESCO du site" lien={{ to: "/pilotage-esco", label: "Pilotage ESCO →" }}>
-      {/* Les tickets MVP0 viennent du GRID (marge négative, certification) ; tickets carburant prévus en MVP1. */}
-      {!grid ? <div style={{ fontSize: 13, color: FT.textMid }}>Pas encore de tickets carburant : prévus en MVP1 (les tickets actuels portent sur le GRID).</div> :
-       chargement ? <Skeleton h={60} /> : erreur ? <Nd raison="Tickets non accessibles." /> : lignes.length === 0 ? (
-        <div style={{ fontSize: 13, color: FT.textMid }}>Aucun ticket pour ce site.</div>
+      {chargement ? <Skeleton h={60} /> : erreur ? <Nd raison="Tickets non accessibles." /> : lignes.length === 0 ? (
+        <div style={{ fontSize: 13, color: FT.textMid }}>{grid ? "Aucun ticket pour ce site." : "Aucun ticket carburant pour ce site."}</div>
       ) : (
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr>{["Ticket", "Problème", "FCFA en jeu", "Échéance", "Statut"].map((h) => <th key={h} style={{ ...thCompact, textAlign: h === "Problème" ? "left" : "center" }}>{h}</th>)}</tr></thead>
@@ -243,16 +289,7 @@ function Carte({ titre, icone, couleur, lien, children }: { titre: string; icone
 }
 
 function Kpi({ label, valeur, raison, sous, ton }: { label: string; valeur: string | null; raison: string; sous?: string; ton?: string }) {
-  return (
-    <div style={{ ...carte, padding: "14px 16px" }}>
-      <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, letterSpacing: ".05em", textTransform: "uppercase" }}>{label}</div>
-      {valeur == null ? (
-        <><div style={{ fontSize: 20, fontWeight: 800, color: "#94A3B8", marginTop: 6 }}>{ND}</div><div style={{ fontSize: 12, color: FT.textMid, marginTop: 3 }}>{raison}</div></>
-      ) : (
-        <><div style={{ fontSize: 26, fontWeight: 800, color: ton ?? FT.text, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>{sous && <div style={{ fontSize: 12, color: FT.textMid, marginTop: 3 }}>{sous}</div>}</>
-      )}
-    </div>
-  );
+  return <CarteKpi label={label} valeur={valeur ?? ND} sous={valeur == null ? raison : sous} ton={ton} />;
 }
 
 function Mini({ label, valeur, sous, alerte }: { label: string; valeur: string | null; sous?: string; alerte?: boolean }) {

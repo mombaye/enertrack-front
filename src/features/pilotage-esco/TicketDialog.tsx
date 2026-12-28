@@ -56,6 +56,7 @@ export default function TicketDialog({ id, onClose }: { id: number | null; onClo
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {t && <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 9px", borderRadius: 999, background: "rgba(255,255,255,.16)", color: "#fff" }}>{t.reference}</span>}
             {t && <Statut t={t} clair />}
+            {t?.reclame && <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 9px", borderRadius: 999, background: FT.orangeL, color: FT.orange }}>Réclamé à Sénélec</span>}
           </div>
           <DialogTitle style={{ margin: "8px 0 0", fontSize: 18, fontWeight: 800, color: "#fff" }}>
             {t ? <>{t.site_code}{t.site_nom ? <span style={{ fontWeight: 600, color: FT.textOnDarkSub }}> · {t.site_nom}</span> : null}</> : "Ticket"}
@@ -101,6 +102,14 @@ export default function TicketDialog({ id, onClose }: { id: number | null; onClo
                 ) : (
                   <div style={ligne}>
                     <button type="button" style={bouton("contour", m.isPending || !form.commentaire || !peutGerer)} disabled={m.isPending || !form.commentaire || !peutGerer} onClick={() => agir("rouvrir")}>Rouvrir</button>
+                  </div>
+                )}
+                {t.statut !== "CLOS" && peutGerer && !t.source.startsWith("FUEL_") && (
+                  <div style={{ ...ligne, paddingTop: 10, borderTop: `1px solid ${FT.border}` }}>
+                    <button type="button" style={bouton("contour", m.isPending)} disabled={m.isPending} onClick={() => agir("reclamer", { reclame: !t.reclame })}>
+                      {t.reclame ? "Annuler la réclamation" : "Marquer « Réclamé à Sénélec »"}
+                    </button>
+                    <span style={{ fontSize: 12, color: FT.textMid, alignSelf: "center" }}>{t.reclame ? "Réclamation envoyée à Sénélec." : "Le commentaire peut porter la référence du courrier."}</span>
                   </div>
                 )}
                 {t.statut !== "CLOS" && valideur && (

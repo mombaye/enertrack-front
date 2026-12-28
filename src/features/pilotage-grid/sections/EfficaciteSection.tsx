@@ -8,6 +8,8 @@ import {
 } from "recharts";
 import { getPgDataset, pgApiError } from "@/services/pilotageGrid";
 import { FT } from "@/features/fuel-tracking/theme";
+import { telechargerExcel } from "@/features/fuel-tracking/exportExcel";
+import { CandidatsVague } from "@/features/pilotage-esco/PanneauxGrid";
 import { INK, MUTED, RULE, f1, fmtN, ml } from "../format";
 import { KpiRow, Panel, StateBox, card, smallBtn, td, tdn, th, thn } from "../PgUi";
 
@@ -230,6 +232,9 @@ export function EfficaciteSection({ onOpenSite }: { onOpenSite: (siteKey: string
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
           <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setShown(100); }} placeholder="Site_ID, nom, agence…" aria-label="Rechercher un site"
             style={{ ...sel, minWidth: 260 }} />
+          <button type="button" style={smallBtn} disabled={view.length === 0} onClick={() => telechargerExcel("efficacite_energetique",
+            ["Site", "Nom", "Tarif", "PS (kW)", "Baisse depuis", "Avant (kWh/mois)", "Après (kWh/mois)", "Baisse %", "Économie (kWh/an)", "Économie (FCFA/an)", "Déjà économisé (FCFA)", "Nature", "Confiance"],
+            view.map((s) => [s.lab, s.dname, s.tar, s.ps, s.rup, s.av, s.ap, s.bs, s.ek, s.ef, s.er, C[s.cat], s.cat === 0 ? s.conf : ""]), "Efficacité")}>Exporter (Excel)</button>
           <span role="status" style={{ marginLeft: "auto", fontSize: 12, color: FT.textSub }}>{fmtN(Math.min(shown, view.length))} sur {fmtN(view.length)} sites</span>
         </div>
         <div style={{ overflow: "auto", maxHeight: 560 }}>
@@ -274,6 +279,8 @@ export function EfficaciteSection({ onOpenSite }: { onOpenSite: (siteKey: string
       </Panel>
 
       <FicheEff s={cur} M={M} C={C} onOpenSite={onOpenSite} />
+
+      <CandidatsVague />
 
       <Panel title="Méthode">
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: FT.textMid, lineHeight: 1.6 }}>

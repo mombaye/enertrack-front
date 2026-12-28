@@ -2,15 +2,18 @@
 // À gauche, la synthèse (chaque ligne filtre le tableau) ; à droite, le tableau de tous les sites avec leurs données Gestion des
 // sites, Configuration Fuel et Pilotage GRID (pagination et tri côté serveur). Un clic sur un site ouvre sa fiche complète.
 // Valeur absente : « — » (jamais 0). Les valeurs sont tenues à jour par la synchro de nuit (sync_referentiel_sites).
+import { EcartsReferentiel } from "@/features/pilotage-esco/PanneauxGrid";
+import { EnTetePage } from "@/components/EnTetePage";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Database, Download, Loader2, RotateCcw, Search, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Loader2, RotateCcw, Search, Upload } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { StatutGeBadge } from "../admin/ReferentielGePanel";
 import { STATUT_GE_LABELS, type StatutGe } from "../admin/api";
 import { exporterBase, fetchBaseSites, fetchBaseSynthese, fetchFicheSite, type Filtres, type SiteBase } from "./api";
 import ImportDialog from "./ImportDialog";
 import { useAuth } from "@/auth/AuthContext";
+import { CarteKpi, GrilleKpi } from "../../../components/CarteKpi";
 
 const TAILLES = [25, 50, 100, 200, 500];   // lignes par page au choix (le serveur plafonne à 500)
 const nf = (v: number | null | undefined, d = 0) =>
@@ -355,19 +358,9 @@ export default function BaseCompletePage() {
   return (
     <div className="min-h-full bg-slate-50">
       <div className="mx-auto max-w-[2400px] space-y-4 px-4 py-4 md:px-6">
-        {/* En-tête réduit */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 px-5 py-3 text-white shadow-lg">
-          <Database className="h-5 w-5 text-blue-200" aria-hidden />
-          <h1 className="text-xl font-extrabold tracking-tight">Base complète</h1>
-          <p className="min-w-0 flex-1 text-xs text-blue-100/85">
-            Base de sites unique GRID + Carburant : Gestion des sites + Configuration Fuel + Pilotage GRID, mise à jour chaque nuit.
-          </p>
-          {s?.derniere_synchro && (
-            <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-blue-100">
-              Dernière synchro : {new Date(s.derniere_synchro.cree_le).toLocaleString("fr-FR")}
-            </span>
-          )}
-        </div>
+        <EnTetePage titre="Base complète" sousTitre="Base de sites unique GRID + Carburant : Gestion des sites + Configuration Fuel + Pilotage GRID, mise à jour chaque nuit.">
+          {s?.derniere_synchro && <span style={{ fontSize: 12.5, color: "#fff" }}>Dernière synchro : {new Date(s.derniere_synchro.cree_le).toLocaleString("fr-FR")}</span>}
+        </EnTetePage>
 
         {/* KPIs de synthèse (cliquables = filtres) */}
         <section aria-label="Synthèse de la base" className="space-y-3">
@@ -375,10 +368,10 @@ export default function BaseCompletePage() {
           {!s && synthQ.isLoading && <p className="text-sm text-slate-500"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Chargement de la synthèse…</p>}
           {s && (
             <>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              <GrilleKpi nb={6}>
                 {([
                   ["Sites", s.total.toLocaleString("fr-FR"), null, ""],
-                  ["À valider", s.a_valider.toLocaleString("fr-FR"), "a_valider", s.a_valider > 0 ? "text-amber-700" : ""],
+                  ["À valider", s.a_valider.toLocaleString("fr-FR"), "a_valider", s.a_valider > 0 ? "#B45309" : ""],
                   ["Avec cuves", s.avec_cuves.toLocaleString("fr-FR"), "avec_cuves", ""],
                   ["Capacité totale des cuves", s.capacite_totale_l === null ? "—" : `${nf(s.capacite_totale_l)} L`, null, ""],
                   ["Avec données Pilotage", s.avec_pilotage.toLocaleString("fr-FR"), "avec_pilotage", ""],
@@ -386,16 +379,12 @@ export default function BaseCompletePage() {
                 ] as [string, string, string | null, string][]).map(([l, v, k, c]) => {
                   const on = !!k && filtres[k] === "1";
                   return (
-                    <button key={l} type="button" disabled={!k} aria-pressed={k ? on : undefined}
-                      onClick={() => k && filtrer(k, on ? "all" : "1")}
-                      className={`rounded-2xl border bg-white p-3 text-left shadow-sm transition ${on ? "border-blue-500 ring-2 ring-blue-200" : "border-slate-200 enabled:hover:border-blue-300"} disabled:cursor-default`}>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{l}</p>
-                      <p className={`mt-0.5 text-2xl font-bold tabular-nums ${c || "text-slate-900"}`}>{v}</p>
-                      {k && <p className="text-[10px] text-slate-400">{on ? "Filtre actif · cliquer pour retirer" : "Cliquer pour filtrer"}</p>}
-                    </button>
+                    <CarteKpi key={l} label={l} valeur={v} ton={c || undefined} actif={k ? on : undefined}
+                      onClick={k ? () => filtrer(k, on ? "all" : "1") : undefined}
+                      sous={k ? (on ? "Filtre actif · cliquer pour retirer" : "Cliquer pour filtrer") : undefined} />
                   );
                 })}
-              </div>
+              </GrilleKpi>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setRepartitions((x) => !x)} aria-expanded={repartitions}
                   className="text-xs font-semibold text-blue-700 hover:underline">
@@ -421,6 +410,8 @@ export default function BaseCompletePage() {
             </>
           )}
         </section>
+
+        <EcartsReferentiel />
 
         {/* Tableau pleine largeur */}
           <section className="min-w-0 space-y-3 rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm" aria-label="Liste des sites">

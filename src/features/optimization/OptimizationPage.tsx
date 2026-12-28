@@ -1,25 +1,21 @@
+import { EnTetePage } from "@/components/EnTetePage";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
   AlertTriangle,
-  BarChart3,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
-  Gauge,
   Loader2,
   Play,
   RefreshCcw,
   Search,
-  ShieldCheck,
   Sparkles,
   Target,
-  TrendingDown,
-  Wallet,
-} from "lucide-react";
+  } from "lucide-react";
 
 import {
   listAllOptimizationResultsApi,
@@ -29,6 +25,8 @@ import {
   type OptimizationBatch,
   type OptimizationResult,
 } from "./api";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
+import { FT } from "@/features/fuel-tracking/theme";
 
 type ViewMode = "power" | "tariff" | "no_opportunity" | "all" | "errors";
 
@@ -94,48 +92,8 @@ function Badge({
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  helper,
-  icon,
-  tone = "blue",
-}: {
-  label: string;
-  value: string;
-  helper?: string;
-  icon: React.ReactNode;
-  tone?: "blue" | "green" | "slate";
-}) {
-  const iconStyles = {
-    blue: "bg-blue-50 text-[#0B1F4D]",
-    green: "bg-emerald-50 text-emerald-700",
-    slate: "bg-slate-100 text-slate-600",
-  };
-
-  return (
-    <div className="rounded-[10px] border border-slate-200 border-l-4 border-l-[#1A56C4] bg-white px-4 py-3 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-            {label}
-          </p>
-          <p className="mt-1.5 text-[22px] font-extrabold tabular-nums text-[#0B1F4D]">
-            {value}
-          </p>
-          {helper ? (
-            <p className="mt-1 text-xs font-medium text-slate-500">{helper}</p>
-          ) : null}
-        </div>
-
-        <div
-          className={`flex h-9 w-9 items-center justify-center rounded-xl ${iconStyles[tone]}`}
-        >
-          {icon}
-        </div>
-      </div>
-    </div>
-  );
+function KpiCard({ label, value, helper, tone = "blue" }: { label: string; value: string; helper?: string; tone?: "blue" | "green" | "slate" }) {
+  return <CarteKpi label={label} valeur={value} sous={helper} ton={tone === "green" ? FT.green : undefined} />;
 }
 
 function SectionTitle({
@@ -387,53 +345,12 @@ export default function OptimizationPage() {
   return (
     <div className="bg-[#F5F7FA]">
       <div className="space-y-4">
-        {/* Header */}
-        <div className="overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#0B1F4D]">
-                <ShieldCheck size={14} />
-                Module 3
-              </div>
-
-              <h2 className="mt-2 text-[17px] font-extrabold text-[#0B1220]">
-                Optimisation Puissance & Tarif
-              </h2>
-
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-                Analyse globale du parc éligible, identification des contrats à
-                optimiser et estimation des gains annuels sur la puissance
-                souscrite.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 lg:w-[360px]">
-              <div className="rounded-[10px] bg-[#0B1F4D] px-4 py-3 text-white">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-100">
-                  Dernier batch
-                </p>
-                <p className="mt-1 text-2xl font-extrabold">
-                  {latestBatch?.id ? `#${latestBatch.id}` : "—"}
-                </p>
-                <p className="text-xs text-blue-100">
-                  {latestBatch?.status || "Aucun lancement"}
-                </p>
-              </div>
-
-              <div className="rounded-[10px] border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                  Dernier calcul
-                </p>
-                <p className="mt-1 text-sm font-extrabold text-slate-950">
-                  {formatDateTime(
-                    latestBatch?.finished_at || latestBatch?.launched_at
-                  )}
-                </p>
-                <p className="text-xs text-slate-500">optimisation puissance</p>
-              </div>
-            </div>
+        <EnTetePage titre="Optimisation puissance & tarif" sousTitre="Contrats à optimiser et gains annuels estimés sur la puissance souscrite et le tarif.">
+          <div className="text-right">
+            <p className="text-[13px] font-extrabold text-[#0B1F4D]">Dernier batch {latestBatch?.id ? `#${latestBatch.id}` : "—"} · {latestBatch?.status || "aucun lancement"}</p>
+            <p className="text-xs text-slate-500">calculé le {formatDateTime(latestBatch?.finished_at || latestBatch?.launched_at)}</p>
           </div>
-        </div>
+        </EnTetePage>
 
        
         {/* Launch */}
@@ -515,54 +432,39 @@ export default function OptimizationPage() {
         </div>
 
         {/* KPI */}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
-          <div className="xl:col-span-1">
+        <GrilleKpi>
             <KpiCard
               label="Analysés"
-              value={num(latestBatch?.contracts_analyzed)}
-              helper={`${num(latestBatch?.contracts_skipped)} ignoré(s)`}
-              icon={<BarChart3 size={18} />}
+              value={latestBatch ? num(latestBatch.contracts_analyzed) : "n.d."}
+              helper={latestBatch ? `${num(latestBatch.contracts_skipped)} ignoré(s)` : "aucun lancement"}
             />
-          </div>
 
-          <div className="xl:col-span-1">
             <KpiCard
               label="Opportunités"
-              value={num(latestBatch?.optimizable_power_count)}
-              helper={`${num(optimizationRate, 2)}% du parc`}
-              icon={<Target size={18} />}
+              value={latestBatch ? num(latestBatch.optimizable_power_count) : "n.d."}
+              helper={latestBatch ? `${num(optimizationRate, 2)} % du parc` : "aucun lancement"}
               tone="green"
             />
-          </div>
 
-          <div className="xl:col-span-2">
             <KpiCard
               label="Gain puissance total"
-              value={`${money(latestBatch?.total_power_gain)} FCFA`}
+              value={latestBatch ? `${money(latestBatch.total_power_gain)} FCFA` : "n.d."}
               helper="gain potentiel annuel"
-              icon={<TrendingDown size={18} />}
               tone="green"
             />
-          </div>
 
-          <div className="xl:col-span-1">
             <KpiCard
               label="Gain moyen"
-              value={`${money(averageGain)} FCFA`}
+              value={latestBatch ? `${money(averageGain)} FCFA` : "n.d."}
               helper="par opportunité"
-              icon={<Gauge size={18} />}
             />
-          </div>
 
-          <div className="xl:col-span-1">
             <KpiCard
               label="Gain retenu"
-              value={`${money(latestBatch?.total_best_gain)} FCFA`}
+              value={latestBatch ? `${money(latestBatch.total_best_gain)} FCFA` : "n.d."}
               helper="scénario courant"
-              icon={<Wallet size={18} />}
             />
-          </div>
-        </div>
+        </GrilleKpi>
 
         {/* Top opportunities */}
         {topRows.length > 0 ? (

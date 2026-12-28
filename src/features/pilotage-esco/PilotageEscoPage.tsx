@@ -10,9 +10,16 @@ import { definirFocus, useFocus, type Focus } from "@/layouts/focus";
 import { FT } from "@/features/fuel-tracking/theme";
 import { GLOBAL_STYLES, Pager, Skeleton } from "@/features/fuel-tracking/ui";
 import { tdCompact, thCompact } from "@/features/fuel-tracking/sheets/SuivisConsoVues";
-import { fetchAccueil, fetchTickets, type Accueil, type FiltresTickets, type Levier, type NonDispo, type SourceFraicheur, type Ticket } from "./api";
+import { fetchAccueil, fetchSyntheseTickets, fetchTickets, type Accueil, type FiltresTickets, type Levier, type NonDispo, type SourceFraicheur, type Ticket } from "./api";
 import TicketDialog from "./TicketDialog";
+import { QualiteDonnees } from "./PanneauxGrid";
+import { TableauColonnes } from "./TableauColonnes";
+import { OuvrirTicket } from "./OuvrirTicket";
+import { champEntete } from "@/components/EnTetePage";
+import { telechargerExcel } from "@/features/fuel-tracking/exportExcel";
+import { KpiRow } from "@/features/pilotage-grid/PgUi";
 import { useActualisation } from "@/components/ActualisationModal";
+import { CarteKpi } from "../../components/CarteKpi";
 
 const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -55,8 +62,9 @@ const FOCUS: { v: Focus; label: string; icon: ReactNode }[] = [
   { v: "FUEL", label: "Fuel", icon: <Fuel size={14} /> },
 ];
 
-function Entete({ focus, maj, sources, onActualiser, actualisation }: {
+function Entete({ focus, maj, sources, onActualiser, actualisation, periodes, periode, onPeriode, onExporter }: {
   focus: Focus; maj?: string; sources: SourceFraicheur[]; onActualiser: () => void; actualisation: boolean;
+  periodes: string[]; periode?: string; onPeriode: (p: string) => void; onExporter?: () => void;
 }) {
   const actu = useActualisation();
   return (
@@ -79,7 +87,16 @@ function Entete({ focus, maj, sources, onActualiser, actualisation }: {
           );
         })}
       </div>
+      {periodes.length > 0 && (
+        <select aria-label="Mois de la marge" title="Mois de la marge et du coût carburant ; les tickets et la certification restent à aujourd'hui"
+          value={periode ?? periodes[0]} onChange={(e) => onPeriode(e.target.value)} style={champEntete}>
+          {periode && !periodes.includes(periode) && <option value={periode}>{moisFr(periode)}</option>}
+          {periodes.map((p) => <option key={p} value={p}>{moisFr(p)}</option>)}
+        </select>
+      )}
       {actu.modal}
+      <button type="button" onClick={onExporter} disabled={!onExporter}
+        style={{ height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>Exporter</button>
       <button type="button" onClick={() => actu.lancer(onActualiser)}
         style={{ height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
         {actualisation ? "Actualisation…" : "Actualiser"}
@@ -102,7 +119,7 @@ function Sources({ sources }: { sources: SourceFraicheur[] }) {
   const ok = sources.filter((s) => s.etat === "A_JOUR");
   const ko = sources.filter((s) => s.etat !== "A_JOUR");
   const detail = sources.map((s) => `${s.etat === "A_JOUR" ? "✓" : "!"} ${s.libelle} — ${ETAT[s.etat]}${quand(s) ? ` · ${quand(s)}` : ""}${s.detail ? ` · ${s.detail}` : ""}`).join("\n");
-  const pastille: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, fontSize: 12, whiteSpace: "nowrap" };
+  const pastille: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, fontSize: 12, maxWidth: "100%", boxSizing: "border-box", flexWrap: "wrap" };
   return (
     <div aria-label="Fraîcheur des sources" style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.18)" }}>
       <span title={detail} style={{ ...pastille, background: "rgba(255,255,255,.14)", color: "#fff", cursor: "help" }}>
@@ -122,24 +139,9 @@ function Sources({ sources }: { sources: SourceFraicheur[] }) {
 
 // ── Indicateurs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 function Kpi({ titre, valeur, sous, ton, nd, lien }: { titre: string; valeur?: string; sous?: ReactNode; ton?: string; nd?: string; lien?: string }) {
-  const corps = (
-    <div style={{ ...carte, padding: "20px 22px", height: "100%", boxSizing: "border-box" }}>
-      <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{titre}</div>
-      {nd ? (
-        <>
-          <div style={{ fontSize: 22, fontWeight: 800, color: FT.textSub, margin: "10px 0 4px" }}>non disponible</div>
-          <div style={{ fontSize: 12.5, color: FT.textMid, lineHeight: 1.45 }}>{nd}</div>
-        </>
-      ) : (
-        <>
-          <div style={{ fontSize: 34, fontWeight: 800, color: valeur?.startsWith("n.d.") ? FT.textSub : ton ?? FT.text, margin: "8px 0 4px", fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
-          {sous && <div style={{ fontSize: 13, color: FT.textMid, lineHeight: 1.45 }}>{sous}</div>}
-          {lien && <div style={{ marginTop: 10, fontSize: 12.5, fontWeight: 800, color: FT.navy }}>Ouvrir →</div>}
-        </>
-      )}
-    </div>
-  );
-  return lien && !nd ? <Link to={lien} style={{ display: "block", height: "100%", textDecoration: "none", color: "inherit" }}>{corps}</Link> : corps;
+  const corps = <CarteKpi label={titre} valeur={nd ? "non disponible" : valeur} ton={ton}
+    sous={nd ?? <>{sous}{lien && <span style={{ display: "block", marginTop: 8, fontWeight: 800, color: FT.navy }}>Ouvrir →</span>}</>} />;
+  return lien && !nd ? <Link to={lien} style={{ display: "grid", height: "100%", textDecoration: "none", color: "inherit" }}>{corps}</Link> : corps;
 }
 
 function Indicateurs({ d, focus }: { d: Accueil; focus: Focus }) {
@@ -265,17 +267,41 @@ const STATUTS = [["ouverts", "Ouverts et en cours"], ["OUVERT", "Ouverts"], ["EN
 const champ: CSSProperties = { height: 32, borderRadius: 8, border: `1px solid ${FT.border}`, background: "#fff", padding: "0 9px", fontSize: 12.5, color: FT.text };
 const etiquette: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, fontWeight: 700, color: FT.textMid };
 
-function TousLesTickets({ onOuvrir }: { onOuvrir: (id: number) => void }) {
-  const [f, setF] = useState(FILTRES0);
+function TousLesTickets({ onOuvrir, famille }: { onOuvrir: (id: number) => void; famille?: string }) {
+  const [f, setF] = useState<FiltresTickets>({ ...FILTRES0, famille: famille ?? "" });
+  const [vue, setVue] = useState<"COLONNES" | "LISTE">("COLONNES");
   const [page, setPage] = useState(1);
   const [taille, setTaille] = useState(25);
   const q = useQuery({ queryKey: ["esco", "tickets", f, page, taille], queryFn: () => fetchTickets(f, page, taille), placeholderData: keepPreviousData });
+  const s = useQuery({ queryKey: ["esco", "tickets", "synthese", f], queryFn: () => fetchSyntheseTickets(f), placeholderData: keepPreviousData });
   const maj = (p: Partial<FiltresTickets>) => { setF((x) => ({ ...x, ...p })); setPage(1); };
   return (
     <section style={carte}>
-      <Titre sous={q.data ? `${nf0.format(q.data.count)} tickets${q.isFetching ? " · mise à jour…" : ""}` : undefined}>Tous les tickets</Titre>
+      <Titre sous={vue === "LISTE" && q.data ? `${nf0.format(q.data.count)} tickets${q.isFetching ? " · mise à jour…" : ""}` : "Un ticket = un problème, un montant, un responsable, une échéance."}
+        action={(
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div role="group" aria-label="Affichage" style={{ display: "inline-flex", border: `1px solid ${FT.border}`, borderRadius: 8, overflow: "hidden" }}>
+              {([["COLONNES", "Colonnes"], ["LISTE", "Liste"]] as const).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={vue === v} onClick={() => setVue(v)}
+                  style={{ height: 32, padding: "0 12px", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700, background: vue === v ? FT.navy : "#fff", color: vue === v ? "#fff" : FT.textMid }}>{l}</button>
+              ))}
+            </div>
+            <OuvrirTicket />
+          </div>
+        )}>{famille === "CARBURANT" ? "Tickets carburant" : "Anomalies & tickets"}</Titre>
+      {s.data && (
+        <div style={{ marginBottom: 12 }}>
+          <KpiRow items={[
+            ["Tickets ouverts", nf0.format(s.data.nb_ouverts), `${nf0.format(s.data.nb_en_retard)} en retard`],
+            ["FCFA en jeu", s.data.montant_en_jeu == null ? "n.d." : `${fcfa(s.data.montant_en_jeu)} F`, `${nf0.format(s.data.nb_non_chiffres)} tickets non chiffrés`],
+            ["Délai moyen de clôture", s.data.delai_cloture_j == null ? "n.d." : `${nf1.format(s.data.delai_cloture_j)} j`,
+              s.data.nb_clos_90j ? `cible ${s.data.cible_cloture_j} j · ${nf0.format(s.data.nb_clos_90j)} clos en 90 jours` : `cible ${s.data.cible_cloture_j} j · aucun ticket clos en 90 jours`],
+            ["Récupéré ce mois", s.data.recupere_mois == null ? "n.d." : `${fcfa(s.data.recupere_mois)} F`, s.data.nb_gains_mois ? `${nf0.format(s.data.nb_gains_mois)} gains validés` : "aucun gain validé ce mois"],
+          ]} />
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", padding: "10px 12px", borderRadius: 10, background: FT.slateL, marginBottom: 12 }}>
-        <div style={etiquette}>Statut
+        {vue === "LISTE" && <div style={etiquette}>Statut
           <div role="group" aria-label="Statut" style={{ display: "inline-flex", border: `1px solid ${FT.border}`, borderRadius: 8, overflow: "hidden", background: "#fff" }}>
             {STATUTS.map(([v, l]) => (
               <button key={v} type="button" aria-pressed={f.statut === v} onClick={() => maj({ statut: v })}
@@ -283,7 +309,15 @@ function TousLesTickets({ onOuvrir }: { onOuvrir: (id: number) => void }) {
                          background: f.statut === v ? FT.navy : "transparent", color: f.statut === v ? "#fff" : FT.textMid }}>{l}</button>
             ))}
           </div>
-        </div>
+        </div>}
+        {!famille && (
+          <label style={etiquette}>Type
+            <select aria-label="Type" value={f.famille ?? ""} onChange={(e) => maj({ famille: e.target.value, source: "" })} style={champ}>
+              <option value="">Tous</option>
+              {q.data?.familles?.map((x) => <option key={x.valeur} value={x.valeur}>{x.libelle}</option>)}
+            </select>
+          </label>
+        )}
         <label style={etiquette}>Source
           <select aria-label="Source" value={f.source} onChange={(e) => maj({ source: e.target.value })} style={champ}>
             <option value="">Toutes</option>
@@ -311,7 +345,10 @@ function TousLesTickets({ onOuvrir }: { onOuvrir: (id: number) => void }) {
           <input type="checkbox" checked={f.mes_tickets} onChange={(e) => maj({ mes_tickets: e.target.checked })} />Mes tickets
         </label>
       </div>
-      {q.isError ? (
+      {vue === "COLONNES" ? (
+        s.isError ? <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: FT.redL, color: FT.red, fontSize: 12.5 }}>Impossible de charger les tickets.</div>
+          : s.data ? <TableauColonnes f={f} colonnes={s.data.colonnes} onOuvrir={onOuvrir} /> : <Skeleton h={240} />
+      ) : q.isError ? (
         <div role="alert" style={{ padding: "10px 14px", borderRadius: 10, background: FT.redL, color: FT.red, fontSize: 12.5 }}>Impossible de charger les tickets.</div>
       ) : !q.data ? <Skeleton h={240} /> : (
         <>
@@ -329,11 +366,26 @@ function TousLesTickets({ onOuvrir }: { onOuvrir: (id: number) => void }) {
   );
 }
 
+/** Export Excel de l'accueil : indicateurs, leviers et actions prioritaires, tels qu'affichés. */
+function exporterPilotage(d: Accueil) {
+  const m = d.marge, L: (string | number | null)[][] = [];
+  if (estNd(m)) L.push(["Indicateur", "Marge ESCO nette (GRID)", null, m.raison]);
+  else L.push(["Indicateur", `Redevance GRID ${m.periode}`, m.redevance_grid, "FCFA"], ["Indicateur", `Sénélec HT ${m.periode}`, m.cout_grid_ht, "FCFA"],
+    ["Indicateur", `Marge ESCO nette (GRID) ${m.periode}`, m.marge_grid, "FCFA"], ["Indicateur", "Sites en marge négative", m.nb_sites_nok, `sur ${m.nb_sites}`]);
+  L.push(["Indicateur", "FCFA en jeu", d.en_jeu.montant, `${d.en_jeu.nb} tickets ouverts`]);
+  L.push(["Indicateur", "Récupéré / économisé", estNd(d.recupere) ? null : d.recupere.montant, estNd(d.recupere) ? d.recupere.raison : `année ${d.recupere.annee}`]);
+  L.push(["Indicateur", "Certifié par mesure (%)", estNd(d.certification) ? null : d.certification.taux_mesure, estNd(d.certification) ? d.certification.raison : `campagne du ${dateFr(d.certification.date)}`]);
+  d.leviers.forEach((l) => L.push(["Levier", l.libelle, l.montant ?? null, l.disponible ? (l.unite ?? "FCFA") : (l.raison ?? "non disponible")]));
+  d.actions.forEach((t) => L.push(["Action prioritaire", `${t.reference} · ${t.site_code} · ${t.probleme}`, t.montant_en_jeu, `${t.responsable_role_libelle} · échéance ${dateFr(t.echeance)}`]));
+  telechargerExcel(`pilotage_esco_${estNd(m) ? "" : m.periode}`, ["Type", "Libellé", "Valeur", "Détail"], L, "Pilotage ESCO");
+}
+
 // ── Page ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export default function PilotageEscoPage() {
   const focus = useFocus();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["esco", "accueil"], queryFn: fetchAccueil, refetchInterval: 5 * 60_000 });
+  const [periode, setPeriode] = useState<string>();
+  const q = useQuery({ queryKey: ["esco", "accueil", periode ?? ""], queryFn: () => fetchAccueil(periode), refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
   const [ouvert, setOuvert] = useState<number | null>(null);
   const d = q.data;
   // Entrée de menu « Anomalies & tickets » (/pilotage-esco#tickets) : on descend jusqu'à la liste des tickets.
@@ -347,7 +399,8 @@ export default function PilotageEscoPage() {
     <div className="fuelbook" style={{ maxWidth: 1600, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{GLOBAL_STYLES}</style>
       <Entete focus={focus} maj={d ? `données du ${new Date(d.genere_le).toLocaleString("fr-FR")}` : undefined}
-        sources={sources} onActualiser={() => qc.invalidateQueries({ queryKey: ["esco"] })} actualisation={q.isFetching} />
+        sources={sources} onActualiser={() => qc.invalidateQueries({ queryKey: ["esco"] })} actualisation={q.isFetching}
+        periodes={d?.periodes ?? []} periode={periode} onPeriode={setPeriode} onExporter={d ? () => exporterPilotage(d) : undefined} />
 
       {q.isError && (
         <div role="alert" style={{ padding: "12px 16px", borderRadius: 10, background: FT.redL, color: FT.red, fontSize: 13, border: "1px solid rgba(220,38,38,.22)" }}>
@@ -365,20 +418,20 @@ export default function PilotageEscoPage() {
           <Indicateurs d={d} focus={focus} />
 
           {focus === "FUEL" ? (
-            <section style={{ ...carte, borderStyle: "dashed", fontSize: 13, color: FT.textMid, lineHeight: 1.5 }}>
-              <b style={{ color: FT.text }}>Tickets carburant :</b> le moteur de tickets démarre en MVP0 sur deux sources GRID
-              (marge négative et certification). Les anomalies carburant (bilan, commandes, validation conso) le rejoindront en MVP1.
-            </section>
+            <QualiteDonnees periode={periode} />
           ) : (
             <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 340px)", alignItems: "start" }} className="esco-deux-colonnes">
               <section style={carte}>
                 <Titre sous={d.en_jeu.note}>Argent en jeu — actions prioritaires</Titre>
                 <TableTickets lignes={d.actions} onOuvrir={setOuvert} vide="Aucun ticket ouvert. Les tickets sont créés chaque nuit après le recalcul de la marge." />
               </section>
-              <Leviers leviers={d.leviers} />
+              <div style={{ display: "grid", gap: 16 }}>
+                <Leviers leviers={d.leviers} />
+                <QualiteDonnees periode={periode} />
+              </div>
             </div>
           )}
-          {(focus !== "FUEL" || hash === "#tickets") && <div id="tickets" ref={refTickets} style={{ scrollMarginTop: 12 }}><TousLesTickets onOuvrir={setOuvert} /></div>}
+          <div id="tickets" ref={refTickets} style={{ scrollMarginTop: 12 }}><TousLesTickets key={focus} famille={focus === "FUEL" ? "CARBURANT" : undefined} onOuvrir={setOuvert} /></div>
         </div>
       )}
       <style>{"@media (max-width: 1100px) { .esco-deux-colonnes { grid-template-columns: 1fr !important; } .esco-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }"

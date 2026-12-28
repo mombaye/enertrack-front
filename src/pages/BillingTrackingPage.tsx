@@ -6,10 +6,6 @@ import {
   Calendar,
   Download,
   RefreshCw,
-  DollarSign,
-  Zap,
-  AlertTriangle,
-  Activity,
   BarChart2,
   ChevronUp,
   ChevronDown,
@@ -18,11 +14,9 @@ import {
   X,
   Building2,
   Globe,
-  TrendingUp,
   CheckCircle2,
   PackageX,
   Clock,
-  TrendingDown,
   Loader2,
   FileText,
   ChevronLeft,
@@ -32,6 +26,7 @@ import { api } from "@/services/api";
 import * as XLSX from "xlsx";
 import { getFNPSites, listInvoices, type FNPResponse } from "@/features/sonatelBilling/api";
 import FNPModal from "./FNPModal";
+import { CarteKpi, GrilleKpi } from "../components/CarteKpi";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type GlobalScope =
@@ -407,28 +402,11 @@ function Trend({ current, previous }: { current: number; previous: number }) {
 }
 
 // ─── KPI Card (tuile colorée sur fond blanc) ──────────────────────────────────
-function KpiCard({
-  label, value, sub, icon, accent, trend, trendPrev,
-}: {
-  label: string; value: string; sub?: string; icon: ReactNode; accent: string; trend?: number; trendPrev?: number;
+function KpiCard({ label, value, sub, accent, trend, trendPrev }: {
+  label: string; value: string; sub?: string; accent: string; trend?: number; trendPrev?: number;
 }) {
-  return (
-    <div style={{ background: "#fff", borderRadius: 16, border: `1px solid ${C.slate[200]}`, boxShadow: "0 1px 3px rgba(15,23,42,.04), 0 8px 28px rgba(15,23,42,.06)", padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 700, color: C.slate[400], letterSpacing: ".06em", textTransform: "uppercase" }}>{label}</span>
-          {trend !== undefined && trendPrev !== undefined ? <Trend current={trend} previous={trendPrev} /> : null}
-        </div>
-        <div style={{ width: 32, height: 32, borderRadius: 9, background: `${accent}15`, display: "grid", placeItems: "center", color: accent, flexShrink: 0 }}>
-          {icon}
-        </div>
-      </div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: "#0f172a", letterSpacing: "-.025em", lineHeight: 1, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        {value}
-      </div>
-      {sub ? <div style={{ fontSize: 11, color: C.slate[400] }}>{sub}</div> : null}
-    </div>
-  );
+  return <CarteKpi label={label} valeur={value} sous={sub} ton={([C.nok.main, C.ok.main] as string[]).includes(accent) ? accent : undefined}
+    tendance={trend !== undefined && trendPrev !== undefined ? <Trend current={trend} previous={trendPrev} /> : undefined} />;
 }
 
 // ─── Section title ────────────────────────────────────────────────────────────
@@ -847,18 +825,11 @@ export default function BillingTrackingPage() {
       `}</style>
 
       {/* ─── En-tête (fond blanc, compact, fixe) ────────────────────────────── */}
-      <div style={{ position: "sticky", top: 0, zIndex: 10, background: "#fff", borderBottom: `1px solid ${C.slate[200]}`, padding: "16px 24px 14px", boxShadow: "0 1px 3px rgba(15,23,42,.04)" }}>
+      <div style={{ position: "sticky", top: 0, zIndex: 10, background: "#fff", border: `1px solid ${C.slate[200]}`, borderRadius: 10, padding: "10px 14px", boxShadow: "0 1px 3px rgba(15,23,42,.04)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 11, background: C.blue[700], display: "grid", placeItems: "center", flexShrink: 0 }}>
-              <TrendingUp size={17} color="#fff" />
-            </div>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 18, lineHeight: 1.15, letterSpacing: "-.02em", fontWeight: 950, color: C.blue[950] }}>Suivi Facturation</h1>
-              <div style={{ fontSize: 11.5, color: C.slate[500] }}>
-                Montants, NRJ, abonnement, pénalités, cos φ et certification, mois par mois.
-              </div>
-            </div>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: "#0B1220" }}>Suivi Facturation</h2>
+            <div style={{ fontSize: 12.5, color: C.slate[500], marginTop: 4 }}>Montants, NRJ, abonnement, pénalités, cos φ et certification, mois par mois.</div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap" }}>
@@ -925,32 +896,31 @@ export default function BillingTrackingPage() {
         </div>
 
         {/* Bande KPI */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px,220px))", gap: 12, marginTop: 16, justifyContent: "center" }}>
+        <GrilleKpi nb={fnpStats ? 8 : 6} style={{ marginTop: 16 }}>
           {isLoading ? (
             Array(5).fill(0).map((_, i) => <div key={i} className="btp-skel" style={{ height: 92, borderRadius: 16 }} />)
           ) : kpis ? (
             <>
-              <KpiCard label="Total HT" value={fmtM(kpis.totalHT)} sub={`${scopeMeta[globalScope].label} · ${kpis.moisCount} mois`} icon={<DollarSign size={17} />} accent={C.blue[700]} trend={kpis.lastHT} trendPrev={kpis.prevHT} />
-              <KpiCard label="Total NRJ" value={fmtM(kpis.totalNrj)} sub={scopeMeta[globalScope].label} icon={<Zap size={17} />} accent={C.warn.main} />
-              <KpiCard label="Total Pénalités" value={fmtM(kpis.totalPenalite)} sub={scopeMeta[globalScope].label} icon={<AlertTriangle size={17} />} accent={C.nok.main} trend={kpis.lastPenalite} trendPrev={kpis.prevPenalite} />
-              <KpiCard label="Total Cos φ" value={fmtM(kpis.totalCosphi)} sub={kpis.totalCosphi >= 0 ? "Pénalité facteur puissance" : "Minoration facteur puissance"} icon={<Activity size={17} />} accent={C.purple.main} />
-              <KpiCard label="Total Abonnement" value={fmtM(kpis.totalAbonnement)} sub={scopeMeta[globalScope].label} icon={<BarChart2 size={17} />} accent={C.cyan.main} />
+              <KpiCard label="Total HT" value={fmtM(kpis.totalHT)} sub={`${scopeMeta[globalScope].label} · ${kpis.moisCount} mois`} accent={C.blue[700]} trend={kpis.lastHT} trendPrev={kpis.prevHT} />
+              <KpiCard label="Total NRJ" value={fmtM(kpis.totalNrj)} sub={scopeMeta[globalScope].label} accent={C.warn.main} />
+              <KpiCard label="Total Pénalités" value={fmtM(kpis.totalPenalite)} sub={scopeMeta[globalScope].label} accent={C.nok.main} trend={kpis.lastPenalite} trendPrev={kpis.prevPenalite} />
+              <KpiCard label="Total Cos φ" value={fmtM(kpis.totalCosphi)} sub={kpis.totalCosphi >= 0 ? "Pénalité facteur puissance" : "Minoration facteur puissance"} accent={C.purple.main} />
+              <KpiCard label="Total Abonnement" value={fmtM(kpis.totalAbonnement)} sub={scopeMeta[globalScope].label} accent={C.cyan.main} />
               <KpiCard
                 label="Nb Factures"
                 value={baseFactureQ.data ? String(baseFactureQ.data.count) : String(kpis.totalInvoices)}
                 sub={scopeMeta[globalScope].label}
-                icon={<FileText size={17} />}
                 accent={C.blue[700]}
               />
               {!fnpQ.isLoading && fnpStats ? (
                 <>
-                  <KpiCard label="Factures Non Parvenues" value={String(fnpStats.fnp_count)} sub={`${fnpStats.sites_count} site(s) · ${fnpStats.months_with_fnp} mois`} icon={<PackageX size={17} />} accent={fnpStats.fnp_count > 0 ? C.nok.main : C.ok.main} />
-                  <KpiCard label="HT estimé (FNP)" value={fmtM(fnpStats.estimated_total_ht)} sub={`Moy. ${fnpData?.horizon ?? 3} derniers mois`} icon={<TrendingDown size={17} />} accent={C.warn.main} />
+                  <KpiCard label="Factures Non Parvenues" value={String(fnpStats.fnp_count)} sub={`${fnpStats.sites_count} site(s) · ${fnpStats.months_with_fnp} mois`} accent={fnpStats.fnp_count > 0 ? C.nok.main : C.ok.main} />
+                  <KpiCard label="HT estimé (FNP)" value={fmtM(fnpStats.estimated_total_ht)} sub={`Moy. ${fnpData?.horizon ?? 3} derniers mois`} accent={C.warn.main} />
                 </>
               ) : null}
             </>
           ) : null}
-        </div>
+        </GrilleKpi>
       </div>
 
       {/* ─── Corps ──────────────────────────────────────────────────────────── */}

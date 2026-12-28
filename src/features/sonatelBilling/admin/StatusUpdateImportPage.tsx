@@ -13,6 +13,7 @@ import {
   Upload, FileUp, X, CheckCircle2, XCircle, AlertCircle,
   Loader2, ChevronDown, ChevronUp, Search, RefreshCw, Eye,
 } from "lucide-react";
+import { CarteKpi, GrilleKpi } from "../../../components/CarteKpi";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -357,31 +358,8 @@ async function pollBatch(batchId: number): Promise<BatchPoll> {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function StatCard({
-  value, label, color, bg,
-}: {
-  value: number | string;
-  label: string;
-  color: string;
-  bg: string;
-}) {
-  return (
-    <div style={{
-      padding: "14px 18px", borderRadius: 14,
-      background: bg, border: `1px solid ${color}22`,
-      minWidth: 110,
-    }}>
-      <div style={{
-        fontSize: 24, fontWeight: 800, color,
-        fontFamily: "'Outfit',sans-serif", lineHeight: 1,
-      }}>
-        {value}
-      </div>
-      <div style={{ fontSize: 11, fontWeight: 600, color, opacity: .75, marginTop: 4 }}>
-        {label}
-      </div>
-    </div>
-  );
+function StatCard({ value, label, color }: { value: number | string; label: string; color: string }) {
+  return <CarteKpi label={label} valeur={value} ton={color} />;
 }
 
 function CollapsibleTable({
@@ -905,38 +883,33 @@ export default function StatusUpdateAdminPage() {
         <div style={{ animation: "fadeIn .3s ease" }}>
 
           {/* Summary cards */}
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 20 }}>
+          <GrilleKpi>
             <StatCard
               value={meta.updated ?? 0}
               label="Mises à jour"
               color="#059669"
-              bg="rgba(5,150,105,.07)"
             />
             <StatCard
               value={meta.not_found ?? 0}
               label="Non trouvées en base"
               color="#f59e0b"
-              bg="rgba(245,158,11,.07)"
             />
             <StatCard
               value={meta.no_site ?? 0}
               label="Contrat hors site"
               color="#0891b2"
-              bg="rgba(8,145,178,.07)"
             />
             <StatCard
               value={meta.errors ?? 0}
               label="Erreurs de parsing"
               color="#dc2626"
-              bg="rgba(220,38,38,.07)"
             />
             <StatCard
               value={meta.total_rows ?? 0}
               label="Total lignes fichier"
               color="#6366f1"
-              bg="rgba(99,102,241,.07)"
             />
-          </div>
+          </GrilleKpi>
 
           {/* Note d'explication */}
           {(meta.not_found ?? 0) > 0 && (

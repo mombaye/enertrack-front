@@ -1,4 +1,5 @@
 // src/pages/UsersPage.tsx
+import { EnTetePage, btnEntetePlein } from "@/components/EnTetePage";
 import { useState, useMemo } from "react";
 import {
   keepPreviousData, useMutation, useQuery, useQueryClient,
@@ -552,47 +553,13 @@ export default function UsersPage() {
       <div className="up" style={{ display:"flex", flexDirection:"column", gap:16 }}>
 
         {/* ══ Header ══════════════════════════════════════════════════════════ */}
-        <div style={{
-          background:T.white, borderRadius:20,
-          border:`1px solid ${T.border}`, boxShadow:T.shadow,
-          position:"relative", overflow:"hidden",
-          animation:"up-in .35s cubic-bezier(.22,1,.36,1) both",
-        }}>
-          <OrangeBar/>
-          <div style={{ padding:"22px 24px 20px" }}>
-            <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:14, flexWrap:"wrap" }}>
-              <div>
-                <div style={{ display:"inline-flex",alignItems:"center",gap:6,
-                  background:"rgba(232,64,28,.08)",border:"1px solid rgba(232,64,28,.18)",
-                  borderRadius:100,padding:"3px 10px",marginBottom:8 }}>
-                  <div style={{width:5,height:5,borderRadius:"50%",background:T.orange}}/>
-                  <span style={{fontSize:10,fontWeight:700,letterSpacing:".12em",color:T.orange,textTransform:"uppercase"}}>Administration</span>
-                </div>
-                <h1 className="display" style={{ fontSize:22,fontWeight:800,color:"#0f172a",letterSpacing:"-.025em",margin:0,lineHeight:1.2 }}>
-                  Gestion des utilisateurs
-                </h1>
-                <p style={{ fontSize:13,color:"#64748b",marginTop:4 }}>
-                  Créer, modifier et gérer les accès à EnerTrack
-                </p>
-              </div>
-              <button onClick={openCreate} style={{
-                display:"flex",alignItems:"center",gap:8,
-                padding:"10px 20px",borderRadius:11,
-                background:T.blue,color:"white",border:"none",
-                fontFamily:"'Outfit',sans-serif",fontSize:14,fontWeight:700,
-                cursor:"pointer",
-                boxShadow:"0 4px 14px rgba(30,58,138,.25)",
-                transition:"all .18s",
-              }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = T.blueMd; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-1px)"; }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = T.blue; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(0)"; }}
-              >
-                <UserPlus size={16}/> Nouvel utilisateur
-              </button>
-            </div>
-
+        <EnTetePage titre="Utilisateurs & rôles" sousTitre="Qui voit quoi, qui valide quoi : comptes, rôles et accès à EnerTrack.">
+          <button type="button" onClick={openCreate} style={btnEntetePlein}><UserPlus size={15}/> Nouvel utilisateur</button>
+        </EnTetePage>
+        <div style={{ background:T.white, borderRadius:12, border:`1px solid ${T.border}`, boxShadow:T.sm, overflow:"hidden" }}>
+          <div style={{ padding:"14px 18px" }}>
             {/* Stats */}
-            <div style={{ display:"flex",gap:10,marginTop:18,paddingTop:16,borderTop:`1px solid rgba(30,58,138,.07)`,flexWrap:"wrap" }}>
+            <div style={{ display:"flex",gap:10,flexWrap:"wrap" }}>
               {[
                 { label:"Total", value:stats.total, icon:<Users size={13}/>, color:T.blue },
                 { label:"Admins", value:stats.admins, icon:<Shield size={13}/>, color:"#dc2626" },

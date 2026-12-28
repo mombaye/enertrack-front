@@ -27,7 +27,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  Sun,
   Target,
   ThermometerSun,
   TrendingDown,
@@ -54,6 +53,7 @@ import {
 } from "recharts";
 import { api } from "@/services/api";
 import { FT } from "@/features/fuel-tracking/theme";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // API types + helper
@@ -440,24 +440,8 @@ function SectionTitle({ icon, title, subtitle, right }: { icon: ReactNode; title
   );
 }
 
-function KpiCard({ label, value, sub, icon, accent, help, danger }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string; help?: string; danger?: boolean }) {
-  return (
-    <div style={{ position: "relative", overflow: "hidden", borderRadius: 10, background: "rgba(255,255,255,.09)", border: "1px solid rgba(255,255,255,.14)", padding: "15px 16px", minHeight: 92, boxShadow: "inset 0 1px 0 rgba(255,255,255,.12)" }}>
-      <div style={{ position: "absolute", inset: 0, background: `radial-gradient(circle at 90% 12%,${accent}33,transparent 32%)` }} />
-      <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <div style={{ fontSize: 10, fontWeight: 950, color: "rgba(255,255,255,.52)", letterSpacing: ".08em", textTransform: "uppercase" }}>{label}</div>
-            {help ? <HelpTip text={help} light /> : null}
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 950, color: danger ? "#FCA5A5" : "#fff", marginTop: 8, letterSpacing: "-.03em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-          {sub ? <div style={{ fontSize: 11, color: "rgba(255,255,255,.48)", marginTop: 4 }}>{sub}</div> : null}
-        </div>
-        <div style={{ width: 38, height: 38, borderRadius: 10, background: "rgba(255,255,255,.10)", color: accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
-      </div>
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, background: `linear-gradient(90deg,${accent},transparent)` }} />
-    </div>
-  );
+function KpiCard({ label, value, sub, accent, help }: { label: string; value: string; sub?: string; accent: string; help?: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 
 function EmptyState({ title, subtitle }: { title: string; subtitle: string }) {
@@ -860,18 +844,17 @@ export default function PredictionForecastPage() {
               ) : null}
           </div>
         </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(6,minmax(150px,1fr))", gap: 12, marginTop: 18 }}>
-          <KpiCard label="Conso prévue" value={data ? fmtKwh(stats.totalPred) : "—"} sub={data ? `${data.predictions.length} mois prévus` : "Lancer une prédiction"} accent={C.blue[300]} icon={<Zap size={22} />} help="Somme des consommations prédites sur la période." />
-          <KpiCard label="Déjà observé" value={data ? fmtKwh(stats.totalObserved) : "—"} sub={data && stats.partialCount ? `${stats.partialCount} mois partiel(s)` : "Mois partiels"} accent={C.cyan.main} icon={<Database size={22} />} help="Part déjà facturée ou observée pour les mois partiels." />
-          <KpiCard label="Reste estimé" value={data ? fmtKwh(stats.totalRemaining) : "—"} sub="Projection fin de mois" accent={C.purple.main} icon={<Target size={22} />} help="Consommation restante prédite pour les mois partiels." />
-          <KpiCard label="Marge prévue" value={data ? fmtMoney(stats.totalMarge) : "—"} sub={data ? `${stats.nokCount} mois marge NOK` : "Prévision financière"} accent={stats.totalMarge < 0 ? C.nok.main : C.ok.main} danger={stats.totalMarge < 0} icon={stats.totalMarge < 0 ? <TrendingDown size={22} /> : <TrendingUp size={22} />} help="Redevance - montant HT prédit." />
-          <KpiCard label="Confiance" value={data ? fmtConfidence(stats.avgConf) : "—"} sub={data ? data.model_used ? "Modèle ML actif" : "Fallback règle" : "Qualité prévision"} accent={confidenceColor(stats.avgConf)} icon={<Gauge size={22} />} help="Indice de confiance moyen sur la période." />
-          <KpiCard label="Événements" value={data ? String(stats.eventCount) : "—"} sub={data ? `${zoneNorm}${zoneRaw ? ` · ${zoneRaw}` : ""}` : "Zone normalisée"} accent={stats.eventCount ? C.warn.main : C.slate[300]} icon={<MapPin size={22} />} help="Événements religieux ou mensuels détectés sur la zone." />
-        </div>
       </div>
 
       <div style={{ padding: 22, display: "grid", gap: 16 }}>
+        <GrilleKpi>
+          <KpiCard label="Conso prévue" value={data ? fmtKwh(stats.totalPred) : "—"} sub={data ? `${data.predictions.length} mois prévus` : "Lancer une prédiction"} accent={C.blue[300]} help="Somme des consommations prédites sur la période." />
+          <KpiCard label="Déjà observé" value={data ? fmtKwh(stats.totalObserved) : "—"} sub={data && stats.partialCount ? `${stats.partialCount} mois partiel(s)` : "Mois partiels"} accent={C.cyan.main} help="Part déjà facturée ou observée pour les mois partiels." />
+          <KpiCard label="Reste estimé" value={data ? fmtKwh(stats.totalRemaining) : "—"} sub="Projection fin de mois" accent={C.purple.main} help="Consommation restante prédite pour les mois partiels." />
+          <KpiCard label="Marge prévue" value={data ? fmtMoney(stats.totalMarge) : "—"} sub={data ? `${stats.nokCount} mois marge NOK` : "Prévision financière"} accent={stats.totalMarge < 0 ? C.nok.main : C.ok.main} help="Redevance - montant HT prédit." />
+          <KpiCard label="Confiance" value={data ? fmtConfidence(stats.avgConf) : "—"} sub={data ? data.model_used ? "Modèle ML actif" : "Fallback règle" : "Qualité prévision"} accent={confidenceColor(stats.avgConf)} help="Indice de confiance moyen sur la période." />
+          <KpiCard label="Événements" value={data ? String(stats.eventCount) : "—"} sub={data ? `${zoneNorm}${zoneRaw ? ` · ${zoneRaw}` : ""}` : "Zone normalisée"} accent={stats.eventCount ? C.warn.main : C.slate[300]} help="Événements religieux ou mensuels détectés sur la zone." />
+        </GrilleKpi>
         {showHelp ? (
           <Card style={{ animation: "fadeUp .22s ease-out" }}>
             <div style={{ padding: "14px 16px", display: "flex", alignItems: "flex-start", gap: 13 }}>

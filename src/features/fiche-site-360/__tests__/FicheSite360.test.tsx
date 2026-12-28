@@ -55,7 +55,7 @@ describe("Fiche site 360", () => {
     await screen.findByText("-13 300 F");
     fireEvent.click(screen.getByRole("radio", { name: /Fuel/ }));
     await waitFor(() => expect(screen.queryByText("-13 300 F")).toBeNull());
-    expect(screen.getByText(/Pas encore de tickets carburant/)).toBeTruthy();
+    expect(screen.getByText(/Aucun ticket carburant/)).toBeTruthy();
     expect(screen.getByText("Fuel · Groupe électrogène et carburant")).toBeTruthy();
   });
 });

@@ -11,7 +11,7 @@ const ticket = {
   cloture: null, cloture_libelle: null, gain_valide: null, gain_valide_le: null, cree_le: "2026-12-01", clos_le: null, donnees: {},
 };
 const accueil = {
-  genere_le: "2026-12-22T05:20:00Z",
+  genere_le: "2026-12-22T05:20:00Z", periodes: ["2026-11", "2026-10"],
   marge: { disponible: true, periode: "2026-11", redevance_grid: 412_600_000, cout_grid_ht: 371_250_000, marge_grid: 41_350_000, nb_sites: 2672, nb_sites_nok: 148,
     perte_sites_nok: -6_830_000, nb_provisoires: 0, nb_nok_critiques: 0, nb_sites_sans_marge_reelle: 0, formule: "", source: "",
     carburant: { disponible: false, raison: "Pas de redevance carburant en FCFA." }, om: { disponible: false, raison: "Aucun coût O&M enregistré." } },
@@ -27,6 +27,13 @@ const accueil = {
 vi.mock("@/services/api", () => ({
   api: { get: (url: string) => {
     if (url.includes("/esco/accueil/")) return Promise.resolve({ data: accueil });
+    if (url.includes("/esco/tickets/synthese/")) return Promise.resolve({ data: { nb_ouverts: 1, nb_en_retard: 1, montant_en_jeu: 412000, nb_non_chiffres: 0, delai_cloture_j: null,
+      nb_clos_90j: 0, cible_cloture_j: 7, recupere_mois: null, nb_gains_mois: 0, colonnes: [
+        { cle: "A_QUALIFIER", libelle: "À qualifier", nb: 1, montant: 412000 }, { cle: "EN_COURS", libelle: "En cours", nb: 0, montant: null },
+        { cle: "RECLAME", libelle: "Réclamé à Sénélec", nb: 0, montant: null }, { cle: "CLOS", libelle: "Clos — gain validé", nb: 0, montant: null }] } });
+    if (url.includes("/esco/ecrans/qualite/")) return Promise.resolve({ data: { periode: "2026-11", lignes: [
+      { cle: "target", libelle: "Target de consommation définie", nb: 3, total: 4, pct: 75, detail: "sites évalués", raison: null },
+      { cle: "stock", libelle: "Stock carburant connu", nb: null, total: null, pct: null, detail: "", raison: "Stocks projetés indisponibles." }] } });
     if (url.includes("/esco/tickets/")) return Promise.resolve({ data: { count: 1, page: 1, pages: 1, results: [ticket], roles: [], sources: [] } });
     return Promise.reject(new Error(`inattendu : ${url}`));
   } },
@@ -52,6 +59,17 @@ describe("Pilotage ESCO", () => {
     expect(screen.getByText("148")).toBeTruthy();
     expect(screen.getByText("Aucun gain validé.")).toBeTruthy();
     expect(screen.getAllByText("DKR_0028").length).toBeGreaterThan(0);
+  });
+
+  it("tickets en 4 colonnes, choix du mois, qualité des données sans 0 inventé", async () => {
+    afficher();
+    for (const c of ["À qualifier", "En cours", "Réclamé à Sénélec", "Clos — gain validé"]) expect(await screen.findByRole("region", { name: c })).toBeTruthy();
+    expect(screen.getByText(/aucun ticket clos en 90 jours/)).toBeTruthy();
+    expect(await screen.findByText("75 %")).toBeTruthy();
+    expect(screen.getByText("Stocks projetés indisponibles.")).toBeTruthy();
+    expect((screen.getByLabelText("Mois de la marge") as HTMLSelectElement).options.length).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "Liste" }));
+    expect(await screen.findByLabelText("Rechercher")).toBeTruthy();
   });
 
   it("la bascule Fuel ne garde que les blocs carburant", async () => {

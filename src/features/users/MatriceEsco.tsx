@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import { FT } from "@/features/fuel-tracking/theme";
-import { Panel, StateBox, td, th } from "@/features/pilotage-grid/PgUi";
+import { KpiRow, Panel, StateBox, td, th } from "@/features/pilotage-grid/PgUi";
 
 type Niveau = "LECTURE" | "EDITION" | "VALIDATION" | null;
 export interface MatriceRoles {
   modules: { cle: string; libelle: string }[];
   roles: { cle: string; libelle: string; droits: Record<string, Niveau>; nb_utilisateurs: number }[];
+  actifs_30j?: number | null; validations_mois?: number;
   nb_actifs: number; nb_sans_role: number; applique_aux_ecrans: boolean; note: string;
 }
 
@@ -28,6 +29,12 @@ export default function MatriceEsco() {
   if (q.isError || !q.data) return <StateBox kind="error">Matrice des rôles ESCO indisponible.</StateBox>;
   const d = q.data;
   return (
+    <div style={{ display: "grid", gap: 14 }}>
+    <KpiRow items={[
+      ["Utilisateurs actifs", d.actifs_30j == null ? "n.d." : String(d.actifs_30j), d.actifs_30j == null ? "connexions suivies à partir de cette version" : `connectés sur 30 jours, sur ${d.nb_actifs} comptes`],
+      ["Sans rôle ESCO", String(d.nb_sans_role), "accès selon le rôle EnerTrack, inchangé"],
+      ["Validations tracées ce mois", d.validations_mois == null ? "n.d." : String(d.validations_mois), "tickets clos et décisions de certification"],
+    ]} />
     <Panel title="Matrice des droits ESCO" note={`Lecture · Édition · Validation (bon à payer, commande, clôture de ticket). ${d.note} ${d.nb_sans_role} compte(s) actif(s) sans rôle ESCO sur ${d.nb_actifs}.`}>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, minWidth: 760 }}>
@@ -53,5 +60,6 @@ export default function MatriceEsco() {
         </table>
       </div>
     </Panel>
+    </div>
   );
 }

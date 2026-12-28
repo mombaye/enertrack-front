@@ -3,10 +3,10 @@
 // Focus : Facturée · eFMS · Solaire · Estimation · Target
 // Statut affiché : statut TARGET, pas statut marge.
 
+import { SyntheseConso } from "@/features/pilotage-esco/PanneauxGrid";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from "react";
 import {
-  Activity,
   AlertCircle,
   ArrowDownRight,
   ArrowUpRight,
@@ -31,8 +31,7 @@ import {
   TrendingUp,
   X,
   XCircle,
-  Zap,
-} from "lucide-react";
+  } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -53,6 +52,7 @@ import { api } from "@/services/api";
 import { fetchBORequests, fetchBOSnapshots, type BOAnalysisRequest, type BOMarginSnapshot } from "@/features/bo-analysis/api";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FT } from "@/features/fuel-tracking/theme";
+import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 
 const C = {
   blue: { 950: "#010E2A", 900: "#021A40", 800: "#032566", 700: "#0A3D96", 600: "#1A56C4", 500: "#3272E0", 400: "#5B91F0", 300: "#91B9F8", 200: "#C0D8FB", 100: "#E4EFFE", 50: "#F2F6FE" },
@@ -371,20 +371,8 @@ function TypoBadge({ typo }: { typo: string | null }) {
   return <span title={typo} style={{ display: "inline-block", padding: "3px 7px", borderRadius: 7, fontSize: 10, fontWeight: 800, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", background: C.blue[50], color: C.blue[700], border: `1px solid ${C.blue[200]}`, whiteSpace: "nowrap", maxWidth: 118, overflow: "hidden", textOverflow: "ellipsis" }}>{short}</span>;
 }
 
-function KpiCard({ label, value, sub, icon, accent, help }: { label: string; value: string; sub?: string; icon: ReactNode; accent: string; help?: string }) {
-  return (
-    <div style={{ background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, borderLeft: `4px solid ${accent}`, boxShadow: FT.shadow, padding: "12px 14px", minHeight: 96, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{label}</span>
-          {help ? <HelpTip text={help} light={false} /> : null}
-        </div>
-        <div style={{ width: 32, height: 32, borderRadius: 9, background: `${accent}15`, color: accent, display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</div>
-      </div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: FT.navy, letterSpacing: "-.01em", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-      {sub ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{sub}</div> : null}
-    </div>
-  );
+function KpiCard({ label, value, sub, accent, help }: { label: string; value: string; sub?: string; accent: string; help?: string }) {
+  return <CarteKpi label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
@@ -1005,14 +993,14 @@ export default function SuiviConsoPage() {
           </div>
         </header>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(6,minmax(150px,1fr))", gap: 12 }}>
-          <KpiCard label="Facturée" value={fmtKwh(stats.fact)} sub="Conso Sénélec" accent={C.blue[600]} icon={<Zap size={17} />} help="Consommation issue des factures Sénélec." />
-          <KpiCard label="eFMS" value={fmtKwh(stats.fms)} sub={`${stats.withFms} lignes avec données`} accent={C.teal.main} icon={<Activity size={17} />} help="Valeur eFMS principale : Grid si disponible, sinon ACM." />
-          <KpiCard label="Solaire" value={fmtKwh(stats.solar)} sub={stats.solarTarget ? `Cible ${fmtKwh(stats.solarTarget)}` : "Donnée solaire"} accent={C.solar.main} icon={<Sun size={17} />} help="Données solaires récupérées pour la période." />
-          <KpiCard label="Estimée" value={fmtKwh(stats.estim)} sub={`${stats.withEstim} lignes estimées`} accent={C.estim.main} icon={<Target size={17} />} help="Consommation provenant du modèle EstimationResult." />
-          <KpiCard label="Target NOK" value={`${stats.nok}`} sub={`${stats.ok} OK · ${stats.noTarget} sans target`} accent={stats.nok ? C.nok.main : C.ok.main} icon={stats.nok ? <XCircle size={17} /> : <CheckCircle2 size={17} />} help="Nombre de lignes dont la consommation de référence dépasse la target." />
-          <KpiCard label="Écart target" value={fmtPct(stats.avgGapTarget)} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} icon={<TrendingUp size={17} />} help="Écart moyen entre la consommation de référence et la target." />
-        </div>
+        <GrilleKpi>
+          <KpiCard label="Facturée" value={fmtKwh(stats.fact)} sub="Conso Sénélec" accent={C.blue[600]} help="Consommation issue des factures Sénélec." />
+          <KpiCard label="eFMS" value={fmtKwh(stats.fms)} sub={`${stats.withFms} lignes avec données`} accent={C.teal.main} help="Valeur eFMS principale : Grid si disponible, sinon ACM." />
+          <KpiCard label="Solaire" value={fmtKwh(stats.solar)} sub={stats.solarTarget ? `Cible ${fmtKwh(stats.solarTarget)}` : "Donnée solaire"} accent={C.solar.main} help="Données solaires récupérées pour la période." />
+          <KpiCard label="Estimée" value={fmtKwh(stats.estim)} sub={`${stats.withEstim} lignes estimées`} accent={C.estim.main} help="Consommation provenant du modèle EstimationResult." />
+          <KpiCard label="Target NOK" value={`${stats.nok}`} sub={`${stats.ok} OK · ${stats.noTarget} sans target`} accent={stats.nok ? C.nok.main : C.ok.main} help="Nombre de lignes dont la consommation de référence dépasse la target." />
+          <KpiCard label="Écart target" value={fmtPct(stats.avgGapTarget)} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} help="Écart moyen entre la consommation de référence et la target." />
+        </GrilleKpi>
 
         <Card>
           <div style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -1064,6 +1052,7 @@ export default function SuiviConsoPage() {
         {error ? <div style={{ padding: "14px 16px", borderRadius: 16, background: C.nok.light, border: `1px solid ${C.nok.mid}`, color: C.nok.dark, display: "flex", alignItems: "center", gap: 10 }}><AlertCircle size={18} /> {error}</div> : null}
         {loading ? <Card><div style={{ padding: 64, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, color: C.slate[500], fontWeight: 800 }}><div style={{ width: 20, height: 20, border: `3px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} />Chargement du suivi conso…</div></Card> : null}
 
+        {activeTab === "synthese" ? <SyntheseConso /> : null}
         {!loading && !error && activeTab === "synthese" ? <SyntheseView chartData={chartData} statusPie={statusPie} topTargetNok={topTargetNok} /> : null}
         {!loading && !error && activeTab === "chart" ? <ChartView chartData={chartData} chartMode={chartMode} setChartMode={setChartMode} selectedSites={selectedSites} setSelectedSites={setSelectedSites} allSites={allSites} /> : null}
         {!loading && !error && activeTab === "table" ? <TableView tableRows={tableRows} pages={pages} page={page} setPage={setPage} buttonStyle={buttonStyle} boBySite={boBySite} boSnapshotBySite={boSnapshotBySite} stickyTop={headerHeight} /> : null}

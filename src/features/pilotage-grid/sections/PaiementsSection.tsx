@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getPgFactures, getPgPaiements, pgApiError, type PgFilterState, type PgSeries } from "@/services/pilotageGrid";
 import { INK, MUTED, POR_COLOR, RULE, ST_COLOR, dfr, f1, fmtN, ml, money } from "../format";
+import { ControlesPaiements } from "@/features/pilotage-esco/PanneauxGrid";
 import { KpiRow, Panel, StateBox, smallBtn, td, tdn, th, thn } from "../PgUi";
 
 const ST_LABELS = ["Payée", "Annulée", "Impayée", "Hors scope / remplacée / annulée (AZ)", "Sans statut (Impayées/Rempl/Hors Scope)"];
@@ -86,6 +87,8 @@ export function PaiementsSection({ filters, onOpenSite }: { filters: PgFilterSta
           <Stacked labels={d.anciennete.labels} fmt={fmtV} series={d.anciennete.series.map(byStatut)} />
         </Panel>
       </div>
+
+      <ControlesPaiements onOpenSite={onOpenSite} />
 
       <Panel title="Factures" note="Cliquez sur une facture pour ouvrir la fiche du site.">
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 8 }}>
