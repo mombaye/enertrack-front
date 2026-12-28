@@ -57,11 +57,12 @@ export function ActualisationModal({ titre, onFermer }: { titre: string; onFerme
     return () => clearTimeout(t);
   }, [enCours, fini]);
 
+  // rien n'a eu besoin d'être chargé (période déjà en mémoire) : fermeture immédiate, sans rien afficher
   useEffect(() => {
     if (!fini || erreurs > 0) return;
-    const t = setTimeout(onFermer, FERMETURE_MS);
+    const t = setTimeout(onFermer, total === 0 ? 0 : FERMETURE_MS);
     return () => clearTimeout(t);
-  }, [fini, erreurs, onFermer]);
+  }, [fini, erreurs, onFermer, total]);
 
   useEffect(() => {
     if (fini) return;
@@ -69,8 +70,9 @@ export function ActualisationModal({ titre, onFermer }: { titre: string; onFerme
     return () => clearInterval(t);
   }, [fini]);
 
+  const visible = total > 0 || erreurs > 0;
+  useEffect(() => { if (visible) bouton.current?.focus(); }, [visible]);
   useEffect(() => {
-    bouton.current?.focus();
     const echap = (e: KeyboardEvent) => { if (e.key === "Escape") onFermer(); };
     window.addEventListener("keydown", echap);
     return () => window.removeEventListener("keydown", echap);
@@ -83,6 +85,7 @@ export function ActualisationModal({ titre, onFermer }: { titre: string; onFerme
     ? erreurs > 0 ? `Actualisation terminée : ${erreurs} lecture(s) en échec. Les blocs concernés affichent leur erreur.` : "Données à jour."
     : total > 0 ? `${faits} bloc(s) chargé(s) sur ${total}` : "Lancement…";
 
+  if (!visible) return null;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(8,26,61,.38)", display: "grid", placeItems: "center", padding: 16 }}>
       <style>{STYLE}</style>

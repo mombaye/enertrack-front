@@ -30,6 +30,7 @@ import { FT } from "./theme";
 import { GLOBAL_STYLES } from "./ui";
 import { ConsoPeriodPicker, periodLabel, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
 import { lazyPage, PageLoading } from "@/routes/lazyPage";
+import { useActualisation } from "@/components/ActualisationModal";
 
 // Un fichier par onglet : seul le code de l'onglet ouvert est téléchargé.
 const ConsommationSheet = lazyPage(() => import("./sheets/ConsommationSheet").then((m) => ({ default: m.ConsommationSheet })));
@@ -110,6 +111,9 @@ export default function FuelTrackingPage() {
   const { tab: tabSlug } = useParams();
   const consoFetching = useIsFetching({ queryKey: ["consommations"] }) > 0;
   const [consoPeriod, setConsoPeriod] = useState<ConsoPeriod>({ debut: "", fin: "" });   // période unique de Suivis Consommations
+  // changement de période : fenêtre de chargement avec pourcentage, comme le bouton Actualiser
+  const actuPeriode = useActualisation("Chargement de la période");
+  const choisirPeriode = (p: ConsoPeriod) => actuPeriode.lancer(() => setConsoPeriod(p));
   const navigate = useNavigate();
   const activeTab: MainTab = TAB_BY_SLUG[tabSlug ?? ""] ?? "DASHBOARD";
   const setActiveTab = (t: MainTab) => {
@@ -251,6 +255,7 @@ export default function FuelTrackingPage() {
   return (
     <>
       <style>{GLOBAL_STYLES}</style>
+      {actuPeriode.modal}
 
       <div className="fuelbook" style={{ display: "flex", flexDirection: "column", gap: 14, background: FT.pageBg, margin: -20, padding: 20 }}>
         {showHeader && <div
@@ -306,7 +311,7 @@ export default function FuelTrackingPage() {
               onNavigateTab={setActiveTab}
               period={consoPeriod}
               periode={consoPeriod.debut && consoPeriod.fin ? periodLabel(consoPeriod.debut, consoPeriod.fin) : undefined}
-              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={setConsoPeriod} />}
+              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={choisirPeriode} />}
               sources={sources}
               onActualiser={() => { consommationQ.refetch(); qc.invalidateQueries(); }}
               actualisation={consommationQ.isFetching || dashboardQ.isFetching || stockQ.isFetching}
@@ -318,7 +323,7 @@ export default function FuelTrackingPage() {
           <div className="ft-fade">
             <ConsommationSheet
               period={consoPeriod}
-              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={setConsoPeriod} />}
+              periodPicker={<ConsoPeriodPicker value={consoPeriod} onChange={choisirPeriode} />}
               sources={consommationQ.data?.sources}
               data={consommationQ.data}
               loading={consommationQ.isLoading}

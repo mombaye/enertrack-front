@@ -61,4 +61,16 @@ describe("ActualisationModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("rien à charger (période déjà en mémoire) : aucune fenêtre affichée", async () => {
+    function Vide() {
+      const actu = useActualisation();
+      return <><button type="button" onClick={() => actu.lancer(() => {})}>Choisir</button>{actu.modal}</>;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><Vide /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Choisir" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await attendre(400);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
