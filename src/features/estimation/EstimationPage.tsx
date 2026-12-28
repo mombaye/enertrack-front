@@ -31,6 +31,7 @@ import {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+import { composantesMontant } from "@/features/estimation/calculTexte";
 const fmtM = (v: string | number | null) => {
   if (v === null || v === undefined) return "—";
   const n = Number(v);
@@ -289,8 +290,11 @@ function exportResults(results: EstimationResult[], batch: EstimationBatch) {
     "Écart C27":         r.c27_ecart ?? "",
     "Conso estimée (kWh)": Number(r.conso_estimee_kwh) || "",
     "Montant estimé (FCFA)": Number(r.montant_estime) || "",
-    "NRJ (FCFA)":        Number(r.montant_nrj) || "",
-    "Abonnement (FCFA)": Number(r.montant_abonnement) || "",
+    "Énergie (FCFA)":    composantesMontant(r).energie ?? "",
+    "Prime fixe / abonnement (FCFA)": composantesMontant(r).abonnement ?? "",
+    "Cos φ (FCFA)":      composantesMontant(r).cosphi ?? "n.d.",
+    "Taux cos φ (%)":    r.taux_cosphi ?? "",
+    "Règle cos φ":       r.cosphi_source ?? "",
     "Redevance (FCFA)":  Number(r.montant_redevance) || "",
     "TCO (FCFA)":        Number(r.montant_tco) || "",
     "ACM dispo":         r.acm_disponible ? "Oui" : "Non",

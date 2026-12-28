@@ -7,7 +7,7 @@
 
 import * as XLSX from "xlsx";
 import type { EstimationBatch, EstimationResult } from "@/features/estimation/api";
-import { CONTROLES, CONTROLE_LABEL, ETAPE, ETAPES, SOURCE_THEO, lignesCalcul, num, sansGras } from "@/features/estimation/calculTexte";
+import { CONTROLES, CONTROLE_LABEL, ETAPE, ETAPES, SOURCE_THEO, composantesMontant, lignesCalcul, num, sansGras } from "@/features/estimation/calculTexte";
 
 type Cell = string | number | null;
 const n = (v: string | number | null | undefined): number | null => { const x = num(v); return x === null || isNaN(x) ? null : Math.round(x * 100) / 100; };
@@ -114,18 +114,18 @@ export function classeurDetailCalcul(batch: EstimationBatch, rows: EstimationRes
     "Site", "Nom", "Contrat", "Étape", "Confiance", "Choix retenu et pourquoi",
     "Mesure FMS brute (kWh)", "Jours mesurés", "Jours du mois", "Mesure du mois (kWh)", "Historique H (kWh)", "Nb factures",
     "ACM (kWh)", "Théorique (kWh)", "Source théorique", "Load (W)", "F", "Cible (kWh)", "K utilisé", "Source K",
-    "Conso retenue (kWh)", "Énergie (F)", "Abonnement + redevance + TCO (F)", "Montant HTVA (F)", "Écart C27", "Contrôles",
+    "Conso retenue (kWh)", "Énergie (F)", "Prime fixe / abonnement (F)", "Cos φ (F)", "Redevance (F)", "TCO (F)", "Montant HTVA (F)", "Écart C27", "Contrôles",
   ]];
-  for (const r of rows) sites.push([
+  for (const r of rows) { const c = composantesMontant(r); sites.push([
     r.site_id, r.site_name ?? "", r.numero_compte_contrat || "", r.etape ?? "", r.confiance ?? "", choixSite(r),
     n(r.mesure_brute_kwh), r.mesure_jours ?? null, r.nb_jours_mois ?? null, n(r.grid_conso_kwh), n(r.histo_kwh), r.histo_nb_mois ?? null,
     n(r.acm_conso_kwh), n(r.theorique_conso_kwh), r.load_source ? (SOURCE_THEO[r.load_source] ?? r.load_source) : "", n(r.load_w), coef(r.f_utilise),
     n(r.target_conso_kwh), coef(r.k_utilise), r.k_source === "SITE" ? "K du site" : r.k_utilise ? "K réseau" : "",
-    n(r.conso_estimee_kwh), n(r.montant_nrj), n(r.montant_abonnement), n(r.montant_estime),
+    n(r.conso_estimee_kwh), c.energie, c.abonnement, c.cosphi, c.redevance, c.tco, n(r.montant_estime),
     r.c27_ecart !== null && r.c27_ecart !== undefined ? coef(r.c27_ecart) : null,
     (r.indicateurs ?? []).map(f => CONTROLE_LABEL[f] ?? f).join(" ; "),
-  ]);
-  const wsSites = feuille(sites, [12, 26, 14, 7, 10, 110, 12, 8, 8, 12, 12, 8, 12, 12, 18, 10, 8, 12, 10, 10, 13, 13, 16, 15, 10, 60]);
+  ]); }
+  const wsSites = feuille(sites, [12, 26, 14, 7, 10, 110, 12, 8, 8, 12, 12, 8, 12, 12, 18, 10, 8, 12, 10, 10, 13, 13, 16, 12, 12, 12, 15, 10, 60]);
   wsSites["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: sites.length - 1, c: sites[0].length - 1 } }) };
   XLSX.utils.book_append_sheet(wb, wsSites, "Sites");
 

@@ -96,6 +96,10 @@ export interface EstimationResult {
   montant_abonnement: string | null;
   montant_redevance: string | null;
   montant_tco: string | null;
+  // A6 (moteur 1.2.0) : poste cos φ, taux appliqué (%) et source de la règle. null = batch antérieur (anciennes colonnes).
+  montant_cosphi?: string | null;
+  taux_cosphi?: string | null;
+  cosphi_source?: string;
   error_message: string | null;
   computed_at: string;
 

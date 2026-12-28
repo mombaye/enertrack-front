@@ -1,3 +1,4 @@
+import { composantesMontant } from "@/features/estimation/calculTexte";
 import { describe, it, expect } from "vitest";
 import * as XLSX from "xlsx";
 import { classeurDetailCalcul, choixSite } from "./exportDetailCalcul";
@@ -44,5 +45,17 @@ describe("export Détail du calcul", () => {
     const e = lire(wb, "Étapes");
     expect(e.find(l => l[0] === "2a")?.[4]).toBe(1);
     expect(lire(wb, "Contrôles").find(l => l[0] === "MEASURE_REJECTED")?.[3]).toBe(1);
+  });
+});
+
+describe("composantesMontant (A6.4)", () => {
+  it("batch 1.2.0 : postes tels quels, cos φ compris", () => {
+    expect(composantesMontant({ montant_nrj: "470000", montant_abonnement: "73824", montant_cosphi: "-16300", montant_redevance: "10000", montant_tco: "5000" }))
+      .toEqual({ energie: 470000, abonnement: 73824, cosphi: -16300, redevance: 10000, tco: 5000 });
+  });
+  it("batch antérieur : la prime fixe n'est plus comptée deux fois, cos φ n.d.", () => {
+    // ancien : nrj = énergie 396 176 + prime 73 824 ; abonnement = prime + redevance + TCO
+    expect(composantesMontant({ montant_nrj: "470000", montant_abonnement: "88824", montant_redevance: "10000", montant_tco: "5000" }))
+      .toEqual({ energie: 396176, abonnement: 73824, cosphi: null, redevance: 10000, tco: 5000 });
   });
 });

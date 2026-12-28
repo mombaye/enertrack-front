@@ -47,8 +47,27 @@ export const CONTROLES: { code: string; label: string; ton: "warn" | "danger" | 
   { code: "METER_OVER_PERSISTENT", label: "Sur-mesure FMS persistante (C27)", ton: "info", effet: "Même écart plusieurs mois de suite : compteur à faire vérifier." },
   { code: "F_DEFAULT", label: "Facteur F par défaut (typologie inconnue)", ton: "info", effet: "La conso théorique utilise le facteur F par défaut, moins précis." },
   { code: "UNKNOWN_TARIFF", label: "Tarif inconnu : montant non calculé", ton: "danger", effet: "La conso est estimée mais le montant en F n'est pas calculé." },
+  { code: "COSPHI_BONUS_NON_RETENU", label: "Bonus cos φ non repris (prudence)", ton: "info", effet: "Le site a un bonus cos φ moyen, mais pas sur chacune de ses 3 dernières factures : le bonus n'est pas anticipé." },
   { code: "COSPHI_NOT_MEASURED", label: "Cos φ non mesuré (part K2 tirée des factures)", ton: "info", effet: "La part d'énergie réactive (K2) vient des factures, pas d'une mesure." },
 ];
+/** Postes du montant HTVA, chacun une seule fois (A6.4). Depuis le moteur 1.2.0 (montant_cosphi renseigné) : énergie seule,
+ * abonnement = prime fixe + pénalité. Batch antérieur : montant_nrj contenait la prime fixe et montant_abonnement
+ * = prime fixe + redevance + TCO ; on en retire la prime fixe pour ne pas la compter deux fois. Cos φ n.d. pour ces batchs. */
+export function composantesMontant(r: Pick<EstimationResult, "montant_nrj" | "montant_abonnement" | "montant_redevance" | "montant_tco" | "montant_cosphi">) {
+  const red = num(r.montant_redevance), tco = num(r.montant_tco), ab = num(r.montant_abonnement), nrj = num(r.montant_nrj);
+  if (r.montant_cosphi !== null && r.montant_cosphi !== undefined) {
+    return { energie: nrj, abonnement: ab, cosphi: num(r.montant_cosphi), redevance: red, tco };
+  }
+  const prime = ab !== null ? ab - (red ?? 0) - (tco ?? 0) : null;
+  return { energie: nrj !== null && prime !== null ? nrj - prime : nrj, abonnement: prime, cosphi: null, redevance: red, tco };
+}
+
+const SOURCE_COSPHI: Record<string, string> = {
+  BONUS: "bonus repris (présent sur chacune des 3 dernières factures)", MALUS: "malus des dernières factures",
+  BONUS_NON_RETENU: "bonus non repris par prudence", NON_MESURE: "cos φ jamais mesuré : poste nul",
+  REGLE_AUCUNE: "règle « aucun cos φ »", SANS_OBJET_BT: "sans objet en basse tension",
+};
+
 export const CONTROLE_LABEL: Record<string, string> = Object.fromEntries(CONTROLES.map(c => [c.code, c.label]));
 
 export const SOURCE_THEO: Record<string, string> = {
@@ -121,9 +140,9 @@ export function lignesCalcul(r: EstimationResult, batch: EstimationBatch): Ligne
   // 6. Montant
   const m = num(r.montant_estime);
   if (m !== null && m > 0) {
-    const ab = num(r.montant_abonnement), red = num(r.montant_redevance), tco = num(r.montant_tco);
-    const prime = ab !== null ? ab - (red ?? 0) - (tco ?? 0) : null;
-    L.push({ ok: null, texte: `Montant = énergie ${fcfa(r.montant_nrj)}${r.part_k2 ? ` (K2 ${pct(Number(r.part_k2))})` : ""} + prime fixe ${fcfa(prime)} + redevance ${fcfa(red)} + TCO ${fcfa(tco)} = **${fcfa(m)} HTVA**` });
+    const c = composantesMontant(r);
+    const cos = c.cosphi === null ? "" : ` ${c.cosphi < 0 ? "−" : "+"} cos φ ${fcfa(Math.abs(c.cosphi))}${r.taux_cosphi != null && num(r.taux_cosphi) !== 0 ? ` (${dec(r.taux_cosphi, 2)} %)` : ""}${r.cosphi_source ? ` [${SOURCE_COSPHI[r.cosphi_source] ?? r.cosphi_source}]` : ""}`;
+    L.push({ ok: null, texte: `Montant = énergie ${fcfa(c.energie)}${r.part_k2 ? ` (K2 ${pct(Number(r.part_k2))})` : ""} + prime fixe ${fcfa(c.abonnement)}${cos} + redevance ${fcfa(c.redevance)} + TCO ${fcfa(c.tco)} = **${fcfa(m)} HTVA**` });
   } else if (conso !== null && conso > 0) {
     L.push({ ok: false, texte: flags.has("UNKNOWN_TARIFF") ? "Montant non calculé : tarif du site inconnu." : "Montant non calculé." });
   }
