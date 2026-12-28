@@ -2872,7 +2872,13 @@ export async function telechargerBonCommande(mois: string) {
 // ─── Lot R6 (addendum PO-1 § 6) : sources et synchronisation ─────────────────────────────────────────────────────────────
 export type SourceFuel = { cle: string; libelle: string; mode: "Automatique" | "Fichier"; frequence: string; derniere_mise_a_jour: string | null;
   age_jours: number | null; statut: "A_JOUR" | "EN_RETARD" | "JAMAIS"; alerte: boolean; detail: string | null };
+/** Règles réellement appliquées par le calcul (lues dans le moteur) ; absent si l'API n'est pas à jour. */
+export type ReglesFuel = {
+  version: string; mois_cloture_importe: string | null; moteur_depuis: string | null; ordre_sources: Array<{ code: string; libelle: string }>;
+  fenetre_avant_j: number; fenetre_apres_j: number; seuil_fixe_l: number; seuil_pct: number; ticket_valide_age_max_j: number;
+  ticket_tolerance_l: number; ticket_tolerance_pct: number; commentaire_regularisation_l: number; alerte_periode_ouverte_j: number };
 export type SourcesFuel = {
+  regles?: ReglesFuel;
   genere_le: string; alerte_jours: number; sources: SourceFuel[]; nb_alertes: number;
   journal: Array<{ id: number; type: string; type_libelle: string; fichier: string; recu_le: string; par: string | null; statut: string;
     statut_libelle: string; lignes: number; acceptees: number; rejetees: number; en_attente: number; sites_inconnus: number; message: string | null }>;

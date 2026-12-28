@@ -1,9 +1,11 @@
 // src/features/fuel-tracking/sheets/DocumentationSheet.tsx
 // Rubrique « Documentation » du Suivi Carburant : d'où viennent les données, comment elles sont traitées, où elles s'affichent.
 // En tête : chaîne des données et « qui alimente quoi », avec l'état réel des sources (DocSources, GET /sources/) ;
-// en dessous, les règles décrites de façon statique. Un seul design pour toute la page (demande du 24/12/2026) : celui de
+// en dessous, les règles ; leurs paramètres (version, ordre des sources, seuils) sont lus dans le moteur (GET /sources/, regles). Un seul design pour toute la page (demande du 24/12/2026) : celui de
 // DocSources (cartes, titres en capitales, pastilles d'état, flèches).
 import type { CSSProperties, ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getSourcesFuel, type ReglesFuel } from "@/services/fuelTracking";
 import {
   ArrowDown, Calculator, CheckCircle2, Database, FileSpreadsheet, Fuel, Gauge, LayoutDashboard,
   RefreshCw, Settings2, ShieldCheck, Truck, Upload, AlertTriangle, XCircle, Cpu, Target, CalendarRange,
@@ -77,22 +79,22 @@ function FlowOverview() {
   return (
     <div className="doc-flux" style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
       <Column n={1} label="Sources d'entrée">
-        <Node code="FICHIER" icon={<FileSpreadsheet />} title="Fichier Closing (mensuel)" lines={["Stocks initial / final par site (SEULES données reprises)", "Consommation Ops : affichée pour contrôle", "Onglet GENSET DB (abaque CPH)"]} />
-        <Node code="FICHIER" icon={<FileSpreadsheet />} title="Fichier Output App Fuel (Ops)" lines={["Stock initial (col. O) et final (AM / AQ / AR) : SEULES données reprises", "Source du stock : technicien, gardien, estimation Energy Desk", "Totaux de mouvements du fichier : non utilisés"]} />
-        <Node code="ENOC" icon={<Truck />} title="ENOC (MongoDB, lecture seule)" lines={["Livraisons, ponctions, rajouts, retraits", "Niveaux avant / après ravitaillement", "Relevés terrain et gardiennage"]} />
+        <Node code="FICHIER" icon={<FileSpreadsheet />} title="Clôture de novembre 2026 (import S5)" lines={["Stock figé au 30/11 et relevé de départ de chaque site", "Chiffres reçus par la Finance : verrouillés", "Point de départ de toutes les clôtures suivantes"]} />
+        <Node code="FICHIER" icon={<FileSpreadsheet />} title="Fichiers mensuels et Base GE" lines={["Closing / Output App Fuel : stocks des mois jusqu'à octobre", "Onglet GENSET DB (abaque CPH)", "Base GE, Base cuves : puissances et capacités"]} />
+        <Node code="ENOC" icon={<Truck />} title="ENOC (MongoDB, lecture seule)" lines={["Livraisons, ponctions, rajouts, retraits", "Relevés de terrain, de gardien et niveaux des tickets", "Vols, vidanges et écarts d'inventaire déclarés"]} />
         <Node code="SNOW" icon={<Database />} title="Snowflake (lecture seule)" lines={["Temps de marche GE, puissance", "Conso instrumentée (capteurs)", "Capacité des cuves"]} />
       </Column>
       <Fleche etat="ok" />
       <Column n={2} label="Traitement EnerTrack">
         <Node icon={<Upload />} title="Import (rubrique Configuration)" lines={["Format détecté automatiquement", "Mois déclaré + contrôle des dates", "Doublons refusés, fichier retirable"]} />
-        <Node icon={<Gauge />} title="Choix des stocks" lines={["Stock initial et stock final selon le mois (voir section 2)", "Relevé le plus récent dans la tolérance", "Estimation = toujours « avec réserve »"]} />
-        <Node icon={<Calculator />} title="Bilan de stock par site" lines={["Formule unique (voir section 3)", "Score de confiance sur 100", "Arrondi ≤ 1 L ramené à 0 L"]} />
-        <Node icon={<Cpu />} title="Références de contrôle" lines={["Conso théorique CPH (abaque GENSET DB)", "Conso Closing / Ops", "Conso instrumentée Snowflake"]} />
+        <Node icon={<Gauge />} title="Choix des stocks" lines={["Départ : stock figé du mois précédent", "Fin : relevé le plus proche du dernier jour (voir section 2)", "Sans relevé : stock estimé, jamais certifié"]} />
+        <Node icon={<Calculator />} title="Bilan de stock par site" lines={["Formule unique (voir section 3)", "Le même calcul alimente tous les écrans", "Chaque mouvement porte son numéro de demande ENOC"]} />
+        <Node icon={<Cpu />} title="Références de contrôle" lines={["Conso théorique : heures GE × CPH, jour par jour", "Conso instrumentée Snowflake (contrôle)", "Contrôle des données ENOC : anomalies à corriger"]} />
       </Column>
       <Fleche etat="ok" />
       <Column n={3} label="Sorties (écrans)">
-        <Node icon={<Fuel />} title="Suivis Consommations" lines={["Variation de stock par site", "Écarts vs Closing, CPH, instrumentée, target", "Statut du bilan"]} />
-        <Node icon={<ShieldCheck />} title="Certification Fuel Manager" lines={["Bilan « Prêt à certifier » → certifié", "Historique non modifiable"]} />
+        <Node icon={<Fuel />} title="Suivis Consommations" lines={["Conso, stock et livraisons de la période", "Écart mesuré / théorique par site", "Chaîne comptable et envoi à la Finance"]} />
+        <Node icon={<ShieldCheck />} title="Certification" lines={["Verdict automatique, entre deux relevés réels", "Validateur : « à qualifier » et « avec réserve »"]} />
         <Node icon={<LayoutDashboard />} title="Dashboard / Stock / Commandes" lines={["Stock final = base de la commande", "Conso / jour = besoin estimé", "Santé des données"]} />
       </Column>
     </div>
@@ -101,15 +103,15 @@ function FlowOverview() {
 
 type Cell = { text: string; src: string; code: string };
 const MONTHS: Array<{ mois: string; mode: string; ini: Cell; mv: Cell; fin: Cell; result: string }> = [
-  { mois: "Septembre 2026", mode: "Mois CALCULÉ (stocks du fichier)",
-    ini: { text: "Stock initial de la ligne du Closing", src: "Closing sept.", code: "FICHIER" }, mv: { text: "Mouvements qualifiés", src: "ENOC", code: "ENOC" },
-    fin: { text: "Stock final de la ligne du Closing", src: "Closing sept.", code: "FICHIER" }, result: "Calculé par EnerTrack · conso du Closing affichée pour contrôle" },
-  { mois: "Octobre 2026", mode: "Mois CALCULÉ (stocks du fichier)",
-    ini: { text: "Stock initial du fichier", src: "Closing / Output col. O", code: "FICHIER" }, mv: { text: "Mouvements qualifiés", src: "ENOC", code: "ENOC" },
-    fin: { text: "Stock retenu par Ops (relevé dans le mois)", src: "Output col. AM / AQ / AR", code: "FICHIER" }, result: "Calculé par EnerTrack · avec réserve si estimation ou relevé ancien" },
-  { mois: "Novembre 2026 et suivants", mode: "Mois CALCULÉ (application)",
-    ini: { text: "Stock final du mois précédent", src: "EnerTrack", code: "ENERTRACK" }, mv: { text: "Mouvements qualifiés", src: "ENOC", code: "ENOC" },
-    fin: { text: "Relevé le plus récent", src: "ENOC terrain / gardiennage / ravitaillement", code: "ENOC" }, result: "Calculé par EnerTrack · chaînage mois après mois" },
+  { mois: "Jusqu'à octobre 2026", mode: "Mois CALCULÉ (stocks du fichier)",
+    ini: { text: "Stock initial du fichier", src: "Closing / Output App Fuel", code: "FICHIER" }, mv: { text: "Mouvements qualifiés", src: "ENOC", code: "ENOC" },
+    fin: { text: "Stock final du fichier", src: "Closing / Output App Fuel", code: "FICHIER" }, result: "Calculé par EnerTrack · conso du fichier affichée pour contrôle" },
+  { mois: "Novembre 2026", mode: "Mois CLÔTURÉ (verrouillé)",
+    ini: { text: "Stock de fin d'octobre", src: "Clôture Excel", code: "FICHIER" }, mv: { text: "Livraisons de la clôture", src: "Clôture Excel", code: "FICHIER" },
+    fin: { text: "Stock de fin reçu par la Finance", src: "Import S5", code: "FICHIER" }, result: "Chiffres verrouillés · recalcul EnerTrack affiché à part, en test" },
+  { mois: "Décembre 2026 et suivants", mode: "Mois CALCULÉ (chaînes de stock)",
+    ini: { text: "Stock figé du mois précédent", src: "EnerTrack", code: "ENERTRACK" }, mv: { text: "Mouvements à leur date de réalisation", src: "ENOC, avec numéro de demande", code: "ENOC" },
+    fin: { text: "Relevé le plus proche du dernier jour, sinon stock estimé", src: "ENOC", code: "ENOC" }, result: "Figé à l'envoi à la Finance ; toute correction tardive passe en régularisation du mois suivant" },
 ];
 
 function Chip({ c }: { c: Cell }) {
@@ -137,7 +139,7 @@ function MonthRules() {
         ])}
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 14, fontSize: 12.5, color: FT.textMid, flexWrap: "wrap" }}>
-        <RefreshCw size={14} /> Chaînage : le stock final d'un mois devient le stock initial du mois suivant (septembre → octobre → novembre …).
+        <RefreshCw size={14} /> Chaînage : le stock figé d'un mois est le stock de départ du mois suivant ; un bilan qui ne s'enchaîne pas est refusé.
       </div>
     </div>
   );
@@ -169,27 +171,28 @@ function Formula() {
         {terme("Livraisons (Eydon + Carte Total)", "ENTRÉE", "+")}
         {terme("Rajouts / ponctions entrantes", "ENTRÉE", "+")}
         {terme("Retraits / ponctions sortantes", "SORTIE", "−")}
-        {terme("Vols", "PERTE", "−")}
-        {terme("Vidanges / fuites", "PERTE", "−")}
+        {terme("Pertes validées (vols, vidanges, fuites)", "PERTE", "−")}
+        {terme("Écart d'inventaire", "COMPTES", "−")}
         {terme("Stock final", "STOCK", "−")}
         <span style={{ fontSize: 22, fontWeight: 800, color: FT.textSub }}>=</span>
-        <span style={{ background: FT.navy, color: "#fff", borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 14 }}>Variation de stock (L)</span>
+        <span style={{ background: FT.navy, color: "#fff", borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 14 }}>Conso déclarée (L)</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10, marginTop: 16 }}>
-        {issue("ok", "CONSOMMATION", <CheckCircle2 />, "Variation ≥ 0", ["C'est la consommation du site sur la période", "Comparée au Closing, à la CPH et à l'instrumentée"])}
-        {issue("erreur", "ANOMALIE", <AlertTriangle />, "Variation < 0 (au-delà de −1 L)", ["Anomalie : mouvement manquant ou relevé faux", "Jamais certifiable, à corriger à la source"])}
-        {issue("inactif", "NON CALCULABLE", <XCircle />, "Stock manquant", ["Pas de stock initial ou final exploitable", "Bilan « non calculable » (jamais 0 L inventé)"])}
+        {issue("ok", "MESURÉE", <CheckCircle2 />, "Un relevé réel ferme la période", ["La conso est mesurée par le bilan de stock", "Écart avec la théorique calculé, site certifiable"])}
+        {issue("partiel", "ESTIMÉE", <AlertTriangle />, "Aucun relevé de fin", ["Conso estimée = conso théorique", "Écart « non mesurable », jamais certifiée"])}
+        {issue("inactif", "NON CALCULABLE", <XCircle />, "Stock ou conso théorique absent", ["Affiché « n.d. » avec le motif", "Jamais 0 L inventé"])}
       </div>
     </div>
   );
 }
 
 const STATUS: Array<{ label: string; etat: Etat; text: string }> = [
-  { label: "Prêt à certifier", etat: "ok", text: "Score ≥ 80, aucun point de réserve : le Fuel Manager peut certifier." },
-  { label: "Estimation avec réserve", etat: "partiel", text: "Score 50–79, stock estimé ou relevé hors borne : à lire avec prudence." },
-  { label: "Variation calculée (à contrôler)", etat: "erreur", text: "Variation négative : anomalie visible, jamais certifiable." },
-  { label: "Non calculable", etat: "inactif", text: "Stock manquant, trop ancien ou score < 50 : aucune valeur affichée." },
-  { label: "Réelle certifiée", etat: "ok", text: "Validée explicitement par le Fuel Manager." },
+  { label: "Certifié", etat: "ok", text: "Écart dans le seuil entre deux relevés réels ; ou écart expliqué par une perte validée." },
+  { label: "À qualifier", etat: "erreur", text: "Écart hors seuil : le validateur indique la nature (vol, vidange, fuite, erreur de relevé)." },
+  { label: "Avec réserve, à valider", etat: "partiel", text: "Une conversion de cuve est incertaine : le validateur confirme ou refuse." },
+  { label: "Période ouverte", etat: "partiel", text: "Aucun relevé réel ne ferme encore la période : stock et conso estimés." },
+  { label: "Non certifiable", etat: "inactif", text: "Une borne est une estimation, ou une livraison n'est pas confirmée dans ENOC." },
+  { label: "Non calculable", etat: "inactif", text: "Donnée absente : aucune valeur affichée, le motif est donné." },
 ];
 
 function Statuses() {
@@ -210,12 +213,37 @@ function Statuses() {
 }
 
 const STEPS: Array<{ icon: ReactNode; title: string; text: string }> = [
-  { icon: <Settings2 />, title: "Configuration", text: "Choisir le fichier (Closing ou Output App Fuel) et le mois qu'il couvre." },
+  { icon: <Settings2 />, title: "Configuration", text: "Choisir le fichier (Closing, Base GE, Base cuves…) et le mois qu'il couvre." },
   { icon: <Upload />, title: "Import", text: "Lecture, contrôle des sites, des dates et des capacités ; doublons refusés." },
   { icon: <RefreshCw />, title: "Recalcul immédiat", text: "Bilans du mois couvert et du suivant recalculés, sans attendre la nuit." },
   { icon: <Fuel />, title: "Suivis Consommations", text: "Résultats visibles par site, avec statut et écarts." },
-  { icon: <Target />, title: "Contrôle & certification", text: "Audit des écarts, correction à la source, certification Fuel Manager." },
+  { icon: <Target />, title: "Contrôle & certification", text: "Écarts analysés, saisies corrigées dans ENOC, certification." },
 ];
+
+const L = (v: number) => v.toLocaleString("fr-FR");
+
+/** Paramètres du calcul, lus dans le moteur : jamais recopiés à la main ici. */
+function Regles({ r, chargement }: { r?: ReglesFuel; chargement: boolean }) {
+  if (!r) return <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{chargement ? "Chargement des règles…" : "Règles en vigueur non disponibles (API à mettre à jour ou injoignable)."}</div>;
+  const lignes: Array<[string, string]> = [
+    ["Relevé de fin de période", `Le plus proche du dernier jour, entre ${r.fenetre_avant_j} jours avant et ${r.fenetre_apres_j} jours après`],
+    ["Plusieurs sources le même jour", r.ordre_sources.map((x, i) => `${i + 1}. ${x.libelle}`).join(" · ")],
+    ["Certification", `Écart d'au plus ${L(r.seuil_fixe_l)} L ou ${L(r.seuil_pct)} % de la théorique (le plus grand des deux)`],
+    ["Ticket validé, non clôturé", `Compté pendant ${r.ticket_valide_age_max_j} jours au plus, marqué « livraison non confirmée »`],
+    ["Ticket incohérent", `Refusé comme relevé si niveau avant + quantité ≠ niveau après (tolérance ${L(r.ticket_tolerance_l)} L ou ${L(r.ticket_tolerance_pct)} %) ; la quantité reste comptée`],
+    ["Régularisation", `Commentaire obligatoire au-delà de ${L(r.commentaire_regularisation_l)} L`],
+    ["Période sans relevé", `Alerte au-delà de ${r.alerte_periode_ouverte_j} jours`],
+  ];
+  return (
+    <dl style={{ margin: 0, display: "grid", gap: 8 }}>
+      {lignes.map(([k, v]) => (
+        <div key={k} style={{ display: "grid", gridTemplateColumns: "minmax(150px, 240px) 1fr", gap: 14, padding: "10px 14px", border: `1px solid ${FT.border}`, borderRadius: 12 }}>
+          <dt style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>{k}</dt><dd style={{ margin: 0, fontSize: 13, color: FT.textMid }}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** Même gabarit que la chaîne des données en tête de page : cartes numérotées reliées par des flèches. */
 function ImportSteps() {
@@ -238,13 +266,15 @@ function ImportSteps() {
 }
 
 export function DocumentationSheet() {
+  const q = useQuery({ queryKey: ["fuel-sources"], queryFn: getSourcesFuel, staleTime: 60_000 });
+  const regles = q.data?.regles;
   return (
     <div style={{ maxWidth: 1280, margin: "0 auto" }}>
       <style>{"@media (max-width: 900px){ .doc-flux{ flex-direction: column } .doc-flux .doc-pipe-fleche{ transform: rotate(90deg) } }"}</style>
       <div style={{ ...carte, padding: "16px 22px", marginBottom: 18, background: FT.headerGrad, color: FT.textOnDark, border: "none" }}>
         <div style={{ fontSize: 20, fontWeight: 800 }}>Documentation — Suivi Carburant</div>
         <div style={{ fontSize: 13, color: FT.textOnDarkSub, marginTop: 4 }}>
-          D'où viennent les données, comment EnerTrack les traite et où les retrouver. Règles en vigueur : bilan-v3-mvp.
+          D'où viennent les données, comment EnerTrack les traite et où les retrouver. Règles en vigueur : {regles?.version ?? (q.isLoading ? "…" : "non disponibles")}.
         </div>
       </div>
       <DocSources />
@@ -260,7 +290,10 @@ export function DocumentationSheet() {
       <Section n={4} title="Lire le statut d'un bilan" sub="Le statut indique le niveau de confiance de la valeur affichée.">
         <Statuses />
       </Section>
-      <Section n={5} title="Du fichier importé au résultat" sub="Ce qui se passe quand un fichier est importé dans la rubrique Configuration.">
+      <Section n={5} title="Règles et seuils en vigueur" sub="Valeurs lues directement dans le calcul.">
+        <Regles r={regles} chargement={q.isLoading} />
+      </Section>
+      <Section n={6} title="Du fichier importé au résultat" sub="Ce qui se passe quand un fichier est importé dans la rubrique Configuration.">
         <ImportSteps />
         <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 14, fontSize: 12.5, color: FT.textMid }}>
           <ArrowDown size={14} /> Retirer un fichier supprime ses données et recalcule les mois concernés.
