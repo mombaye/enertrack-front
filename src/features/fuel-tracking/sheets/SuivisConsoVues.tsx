@@ -862,10 +862,19 @@ const pastille = (a: Alerte) => a === "Conforme" ? { t: "Conforme", c: FT.green,
   : a === "Variation négative" ? { t: "⊖ Var. négative", c: FT.orange, b: FT.orangeL } : { t: "n.d.", c: FT.textSub, b: FT.cardAlt };
 function Pastille({ a }: { a: Alerte }) { const p = pastille(a); return <span style={{ padding: "1px 8px", borderRadius: 999, background: p.b, color: p.c, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{p.t}</span>; }
 
-/** A1 : même périmètre partout ; les sites de la clôture absents du tableau sont annoncés, pas oubliés. */
-const perimetreLib = (n: number, hors: number) => (hors > 0 ? `${(n + hors).toLocaleString("fr-FR")} sites, dont ${n.toLocaleString("fr-FR")} dans ce tableau et ${hors.toLocaleString("fr-FR")} hors tableau (GE mobiles, sites sortis du parc)` : `${n.toLocaleString("fr-FR")} sites`);
+/** A1 : même périmètre partout. */
+type PerimetreSites = VueEnsembleData["perimetre"];
+/** Nombre de sites du périmètre. Le total du tableau contient aussi les sites boostés, comptés à part : ne jamais lui ajouter les sites hors tableau. */
+export const nbSitesPerimetre = (total: number, p: PerimetreSites | undefined) => (p && p.hors_tableau > 0 ? p.sites : total);
+/** Le même périmètre, dit en toutes lettres : « 814 sites, dont 551 dans ce tableau et 263 … ». */
+export const perimetreLib = (total: number, p: PerimetreSites | undefined) => {
+  const n = (x: number) => x.toLocaleString("fr-FR");
+  if (!p || p.hors_tableau <= 0) return `${n(total)} sites`;
+  return `${n(p.sites)} sites, dont ${n(p.sites - p.hors_tableau)} dans ce tableau et ${n(p.hors_tableau)} ${p.hors_tableau_note}`
+    + (p.sites_boostes > 0 ? ` ; à part, ${n(p.sites_boostes)} site(s) boosté(s) par GE mobile` : "");
+};
 
-export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, horsTableau = 0 }: { rows: ConsoRow[]; seuils: Array<string | null | undefined>; onSite: (r: ConsoRow) => void; analyse?: boolean; horsTableau?: number }) {
+export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perimetre }: { rows: ConsoRow[]; seuils: Array<string | null | undefined>; onSite: (r: ConsoRow) => void; analyse?: boolean; perimetre?: PerimetreSites }) {
   const [OK, ok] = analyse ? ["Dans le seuil", "dans le seuil"] : ["Certifiés", "certifiés"];      // A1 : jamais « certifié » sur une période d'analyse
   const [filtre, setFiltre] = useState<string>("P1");
   const [q, setQ] = useState("");
@@ -996,7 +1005,7 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, horsTa
   const certLib = (a: Alerte) => iA > 0 ? "information, sans effet sur la certification" : analyse ? (a === "Conforme" ? "Écart dans le seuil" : a === "Variation négative" ? "Variation négative" : a === "En écart" ? "Écart hors seuil" : "Non mesurable ou non certifiable") : (a === "Conforme" ? "Certifié automatiquement" : a === "Variation négative" ? "Non certifié · var. négative" : a === "En écart" ? "Non certifié · écart hors seuil" : "Non calculable");
   return (
     <section aria-label="Synthèse des analyses" style={{ display: "grid", gap: 10 }}>
-      <div style={{ fontSize: 12.5, color: FT.textSub }}>{perimetreLib(rows.length, horsTableau)} · chaque analyse a son propre périmètre de sites calculables</div>
+      <div style={{ fontSize: 12.5, color: FT.textSub }}>{perimetreLib(rows.length, perimetre)} · chaque analyse a son propre périmètre de sites calculables</div>
       <div style={grid(260)}>
         {stats.map((s, i) => (
           <button key={s.num} type="button" aria-haspopup="dialog" onClick={() => { setSelA(s.id); setOuverte(true); }}
@@ -1189,7 +1198,7 @@ const MESURES: Array<{ k: string; lib: string; unite: string; get: (r: ConsoRow)
   { k: "ta", lib: "Target du mois", unite: "L", get: (r) => r.analyse_target?.target_mois_l },
 ];
 
-export function SyntheseInventaire({ rows, horsTableau = 0 }: { rows: ConsoRow[]; horsTableau?: number }) {
+export function SyntheseInventaire({ rows, perimetre }: { rows: ConsoRow[]; perimetre?: PerimetreSites }) {
   const [dim, setDim] = useState<Dim>("typologie_energie");
   const [moyenne, setMoyenne] = useState(false);
   const [tri, setTri] = useState<{ k: string; desc: boolean }>({ k: "sites", desc: true });
@@ -1223,7 +1232,7 @@ export function SyntheseInventaire({ rows, horsTableau = 0 }: { rows: ConsoRow[]
   return (
     <section aria-label="Synthèse par rubrique d'inventaire" style={{ display: "grid", gap: 10 }}>
       <div style={{ ...card, display: "grid", gap: 10 }}>
-        <Titre sub={`${perimetreLib(rows.length, horsTableau)} · période du tableau Suivis Consommations`}>Synthèse heures & consommations par rubrique d'inventaire</Titre>
+        <Titre sub={`${perimetreLib(rows.length, perimetre)} · période du tableau Suivis Consommations`}>Synthèse heures & consommations par rubrique d'inventaire</Titre>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 12px", borderRadius: 12, background: FT.slateL }}>
           <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: FT.textMid }}>Regrouper les sites par
             <select aria-label="Regrouper les sites par" value={dim} onChange={(e) => setDim(e.target.value as Dim)}

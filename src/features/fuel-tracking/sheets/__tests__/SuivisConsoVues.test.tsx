@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { drillSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, simuler, SyntheseAnalyses, SyntheseInventaire } from "../SuivisConsoVues";
+import { drillSites, FicheSite, nbSitesPerimetre, OngletAQualifier, OngletCertification, OngletRepartition, perimetreLib, simuler, SyntheseAnalyses, SyntheseInventaire } from "../SuivisConsoVues";
 import type { ConsoResponse, ConsoRow, DeclarationsCloture, DroitsFuel } from "@/services/fuelTracking";
 
 type A = "Conforme" | "En écart" | "Variation négative" | null;
@@ -133,11 +133,28 @@ describe("À qualifier", () => {
   });
 });
 
+const perimetre = (sites: number, hors: number, boostes: number) => ({ sites, calcules: 0, exclus: [], hors_tableau: hors,
+  hors_tableau_note: "sites ajoutés depuis la clôture de novembre", sites_boostes: boostes, chaine: 0, sans_cuve: 0, type: "MOIS" });
+
+describe("A1 : le nombre de sites est celui du périmètre", () => {
+  it("les sites boostés du tableau ne sont pas comptés deux fois (prod du 28/12 : 774 lignes, 263 ajoutés, 814 sites)", () => {
+    const p = perimetre(814, 263, 223);
+    expect(nbSitesPerimetre(774, p)).toBe(814);
+    expect(perimetreLib(774, p)).toBe("814 sites, dont 551 dans ce tableau et 263 sites ajoutés depuis la clôture de novembre ; à part, 223 site(s) boosté(s) par GE mobile");
+  });
+  it("filtre actif, ou période sans chaîne de stock : le total du tableau", () => {
+    expect(nbSitesPerimetre(12, perimetre(10, 0, 2))).toBe(12);
+    expect(perimetreLib(12, perimetre(10, 0, 2))).toBe("12 sites");
+    expect(nbSitesPerimetre(774, undefined)).toBe(774);
+    expect(perimetreLib(774, null)).toBe("774 sites");
+  });
+});
+
 describe("A1 : une période d'analyse n'est jamais dite « certifiée »", () => {
   const rows = [site("A", "Conforme", "Conforme", null, { theo: 1000, varia: 960 }), site("B", "En écart", null, null, { theo: 100, varia: 300 })];
   it("synthèse des analyses et onglet Certification", () => {
-    const { container, unmount } = render(<SyntheseAnalyses rows={rows} seuils={[]} analyse horsTableau={34} onSite={vi.fn()} />);
-    expect(container.textContent).toContain("36 sites, dont 2 dans ce tableau et 34 hors tableau");
+    const { container, unmount } = render(<SyntheseAnalyses rows={rows} seuils={[]} analyse perimetre={perimetre(36, 34, 0)} onSite={vi.fn()} />);
+    expect(container.textContent).toContain("36 sites, dont 2 dans ce tableau et 34 sites ajoutés");
     expect(container.textContent).not.toMatch(/certifiés/i);
     unmount();
     const d = { vue_ensemble: { certification: { type: "ANALYSE", sites: 36, certifies: null, pct_certifies: null, regle: "r", analyse: { mesurables: 2, dans_seuil: 1, hors_seuil: 1, non_mesurables: 3, non_calculables: 4, non_certifiables: 5 } } } } as unknown as ConsoResponse;

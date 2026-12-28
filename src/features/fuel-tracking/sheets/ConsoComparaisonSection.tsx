@@ -16,7 +16,7 @@ import { SectionTitle } from "./ConsoOverview";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
-import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
+import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { SiteDetailModal } from "./ControleCphSheet";
@@ -329,8 +329,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
     </label>
   );
 
-  // A1 : un seul périmètre ; les sites de la clôture absents du tableau sont comptés et annoncés dans chaque vue
-  const horsTableau = d?.vue_ensemble?.perimetre?.hors_tableau ?? 0;
+  // A1 : un seul périmètre, celui du serveur, compté et annoncé de la même façon dans chaque vue
+  const perimetre = d?.vue_ensemble?.perimetre;
   const enAnalyse = d?.vue_ensemble?.certification.type === "ANALYSE";
 
   if (q.isLoading) return <Skeleton h={420} />;
@@ -412,7 +412,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       <EnteteMaquette d={d} vue={vue} onVue={setVue} onglet={onglet} onOnglet={setOnglet}
         onglets={[["ensemble", "Vue d'ensemble", null],
                   ["certification", "Certification", d?.vue_ensemble && !enAnalyse ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
-                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? d.total + horsTableau : null],
+                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? nbSitesPerimetre(d.total, perimetre) : null],
                   ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
                   ["enoc", "Contrôle des données ENOC", null]]}
         periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
@@ -421,8 +421,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       {msg && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</div>}
 
       {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
-      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} analyse={enAnalyse} horsTableau={horsTableau} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
-      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} horsTableau={horsTableau} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} analyse={enAnalyse} perimetre={perimetre} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
+      {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} perimetre={perimetre} />}
       {/* Direction : le bloc « Synthèse conso fuel » (KpiSynthese) est retiré de cette vue à la demande du 22/12/2026. */}
       {vue === "direction" && <VueDirection d={d} liens={{ onAnalyse: () => setVue("analyses"), onDrill: setDrill,
                                                            onBilan: () => { setVue("analyste"); setOnglet("ensemble"); } }} />}
@@ -450,8 +450,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
 
       {/* Sites à traiter : tableau de tous les sites, avec ses filtres */}
       {vue === "analyste" && onglet === "sites" && <section aria-label="Sites" style={{ border: FT.borderCrisp, background: FT.card, borderRadius: 14, boxShadow: FT.shadow, overflow: "hidden" }}>
-        {horsTableau > 0 && <div role="note" style={{ padding: "8px 14px", fontSize: 12.5, color: FT.textMid, background: FT.cardAlt, borderBottom: `1px solid ${FT.border}` }}>
-          Périmètre : <b>{nf((d?.total ?? 0) + horsTableau)} sites</b>, dont {nf(d?.total ?? 0)} dans ce tableau et {nf(horsTableau)} {d?.vue_ensemble?.perimetre?.hors_tableau_note}.</div>}
+        {!!perimetre && perimetre.hors_tableau > 0 && <div role="note" style={{ padding: "8px 14px", fontSize: 12.5, color: FT.textMid, background: FT.cardAlt, borderBottom: `1px solid ${FT.border}` }}>
+          Périmètre : {perimetreLib(d?.total ?? 0, perimetre)}.</div>}
         {/* Barre de recherche et filtres simplifiée (22/12/2026) : recherche, statut, zone, type de site, un seul bouton Exporter. */}
         <div style={{ padding: "12px 14px", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", borderBottom: `1px solid ${FT.border}` }}>
           <label style={{ ...box, flex: "1 1 260px", height: 38, boxSizing: "border-box", background: FT.slateL, border: "1px solid transparent" }}>
