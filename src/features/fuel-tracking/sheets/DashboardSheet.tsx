@@ -14,7 +14,7 @@ import {
 } from "@/services/fuelTracking";
 import { ErrorState, Skeleton } from "../ui";
 import { FT } from "../theme";
-import { fmt, monthLabel } from "../helpers";
+import { fmt, monthLabel, totalOuPartiel } from "../helpers";
 import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
 import { Evolution } from "./VueEnsemble";
 import { useActualisation } from "@/components/ActualisationModal";
@@ -216,9 +216,10 @@ function chiffres(d: Donnees) {
   const ve = d.bilan?.vue_ensemble ?? null;
   const ind = (c: string) => ve?.indicateurs.find((i) => i.cle === c)?.valeur ?? null;
   const conso = v("estimation_conso_mois_l"), prec = v("estimation_conso_prec_l");
+  const consoC = totalOuPartiel(k.estimation_conso_mois_l), stockC = totalOuPartiel(k.estimation_stock_fin_l);
   return {
-    ve, conso, prec, savings: conso != null && prec != null ? prec - conso : null,
-    stockFin: v("estimation_stock_fin_l") ?? ind("stock_fin_l"),
+    consoC, stockC, ve, conso, prec, savings: conso != null && prec != null ? prec - conso : null,
+    stockFin: stockC.valeur ?? ind("stock_fin_l"),
     livr: v("estimation_livraison_l") ?? ind("livraisons_l"),
     vol: v("vol_probable_l") ?? ind("vol_probable_l"),
     cert: ve?.certification ?? null,
@@ -282,9 +283,9 @@ function TableauDeBord({ d }: { d: Donnees }) {
     <>
       {/* 1. Les chiffres du mois */}
       <div style={grille4}>
-        <Kpi label="Consommation du mois" valeur={L(c.conso)} chargement={d.bilanLoading}
-          sous={c.savings == null ? "estimation de la clôture" : `${c.savings >= 0 ? "Savings" : "Hausse"} : ${L(Math.abs(c.savings))} vs mois précédent`} />
-        <Kpi label="Stock fin de mois" valeur={L(c.stockFin)} sous="estimé, toutes cuves" chargement={d.bilanLoading} />
+        <Kpi label="Consommation du mois" valeur={L(c.consoC.valeur)} chargement={d.bilanLoading}
+          sous={c.consoC.note ?? (c.savings == null ? "estimation de la clôture" : `${c.savings >= 0 ? "Savings" : "Hausse"} : ${L(Math.abs(c.savings))} vs mois précédent`)} />
+        <Kpi label="Stock fin de mois" valeur={L(c.stockFin)} sous={c.stockC.note ?? "estimé, toutes cuves"} chargement={d.bilanLoading} />
         <Kpi label="Livraisons du mois" valeur={L(c.livr)} sous="EYDON, cartes TOTAL et ajouts" chargement={d.bilanLoading} />
         <Kpi label="Pertes à instruire" valeur={L(c.vol)} sous="quantité probablement volée" ton={FT.red} chargement={d.bilanLoading} />
       </div>

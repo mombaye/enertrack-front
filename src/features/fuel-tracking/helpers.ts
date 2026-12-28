@@ -18,3 +18,10 @@ export const STOCK_FILL_CRITICAL = 15; // % — en dessous : cuve critique
 export const STOCK_FILL_WARNING = 40;  // % — en dessous : alerte
 export const STOCK_AGING_DAYS = 7;     // jours — au-delà : relevé qui vieillit
 export const STOCK_STALE_DAYS = 15;    // jours — au-delà : relevé considéré périmé
+
+/** Valeur d'une carte du mois : le total ; à défaut (des sites ne sont pas calculables), la somme partielle, toujours dite partielle. */
+export function totalOuPartiel(l?: { valeur?: number | null; partiel_l?: number | null; sites_nd?: number | null } | null): { valeur: number | null; note: string | null } {
+  if (!l || l.valeur != null || l.partiel_l == null) return { valeur: l?.valeur ?? null, note: null };
+  const n = l.sites_nd ?? 0;
+  return { valeur: l.partiel_l, note: `Total partiel : ${n.toLocaleString("fr-FR")} site${n > 1 ? "s" : ""} non calculable${n > 1 ? "s" : ""}, non compté${n > 1 ? "s" : ""}` };
+}

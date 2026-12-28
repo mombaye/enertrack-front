@@ -8,6 +8,7 @@ import type { ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel,
 import { envoyerCloture, exporterClotureErp, getChaineComptable, getCloture, telechargerClotureFinance } from "@/services/fuelTracking";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
+import { totalOuPartiel } from "../helpers";
 import { ChaineBadge, type Chaine } from "./ChaineBadge";
 import { EtapesCloture, Fleche } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
@@ -1273,7 +1274,8 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
   const ind = (c: string) => vue?.indicateurs.find((i) => i.cle === c)?.valeur ?? null;
   const cert = vue?.certification;
   const conso = v("estimation_conso_mois_l"), prec = v("estimation_conso_prec_l");
-  const stockFin = v("estimation_stock_fin_l") ?? ind("stock_fin_l");
+  const consoC = totalOuPartiel(k.estimation_conso_mois_l), stockC = totalOuPartiel(k.estimation_stock_fin_l);   // cartes : total, sinon partiel signalé
+  const stockFin = v("estimation_stock_fin_l") ?? (stockC.note ? null : ind("stock_fin_l"));
   const livr = v("estimation_livraison_l") ?? ind("livraisons_l");
   const vol = v("vol_probable_l") ?? ind("vol_probable_l");
   const mois = moisLib(vue?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
@@ -1348,8 +1350,8 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
         <button type="button" onClick={() => window.print()} style={pill(false)}>Rapport PDF</button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
-        {([[enAnalyse ? "Consommation de la période" : "Consommation du mois", conso, conso != null && prec != null ? `Savings : ${fr(prec - conso)} vs mois précédent` : null, FT.navy],
-           [enAnalyse ? `Stock au ${jourFin}` : clotureImportee ? "Stock fin de mois" : "Stock fin de mois (estimé)", stockFin, `valeur : ${p ? F(stockFin) : "saisir le prix du litre ci-dessous"}`, FT.navy],
+        {([[enAnalyse ? "Consommation de la période" : "Consommation du mois", consoC.valeur, consoC.note ?? (conso != null && prec != null ? `Savings : ${fr(prec - conso)} vs mois précédent` : null), FT.navy],
+           [enAnalyse ? `Stock au ${jourFin}` : clotureImportee ? "Stock fin de mois" : "Stock fin de mois (estimé)", stockC.note ? stockC.valeur : stockFin, stockC.note ?? `valeur : ${p ? F(stockFin) : "saisir le prix du litre ci-dessous"}`, FT.navy],
            [enAnalyse ? "Livraisons de la période" : "Livraisons du mois", livr, "EYDON, cartes TOTAL et ajouts", FT.navy],
            ["Pertes à instruire", vol, "vols déclarés, pas encore validés", FT.red]] as Array<[string, number | null, string | null, string]>).map(([l, val, sub, c]) => (
           <div key={l} style={{ border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "20px 22px" }}>
