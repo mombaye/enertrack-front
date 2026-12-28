@@ -2443,8 +2443,13 @@ export type ConsoInventaire = { region: string | null; latitude: number | null; 
   base_ge_fichier?: string | null };
 /** Bloc « DONNÉES DE RAVITAILLEMENT » : les 6 totaux viennent d'ENOC, sur la plage « Date de Relevé Initiale » → « Date de Relevé
  *  Finale » de la ligne du fichier du site (debut / fin). null = pas de dates de fichier pour ce site (jamais 0 par défaut). */
+/** Vol, perte ou écart de stock déclaré dans ENOC (codes VOL-… / PER-…). compte = false : doublon ou mois à préciser (motif). */
+export type DeclarationPerteEnoc = { code: string; nature: string; litres: number; cle: "vole_l" | "fuite_l"; compte: boolean; motif: string | null;
+  mois: string | null; auteur: string | null; saisie_le: string | null; commentaire: string | null; fichier: string | null };
 export type ConsoRavitaillement = { eydon_l: number | null; carte_total_l: number | null; ajout_l: number | null; retrait_l: number | null;
   vole_l: number | null; fuite_l: number | null; vole_closing_l?: number | null; vidange_closing_l?: number | null; vole_retenu_l?: number | null; vidange_retenu_l?: number | null;
+  /** Déclarations ENOC de la période. active : règle de déduction activée ; comptees : déduites de la variation de stock du site. */
+  declarations_enoc?: { active: boolean; comptees: boolean; litres_comptes: number; lignes: DeclarationPerteEnoc[] };
   pertes_source?: string | null; nb_mouvements_enoc: number | null; source: string | null; debut: string | null; fin: string | null;
   /** « Date de Relevé Finale » lue telle quelle dans la ligne du fichier de clôture (contrôle) ; null si absente du fichier. */
   date_finale_fichier?: string | null;

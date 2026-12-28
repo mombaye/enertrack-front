@@ -848,16 +848,38 @@ const enoc = (v: (r: ConsoRow) => number | null | undefined, col?: string) => (r
 };
 // Total QTE volée / vidangée : lues telles quelles sur la ligne du fichier de closing de la période ; ce sont elles qui entrent
 // dans la variation de stock. Période personnalisée (aucun bilan) : déclarations ENOC de la période (le fichier n'a que des totaux mensuels).
-const closing = (v: (r: ConsoRow) => number | null | undefined, champ: string, quoi: string) => (r: ConsoRow) => {
+/** Déclarations ENOC (VOL-… / PER-…) d'une colonne : détail au survol, et repère quand elles ne sont pas dans le chiffre affiché. */
+export function declarationsEnoc(r: ConsoRow, cle: "vole_l" | "fuite_l") {
+  const d = r.ravitaillement?.declarations_enoc;
+  const lignes = (d?.lignes ?? []).filter((l) => l.cle === cle);
+  if (!d || !lignes.length) return null;
+  const compte = (l: (typeof lignes)[number]) => d.comptees && l.compte;
+  const hors = lignes.filter((l) => !compte(l));
+  const pourquoi = (l: (typeof lignes)[number]) => compte(l) ? "déduite de la variation"
+    : l.motif ?? (d.active ? "non déduite : pertes de cette période lues dans le fichier de closing"
+      : "non déduite : règle en attente de l'accord du Fuel Manager");
+  const detail = lignes.map((l) => `• ${l.code} — ${l.nature} — ${l.litres.toLocaleString("fr-FR")} L — ${l.mois ? `mois ${l.mois.slice(5)}/${l.mois.slice(0, 4)}` : "mois à préciser"}`
+    + `${l.auteur ? ` — ${l.auteur}` : ""}${l.saisie_le ? `, saisie le ${fr(l.saisie_le)}` : ""}${l.commentaire ? ` — « ${l.commentaire} »` : ""} (${pourquoi(l)})`).join("\n");
+  return { detail: `\nDéclarations ENOC du site :\n${detail}`, litresHors: hors.reduce((s, l) => s + l.litres, 0), nbHors: hors.length };
+}
+const closing = (v: (r: ConsoRow) => number | null | undefined, champ: string, quoi: string, cle: "vole_l" | "fuite_l") => (r: ConsoRow) => {
   const x = v(r);
+  const decl = declarationsEnoc(r, cle);
+  const cellule = (titre: string) => <span title={titre + (decl?.detail ?? "")}>{num(x)}
+    {decl && decl.nbHors > 0 && <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#8A5A00", whiteSpace: "nowrap" }}>
+      ENOC : {decl.litresHors.toLocaleString("fr-FR")} L non déduits</span>}</span>;
   const per = r.ravitaillement?.debut && r.ravitaillement?.fin ? ` (période du ${fr(r.ravitaillement.debut)} au ${fr(r.ravitaillement.fin)})` : "";
   if (r.periode_personnalisee) {
-    return <span title={x === null || x === undefined ? "Source : ENOC — pas de dates de relevé pour ce site : non calculé"
-      : `Source : ENOC — ${quoi} déclarés dans ENOC${per}. Période personnalisée : le fichier de closing n'a que des totaux mensuels.`}>{num(x)}</span>;
+    return cellule(x === null || x === undefined ? "Source : ENOC — pas de dates de relevé pour ce site : non calculé"
+      : `Source : ENOC — ${quoi} déclarés dans ENOC${per}. Période personnalisée : le fichier de closing n'a que des totaux mensuels.`);
   }
-  return <span title={x === null || x === undefined
+  if (r.ravitaillement?.pertes_source?.startsWith("ENOC")) {
+    return cellule(x === null || x === undefined ? "Source : ENOC (mois sans fichier de closing) — pas de dates de relevé pour ce site : non calculé"
+      : `Source : ENOC — ${quoi} enregistrés dans ENOC${per}. Mois sans fichier de closing : valeur utilisée dans la variation de stock.`);
+  }
+  return cellule(x === null || x === undefined
     ? `Source : fichier de closing — « ${champ} » vide, ou site absent du fichier pour cette période : non renseigné (pas 0), variation de stock non calculée`
-    : `Source : fichier de closing — colonne « ${champ} » de la ligne du site${per}. Valeur utilisée dans la variation de stock (vols / vidanges ENOC mis de côté).`}>{num(x)}</span>;
+    : `Source : fichier de closing — colonne « ${champ} » de la ligne du site${per}. Valeur utilisée dans la variation de stock (vols / vidanges ENOC mis de côté).`);
 };
 const RAVITAILLEMENT: Col[] = [
   { h: "Total Livraison Fuel EYDON", w: 105, f: "ravitaillement.eydon_l", tot: ["ravitaillement", "eydon_l"], render: enoc((r) => r.ravitaillement?.eydon_l, "eydon_l") },
@@ -865,9 +887,9 @@ const RAVITAILLEMENT: Col[] = [
   { h: "Total Ajout", w: 90, f: "ravitaillement.ajout_l", tot: ["ravitaillement", "ajout_l"], render: enoc((r) => r.ravitaillement?.ajout_l) },
   { h: "Total Retrait", w: 90, f: "ravitaillement.retrait_l", tot: ["ravitaillement", "retrait_l"], render: enoc((r) => r.ravitaillement?.retrait_l) },
   { h: "Total QTE volée déclarée", w: 100, f: "ravitaillement.vole_retenu_l", tot: ["ravitaillement", "vole_retenu_l"],
-    render: closing((r) => r.ravitaillement?.vole_retenu_l, "Qté volée", "vols") },
+    render: closing((r) => r.ravitaillement?.vole_retenu_l, "Qté volée", "vols", "vole_l") },
   { h: "Total QTE vidangée / Fuite / Ecart de Stock", w: 120, f: "ravitaillement.vidange_retenu_l", tot: ["ravitaillement", "vidange_retenu_l"],
-    render: closing((r) => r.ravitaillement?.vidange_retenu_l, "Qté vidangée / Fuite / Écart de stock", "vidanges / fuites") },
+    render: closing((r) => r.ravitaillement?.vidange_retenu_l, "Qté vidangée / Fuite / Écart de stock", "vidanges / fuites / écarts", "fuite_l") },
 ];
 
 // Index compteur panel GE : figé quand la carte panel est en perte de communication (dernière mesure avant le jour du relevé) —
