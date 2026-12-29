@@ -3033,6 +3033,23 @@ export async function getSourcesFuel() {
   return data;
 }
 
+// ─── Lot 2 de l'audit du 29/12/2026 : état du Fuel et contrôle quotidien ───
+export type ResponsableFuel = "IT" | "ENERGY_DESK" | "FUEL_MANAGER";
+export type ProblemeFuel = { cle: string; groupe: ResponsableFuel; titre: string; detail: string | null; action: string | null; nb: number | null; sites: string[];
+  depuis: string; signale_le: string | null; /** contrôle impossible ce matin : le point reste ouvert */ non_verifie: boolean };
+export type EtatFuel = {
+  genere_le: string; mois: string | null; mois_libelle: string;
+  calcul: { statut: "OK" | "EN_COURS" | "INCOMPLET" | "ECHEC" | "EN_RETARD" | "JAMAIS" | "ATTENDU" | "SANS_DEMARRAGE"; le: string | null; motif: string | null; reprise_le: string | null };
+  sources: Array<{ cle: string; libelle: string; a_jour: boolean; dernier_succes: string | null; planification: string }>;
+  envoi: { autorise: boolean; blocages: string[]; possible_le: string | null };
+  mail: { pret: boolean; motif: string | null; actif: boolean;
+    groupes: Array<{ code: ResponsableFuel; libelle: string; destinataires: number; statut: string | null; motif: string | null }> };
+  controle: { le: string | null; prochain_le: string; en_retard: boolean; problemes: ProblemeFuel[]; regles: Array<{ cle: string; titre: string }>; avertissements: string[] } };
+export async function getEtatFuel() {
+  const { data } = await api.get<EtatFuel>(`${BASE}/etat/`);
+  return data;
+}
+
 // ─── Suivis Stock — projection et sites à risque (process du classeur « Projection Stock & Sites a risque v5 ») ───
 export type ProjectionParametres = {
   seuil_jours: number; seuil_min_l: number; delai_j: number; commande_max_j: number; fraicheur_j: number;
