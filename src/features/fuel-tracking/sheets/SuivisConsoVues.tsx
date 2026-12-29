@@ -107,7 +107,7 @@ export function valeursSite(r: ConsoRow) {
   const borneEstimee = !!mu && mu.conso_l != null && !!mu.borne_estimee;
   return {
     borneEstimee, theo, retenue, brute, regul, pertesQ, pertesP, ecart, nonMesurable, estimee: !!mu?.conso_estimee, estimeeLib: estimeeLib(mu, retenue, theo, regul), nonCertifiable: !!mu?.mesurable && !!mu.non_certifiable,
-    seuil: av?.certification?.seuil_l ?? (mu ? seuilUnique(theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
+    seuil: av?.certification?.seuil_l ?? (mu ? seuilUnique(mu.theorique_comparee_l ?? theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
     region: r.inventaire?.region ?? r.zone ?? null, typeGe: et?.type_ge ?? r.modele_ge ?? null, kw: et?.prp_kw?.[0] ?? null,
     heures: et?.tm_retenu_h ?? r.cph?.runtime_h ?? null, srcH: et?.tm_source ?? r.cph?.runtime_source ?? null, cph: et?.cph_l_h ?? r.cph?.cph_l_h ?? null,
   };
@@ -950,7 +950,7 @@ const verdictStock = (r: ConsoRow): Alerte => {
   const av = r.analyse_variation, mu = r.moteur;
   if (!mu) return av?.alerte;
   if (mu.type === "ANALYSE") {                    // règle § 15.3, jamais le seuil choisi dans le tableau détaillé
-    const s = seuilUnique(av?.conso_theorique_retenue_l ?? mu.conso_theorique_l);
+    const s = seuilUnique(mu.theorique_comparee_l ?? av?.conso_theorique_retenue_l ?? mu.conso_theorique_l);
     return mu.mesurable && !mu.non_certifiable && mu.ecart_l != null && s != null ? (Math.abs(mu.ecart_l) <= s ? "Conforme" : "En écart") : null;
   }
   return av?.certification?.statut === "CERTIFIE" ? "Conforme" : av?.certification?.statut === "NON_CERTIFIE" ? "En écart" : null;
@@ -959,7 +959,7 @@ const detailStock = (r: ConsoRow) => {
   const av = r.analyse_variation, c = av?.certification;
   if (!r.moteur || !c) return av?.alerte_detail ?? av?.alerte_motif;
   const lu = r.moteur.type === "ANALYSE" ? verdictStock(r) : null;
-  if (lu) return `${lu === "Conforme" ? "Écart dans le seuil" : "Écart hors seuil"} · écart ${signe(-r.moteur.ecart_l!)} · seuil ${fr(seuilUnique(av?.conso_theorique_retenue_l ?? r.moteur.conso_theorique_l))}`;
+  if (lu) return `${lu === "Conforme" ? "Écart dans le seuil" : "Écart hors seuil"} · écart ${signe(-r.moteur.ecart_l!)} · seuil ${fr(seuilUnique(r.moteur.theorique_comparee_l ?? av?.conso_theorique_retenue_l ?? r.moteur.conso_theorique_l))}`;
   return [c.libelle, c.motif && c.motif !== c.libelle ? c.motif : null, r.moteur.mesurable && r.moteur.ecart_l != null ? `écart ${signe(-r.moteur.ecart_l)}` : null].filter(Boolean).join(" · ");
 };
 const ANALYSES: Array<{ num: number; id: string; titre: string; q: string; get: (r: ConsoRow) => Alerte; detail: (r: ConsoRow) => string | null | undefined; cols: Col[] }> = [

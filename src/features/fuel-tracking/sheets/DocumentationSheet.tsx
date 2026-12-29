@@ -89,7 +89,7 @@ function FlowOverview() {
         <Node icon={<Upload />} title="Import (rubrique Configuration)" lines={["Format détecté automatiquement", "Mois déclaré + contrôle des dates", "Doublons refusés, fichier retirable"]} />
         <Node icon={<Gauge />} title="Choix des stocks" lines={["Départ : stock figé du mois précédent", "Fin : relevé le plus proche du dernier jour (voir section 2)", "Sans relevé : stock estimé, jamais certifié"]} />
         <Node icon={<Calculator />} title="Bilan de stock par site" lines={["Formule unique (voir section 3)", "Le même calcul alimente tous les écrans", "Chaque mouvement porte son numéro de demande ENOC"]} />
-        <Node icon={<Cpu />} title="Références de contrôle" lines={["Conso théorique : heures GE × CPH, jour par jour", "Conso instrumentée Snowflake (contrôle)", "Contrôle des données ENOC : anomalies à corriger"]} />
+        <Node icon={<Cpu />} title="Références de contrôle" lines={["Conso théorique : heures de marche × CPH retenus, la même dans Suivi Conso Fuel et Contrôle CPH", "Abaque jour par jour : contrôle, dans la fiche du site", "Conso instrumentée Snowflake (contrôle)", "Contrôle des données ENOC : anomalies à corriger"]} />
       </Column>
       <Fleche etat="ok" />
       <Column n={3} label="Sorties (écrans)">

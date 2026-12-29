@@ -340,7 +340,7 @@ export default function FuelTrackingPage() {
 
         {activeTab === "CPH" && (
           <div className="ft-fade">
-            <ControleCphSheet sources={sources} onActualiser={() => { consommationQ.refetch(); qc.invalidateQueries(); }} actualisation={consommationQ.isFetching} />
+            <ControleCphSheet sources={sources} onSuiviConso={(p) => { choisirPeriode(p); setActiveTab("CONSOMMATION"); }} onActualiser={() => { consommationQ.refetch(); qc.invalidateQueries(); }} actualisation={consommationQ.isFetching} />
           </div>
         )}
 

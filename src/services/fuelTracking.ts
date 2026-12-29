@@ -560,11 +560,13 @@ export type CphReconciliation = {
   retraits_l: number | null;
   vols_l: number | null;
   vidanges_l: number | null;
-  livraisons_statut: "LIVRAISONS_ENOC_A_CONTROLER" | "LIVRAISONS_ENOC_RACCORDEES";
+  /** null : site absent de Suivi Conso Fuel, rien à contrôler. */
+  livraisons_statut: "LIVRAISONS_ENOC_A_CONTROLER" | "LIVRAISONS_ENOC_RACCORDEES" | null;
   observation_status: string | null;
   import_file: string | null;
   conso_theorique_l: number | null;
-  jours_conso_calculee: number;
+  /** null : couverture des heures inconnue. */
+  jours_conso_calculee: number | null;
   jours_observation: number;
   conso_stock_l: number | null;
   ecart_l: number | null;
@@ -573,9 +575,32 @@ export type CphReconciliation = {
   motifs: string[];
   certification?: Certification | null;
   statut_ancien?: CphAncienStatus | null;
+  /** Heures de marche de la fenêtre comparée (null si un jour manque). */
+  heures_h?: number | null;
+  /** CONSO_RETENUE : conso réelle, théorique, heures et CPH de Suivi Conso Fuel (29/12/2026) ; STOCK_CPH : bilan de stock du moteur CPH. */
+  source_comparaison?: "CONSO_RETENUE" | "STOCK_CPH";
+  heures_source?: string | null;
+  heures_comparees_h?: number | null;
+  cph_l_h?: number | null;
+  /** Les deux termes de l'écart : conso hors régularisation, théorique ramenée à tous les jours de la période. */
+  conso_comparee_l?: number | null;
+  theorique_comparee_l?: number | null;
+  /** Conso ou borne estimée : le chiffre est montré, sans écart ni verdict. */
+  conso_estimee?: boolean;
+  borne_estimee?: boolean;
+  conso_motif?: string | null;
+  theorique_motif?: string | null;
+  stock_initial_statut?: string | null;
+  stock_final_statut?: string | null;
+  /** Régularisation d'un mois déjà envoyé, comptée dans la conso de Suivi Conso Fuel mais hors de l'écart. */
+  regularisation_l?: number | null;
 };
 
 export type CphSiteRow = {
+  /** Groupe du site ; null = hors calcul (sans GE). */
+  controle?: CphGroupe | null;
+  cph_reel_l_h?: number | null;
+  cph_reel_motif?: string | null;
   site_id: string;
   site_name: string | null;
   country: string | null;
@@ -731,7 +756,29 @@ export type CphSiteDetail = CphSiteRow & {
   daily: CphDay[];
 };
 
+/** Lecture simple du Contrôle CPH (29/12/2026) : chaque site avec GE est dans un seul groupe. */
+export type CphGroupe = "SURCONSO" | "SOUS_CONSO" | "BILAN_A_QUALIFIER" | "DANS_SEUIL" | "NON_CONTROLE";
+/** Totaux des seuls sites comparés au stock ; null si aucun ne l'est (jamais 0). */
+export type CphControle = {
+  sites_compares: number;
+  sites_non_controles: number;
+  conso_stock_l: number | null;
+  conso_theorique_l: number | null;
+  ecart_l: number | null;
+  ecart_pct: number | null;
+  heures_h: number | null;
+  sites_cph?: number;
+  /** Part des sites affichés (mêmes filtres) qui ont un verdict. */
+  part_controlee_pct?: number | null;
+  /** Conso réelle ÷ heures de marche. */
+  cph_reel_l_h: number | null;
+  cph_theorique_l_h: number | null;
+  cph_ecart_pct: number | null;
+  groupes: Record<CphGroupe, { sites: number; ecart_l: number | null }>;
+};
+
 export type CphSynthesis = {
+  controle?: CphControle;
   /** Sites avec GE confirmé (base de tous les indicateurs CPH). */
   sites: number;
   sites_total?: number;
@@ -826,7 +873,7 @@ export type CphMeta = {
 export type CphPeriodResponse = {
   cible_verdict?: CphCibleVerdict;
   /** Lot R3 § 3.3 : base de comparaison — conso retenue de Suivis Consommations (mois entier) ou bilan de stock CPH (période libre). */
-  comparaison?: { source: "CONSO_RETENUE" | "STOCK_CPH"; libelle: string; motif: string | null } | null;
+  comparaison?: { source: "CONSO_RETENUE" | "STOCK_CPH"; libelle: string; motif: string | null; bilans_terrain?: boolean; /** Sites dont un relevé ENOC est encore lu en tâche de fond. */ sources_en_attente?: number } | null;
   perimetre_ge?: PerimetreGe;
   start: string;
   end: string;
@@ -865,6 +912,8 @@ export type CphFilters = {
   diag?: string;
   perimetre?: string;
   hors_referentiel?: string;
+  controle?: CphGroupe;
+  tri?: "priorite";
 };
 
 export async function getCphPeriod(params: CphFilters & { page?: number; limit?: number }) {

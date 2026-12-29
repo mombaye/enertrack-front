@@ -646,7 +646,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
         <BalanceDetailModal id={detail.row.stock.bilan_id} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
       )}
       {detail && per && detail.tab === "cph" && (
-        <RegleCph.Provider value={{ unique: d?.vue_ensemble?.certification.type === "MOIS", analyse: mu && d?.vue_ensemble?.certification.type !== "MOIS" }}>
+        <RegleCph.Provider value={{ unique: ["MOIS", "MOIS_MULTIPLES"].includes(d?.vue_ensemble?.certification.type ?? ""), analyse: d?.vue_ensemble?.certification.type === "ANALYSE" }}>
           <SiteDetailModal siteId={detail.row.site_id} start={per.debut} end={per.fin} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
         </RegleCph.Provider>
       )}

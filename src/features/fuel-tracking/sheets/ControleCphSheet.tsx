@@ -4,7 +4,7 @@
 // backend (fuel_tracking/services/cph_engine.py) : cet écran n'affiche que des
 // valeurs traçables, une valeur absente reste « — » avec son motif.
 
-import { createContext, Fragment, useContext, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, CalendarRange, CheckCircle2, ChevronRight, Columns3, Download, FileUp, Fuel, Gauge, HelpCircle, Info, ListChecks, Scale, Search, SlidersHorizontal, XCircle } from "lucide-react";
 
@@ -22,7 +22,9 @@ import {
   validateCphMapping,
   type CphAbaqueImportResult,
   type CphFilters,
+  type CphGroupe,
   type CphMeta,
+  type CphPeriodResponse,
   type CphObservationImportResult,
   type CphReconciliation,
   type CphReconciliationStatus,
@@ -104,6 +106,12 @@ const HELP: Record<string, string> = {
   puissance: GLOSSARY.puissance,
   courbe: "mapping_status (correspondance libellé GE Base GE + kVA → courbe de l'abaque PRP 50 Hz) : appliquée si AUTO_VALIDE_COMPATIBLE (candidat unique, score ≥ 70 %, sans contradiction) ou VALIDE_MANUELLEMENT. Le second badge est curve_source_status (VALIDE_CONSTRUCTEUR, HISTORIQUE_A_VALIDER, ARCHIVE, DISTRIBUTEUR), jamais modifié par le mapping.",
   cph: `${GLOSSARY.cph} ${GLOSSARY.charge} Une charge < 50 % est une extrapolation mathématique. Moyenne pondérée par le runtime.`,
+  cphReel: "CPH réel (L/h) = conso réelle ÷ heures de marche, sur la même période. À comparer au CPH attendu. Affiché seulement pour un site qui a un verdict ; il ne change aucun verdict.",
+  suiviConsoReelle: "Conso réelle (L) : la conso retenue de Suivi Conso Fuel (stock de départ + entrées − sorties − stock de fin). Même chiffre sur les deux écrans. « Estimée » : pas de relevé réel, donc ni écart ni verdict.",
+  suiviConsoAttendue: "Conso attendue (L) : la conso théorique de Suivi Conso Fuel = heures de marche × CPH. Même chiffre sur les deux écrans. Quand des jours d'heures ne sont pas encore reçus, elle est ramenée à toute la période pour calculer l'écart : ce chiffre est écrit en dessous.",
+  suiviHeures: "Heures de marche du GE retenues par Suivi Conso Fuel, avec leur source.",
+  suiviCph: "CPH attendu (L/h) : le CPH retenu par Suivi Conso Fuel. En dessous, le CPH de l'abaque : la courbe du GE à la charge observée, calculée jour par jour.",
+  suiviEcart: "Écart (L) = conso réelle − conso attendue, sur tous les jours de la période et sans la régularisation d'un mois déjà envoyé. + : le GE a consommé plus que prévu. Suivi Conso Fuel affiche le même écart avec le signe inverse (théorique − réelle).",
   conso: "Consommation théorique (L) = Σ runtime GE (h) × CPH (L/h) sur chaque jour de la plage. Affichée uniquement si TOUS les jours sont calculés ; sinon la somme partielle est indiquée à part.",
   stock: "Stocks et mouvements (L) issus du fichier d'observation standard. Une cellule vide reste vide, jamais 0.",
   livraisons: "Livraisons ENOC (L). Tant que la source ENOC réelle n'est pas raccordée, elles restent « à contrôler » et bloquent le rapprochement.",
@@ -111,7 +119,27 @@ const HELP: Record<string, string> = {
   ecart: "Écart (L) = consommation stock − consommation théorique ; écart (%) = 100 × écart ÷ consommation théorique.",
   statut: "Certifié si |écart| ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, si stock / théorique est entre 0,5 et 1,5 ; Non certifié sinon. Données incomplètes / CPH non calculé si un élément manque.",
   statutUnique: "Statut des bilans terrain du mois, le même que Suivi Conso Fuel : certifié si |écart| ≤ max(50 L ; 5 % de la théorique) entre deux relevés réels, sans autre condition. Données incomplètes : relevé de fin absent, borne ou livraison estimée.",
-  statutAnalyse: "Période libre, pour information : écart dans le seuil si |écart| ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, si stock / théorique est entre 0,5 et 1,5. La certification se fait sur un mois entier.",
+  statutAnalyse: "Période libre, pour information : écart dans le seuil si |écart| ≤ max(50 L ; 5 % de la théorique). La certification se fait sur un mois entier.",
+};
+
+/** Le moteur CPH écrit ses motifs avec des codes (« RUNTIME_ABSENT (30 j) : DSE… ») : traduits avant affichage. */
+const enClair = (x: string | null | undefined) => x?.replace(/\b[A-Z]+(?:_[A-Z]+)+\b/g, (c) => DAY_STATUS_LABELS[c] ?? (RUNTIME_SOURCE_LABELS as Record<string, string>)[c] ?? c) ?? null;
+const majuscule = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+const minuscule = (x: string) => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x);   // « CPH incomplet » reste tel quel
+/** « 29/31 j » : jours d'heures de marche reçus dans la période. */
+const joursRecus = (r: CphReconciliation) => (r.jours_conso_calculee == null ? null : `${r.jours_conso_calculee}/${r.jours_observation} j`);
+const estSuiviConso = (rec: CphReconciliation | null | undefined) => rec?.source_comparaison === "CONSO_RETENUE";
+/** Litres attendus qui font l'écart : la théorique ramenée à tous les jours, sinon celle affichée. */
+const attendueComparee = (rec: CphReconciliation) => (estSuiviConso(rec) ? rec.theorique_comparee_l ?? null : rec.conso_theorique_l);
+/** Sous la conso réelle : ce qui la distingue du terme de l'écart (estimée, régularisation comprise). */
+const noteReelle = (rec: CphReconciliation) => (rec.borne_estimee ? "borne estimée" : rec.conso_estimee ? "estimée"
+  : rec.regularisation_l ? `dont régularisation ${signe(rec.regularisation_l, 0, " L")}, hors de l'écart` : null);
+/** Sous la conso attendue : la base de l'écart, quand elle diffère du chiffre affiché. */
+const noteAttendue = (rec: CphReconciliation) => {
+  const c = attendueComparee(rec);
+  if (c == null || rec.ecart_l == null || (rec.conso_theorique_l != null && Math.abs(c - rec.conso_theorique_l) < 1)) return null;
+  return rec.conso_theorique_l != null && rec.jours_conso_calculee != null && rec.jours_conso_calculee < rec.jours_observation
+    ? `ramenée à ${rec.jours_observation} j : ${nf(c, 0, " L")}` : `base de l'écart : ${nf(c, 0, " L")}`;
 };
 
 // ─── Petits composants ───────────────────────────────────────────────────────
@@ -120,6 +148,9 @@ function nf(value: number | null | undefined, digits = 1, suffix = "") {
   if (value === null || value === undefined) return null;
   return `${value.toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}${suffix}`;
 }
+
+/** Écart avec son signe : + le GE a consommé plus que prévu, − moins que prévu. */
+const signe = (v: number, digits = 0, suffix = "") => { const n = Number(v.toFixed(digits)) || 0; return `${n > 0 ? "+" : ""}${nf(n, digits, suffix)}`; };   // « || 0 » : jamais « -0 »
 
 /** Valeur numérique honnête : null → « — » avec motif, 0 reste 0. */
 type NumProps = { value: number | null | undefined; digits?: number; suffix?: string; reason?: string | null };
@@ -174,11 +205,10 @@ function isoDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function defaultPeriod() {
-  const end = new Date();
-  end.setDate(end.getDate() - 1);
-  const start = new Date(end.getFullYear(), end.getMonth(), 1);
-  return { start: isoDate(start), end: isoDate(end) };
+/** Dernier mois entier terminé : la période d'ouverture de Suivi Conso Fuel aussi. */
+function dernierMoisEntier() {
+  const auj = new Date();
+  return { start: isoDate(new Date(auj.getFullYear(), auj.getMonth() - 1, 1)), end: isoDate(new Date(auj.getFullYear(), auj.getMonth(), 0)) };
 }
 
 function daysBetween(start: string, end: string) {
@@ -204,10 +234,11 @@ function apiError(e: unknown) {
 // ─── Détail d'un site (jour par jour) ────────────────────────────────────────
 
 function ReconciliationBlock({ r }: { r: CphReconciliation }) {
+  const suivi = estSuiviConso(r);
   return (
     <div style={{ border: `1px solid ${FT.border}`, borderRadius: 9, padding: 12, marginTop: 8 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
-        <strong style={{ fontSize: 12.5 }}>Observation {fmtDate(r.observation_start)} → {fmtDate(r.observation_end)}</strong>
+        <strong style={{ fontSize: 12.5 }}>{suivi ? "Suivi Conso Fuel" : "Observation"} {fmtDate(r.observation_start)} → {fmtDate(r.observation_end)}</strong>
         <StatutBadge statut={r.statut} />
         {r.statut_ancien && (
           <span style={{ fontSize: 11, color: FT.textSub }} title="Ancien verdict CPH (max(100 L ; 10 %) / max(200 L ; 20 %)), affiché à côté pendant un mois (lot R1)">
@@ -216,13 +247,13 @@ function ReconciliationBlock({ r }: { r: CphReconciliation }) {
         )}
         {r.certification?.motif && <span style={{ fontSize: 11, color: FT.textMid }}>{r.certification.motif}</span>}
         {r.livraisons_statut === "LIVRAISONS_ENOC_A_CONTROLER" && <Tag tone={FT.orange}>Livraisons ENOC à contrôler</Tag>}
-        <span style={{ fontSize: 11, color: FT.textSub }}>Fichier : {r.import_file ?? "—"} · statut observation : {r.observation_status ?? "—"}</span>
+        {!suivi && <span style={{ fontSize: 11, color: FT.textSub }}>Fichier : {r.import_file ?? "—"} · statut observation : {r.observation_status ?? "—"}</span>}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8, fontSize: 12 }}>
         {([
           ["Stock initial", r.stock_initial_l], ["Livraisons", r.livraisons_l], ["Rajouts", r.rajouts_l],
           ["Retraits", r.retraits_l], ["Vols", r.vols_l], ["Vidanges", r.vidanges_l], ["Stock final", r.stock_final_l],
-          ["Conso théorique", r.conso_theorique_l], ["Conso stock", r.conso_stock_l], ["Écart", r.ecart_l],
+          ["Conso théorique", r.conso_theorique_l], [suivi ? "Conso réelle" : "Conso stock", r.conso_stock_l], ["Écart", r.ecart_l],
         ] as Array<[string, number | null]>).map(([label, v]) => (
           <div key={label}>
             <div style={{ color: FT.textSub, fontSize: 10.5, fontWeight: 800, textTransform: "uppercase" }}>{label}</div>
@@ -235,7 +266,10 @@ function ReconciliationBlock({ r }: { r: CphReconciliation }) {
         </div>
       </div>
       <div style={{ fontSize: 11, color: FT.textSub, marginTop: 6 }}>
-        Conso théorique calculée sur {r.jours_conso_calculee}/{r.jours_observation} jour(s).
+        {suivi ? <>Heures de marche : source {r.heures_source ?? "n.d."}{joursRecus(r) ? ` · ${joursRecus(r)} reçus` : ""}.</> : <>Conso théorique calculée sur {r.jours_conso_calculee}/{r.jours_observation} jour(s).</>}
+        {suivi && noteAttendue(r) ? <> Conso théorique {noteAttendue(r)}.</> : null}
+        {suivi && (r.borne_estimee || r.conso_estimee) ? <> Conso réelle estimée : aucun écart mesurable.</> : null}
+        {r.regularisation_l ? <> Hors écart : {signe(r.regularisation_l, 0, " L")} de régularisation d'un mois déjà envoyé, compris dans la conso réelle.</> : null}
       </div>
       {r.motifs.length > 0 && (
         <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 11.5, color: FT.textMid }}>
@@ -251,7 +285,18 @@ function ReconciliationBlock({ r }: { r: CphReconciliation }) {
 function CalculationChain({ d }: { d: CphSiteDetail }) {
   const { analyse } = useContext(RegleCph);
   const rec = d.rapprochement;
-  const steps: Array<{ label: string; value: string | null; sub: string; reason: string | null }> = [
+  const suivi = estSuiviConso(rec);
+  const motif = rec?.motifs[0] ?? null;
+  type Etape = { label: string; value: string | null; sub: string; reason: string | null };
+  // Chiffres de Suivi Conso Fuel : ce sont eux qui font l'écart et le verdict
+  const etapesSuivi: Etape[] = [
+    { label: "Heures de marche", value: nf(rec?.heures_h, 1, " h"), sub: [rec?.heures_source ?? "Suivi Conso Fuel", rec && joursRecus(rec)].filter(Boolean).join(" · "), reason: "n.d. dans Suivi Conso Fuel" },
+    { label: "CPH retenu", value: nf(rec?.cph_l_h, 2, " L/h"), sub: d.cph_reel_l_h != null ? `CPH réel ${nf(d.cph_reel_l_h, 2, " L/h")}` : "Suivi Conso Fuel", reason: "n.d. dans Suivi Conso Fuel" },
+    { label: "Conso attendue", value: nf(rec?.conso_theorique_l, 0, " L"), sub: (rec && noteAttendue(rec)) ?? "heures × CPH", reason: rec?.theorique_motif ?? motif },
+    { label: "Conso réelle", value: nf(rec?.conso_stock_l, 0, " L"), sub: (rec && noteReelle(rec)) ?? "conso retenue de Suivi Conso Fuel", reason: rec?.conso_motif ?? motif },
+    { label: "Écart", value: rec?.ecart_l != null ? signe(rec.ecart_l, 0, " L") : null, sub: rec?.ecart_pct != null ? signe(rec.ecart_pct, 1, " %") : libelleStatut(d.rapprochement_statut, analyse), reason: motif ?? "Pas de comparaison" },
+  ];
+  const etapes: Etape[] = [
     {
       label: "Heures de marche", value: nf(d.runtime_total_h, 1, " h"),
       sub: `${d.runtime_days}/${d.days} j${d.runtime_source_main ? ` · ${RUNTIME_SOURCE_LABELS[d.runtime_source_main]}` : ""}`,
@@ -268,11 +313,10 @@ function CalculationChain({ d }: { d: CphSiteDetail }) {
       sub: d.conso_partielle_l !== null ? `partiel ${nf(d.conso_partielle_l, 0, " L")} (${d.conso_days}/${d.days} j)` : CPH_STATUS_LABELS[d.cph_status] ?? "",
       reason: d.conso_partielle_l !== null ? "Période incomplète" : "Non calculée",
     },
-    { label: "Conso stock", value: nf(rec?.conso_stock_l, 0, " L"), sub: rec ? `relevé ${fmtDate(rec.observation_start)} → ${fmtDate(rec.observation_end)}` : "aucun relevé", reason: rec ? "Non calculée — voir le verdict" : "Aucun relevé" },
-    { label: "Écart", value: nf(rec?.ecart_l, 0, " L"), sub: rec?.ecart_pct !== null && rec?.ecart_pct !== undefined ? nf(rec.ecart_pct, 1, " %") ?? "" : libelleStatut(d.rapprochement_statut, analyse), reason: "Pas de comparaison" },
+    ...(suivi ? [] : [{ label: "Conso stock", value: nf(rec?.conso_stock_l, 0, " L"), sub: rec ? `relevé ${fmtDate(rec.observation_start)} → ${fmtDate(rec.observation_end)}` : "aucun relevé", reason: rec ? "Non calculée — voir le verdict" : "Aucun relevé" },
+    { label: "Écart", value: nf(rec?.ecart_l, 0, " L"), sub: rec?.ecart_pct !== null && rec?.ecart_pct !== undefined ? nf(rec.ecart_pct, 1, " %") ?? "" : libelleStatut(d.rapprochement_statut, analyse), reason: "Pas de comparaison" }]),
   ];
-  return (
-    <section aria-label="Chaîne de calcul du site">
+  const chaine = (steps: Etape[]) => (
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "stretch" }}>
         {steps.map((st, i) => {
           const ok = st.value !== null;
@@ -290,6 +334,12 @@ function CalculationChain({ d }: { d: CphSiteDetail }) {
           );
         })}
       </ol>
+  );
+  const sousTitre: CSSProperties = { fontSize: 12, fontWeight: 800, color: FT.text, margin: "0 0 6px" };
+  return (
+    <section aria-label="Chaîne de calcul du site">
+      {suivi && <><div style={sousTitre}>Chiffres de Suivi Conso Fuel</div>{chaine(etapesSuivi)}<div style={{ ...sousTitre, marginTop: 12 }}>Contrôle par l'abaque <span style={{ fontWeight: 500, color: FT.textSub }}>· courbe du GE à la charge observée, jour par jour ; pour information</span></div></>}
+      {chaine(etapes)}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap", fontSize: 12.5 }}>
         <strong>Correspondance :</strong>
         <MatchBadge statut={d.correspondance?.statut} />
@@ -305,7 +355,7 @@ function CalculationChain({ d }: { d: CphSiteDetail }) {
         <strong style={{ marginLeft: 6 }}>Verdict :</strong> <StatutBadge statut={d.rapprochement_statut} />
         {d.blocage && (
           <span style={{ color: d.blocage.etape === "cph" ? FT.violet : FT.orange }}>
-            Point bloquant : <strong>{d.blocage.label}</strong>{d.blocage.detail ? ` — ${d.blocage.detail}` : ""}
+            Point bloquant : <strong>{d.blocage.label}</strong>{d.blocage.detail ? ` — ${enClair(d.blocage.detail)}` : ""}
           </span>
         )}
       </div>
@@ -453,7 +503,7 @@ function prepTone(item: PrepItem) {
   return item.ready ? (item.partial ? FT.orange : FT.green) : item.pending ? FT.orange : FT.red;
 }
 
-function prepItems(meta: CphMeta, h: PrepHandlers): PrepItem[] {
+function prepItems(meta: CphMeta, h: PrepHandlers, suivi = false): PrepItem[] {
   const primary: CSSProperties = { ...btn, background: FT.navy, color: "#fff", borderColor: FT.navy };
   const hasAbaque = meta.curves_total > 0;
   const obs = meta.observations_last_import;
@@ -486,20 +536,20 @@ function prepItems(meta: CphMeta, h: PrepHandlers): PrepItem[] {
       actions: <button type="button" onClick={h.onReferentiel} disabled={!hasAbaque} style={{ ...(hasAbaque && meta.mappings_validated === 0 ? primary : btn), opacity: hasAbaque ? 1 : 0.5, cursor: hasAbaque ? "pointer" : "not-allowed" }}><BookOpen size={13} aria-hidden /> Traiter les exceptions</button>,
     },
     {
-      key: "obs", title: "Relevés de stock (fichier d'observation)", ready: !!obs,
-      short: obs ? `Relevés : ${obs.file_name}` : "Aucun relevé de stock",
-      status: obs
+      key: "obs", title: "Relevés de stock (fichier d'observation)", ready: suivi || !!obs,
+      short: suivi ? "Relevés : Suivi Conso Fuel" : obs ? `Relevés : ${obs.file_name}` : "Aucun relevé de stock",
+      status: suivi ? <>Les stocks viennent de <strong>Suivi Conso Fuel</strong> : aucun fichier à importer. L'import ne sert que si cet écran est indisponible.</> : obs
         ? <>{obs.file_name} · {obs.rows_imported} ligne(s){obs.rows_rejected ? `, ${obs.rows_rejected} rejetée(s)` : ""} · {new Date(obs.at).toLocaleDateString("fr-FR")}</>
         : "Aucun relevé importé : pas de comparaison avec le stock.",
       actions: <>
-        <button type="button" onClick={h.onObservations} style={obs ? btn : primary}><FileUp size={13} aria-hidden /> Importer les relevés</button>
+        <button type="button" onClick={h.onObservations} style={obs || suivi ? btn : primary}><FileUp size={13} aria-hidden /> Importer les relevés</button>
         <button type="button" onClick={downloadObservationTemplate} style={btn}><Download size={13} aria-hidden /> Modèle</button>
       </>,
     },
     {
-      key: "enoc", title: "Livraisons ENOC", ready: meta.enoc_deliveries_connected, pending: true,
-      short: meta.enoc_deliveries_connected ? "Livraisons ENOC raccordées" : "Livraisons ENOC à contrôler",
-      status: meta.enoc_deliveries_connected
+      key: "enoc", title: "Livraisons ENOC", ready: suivi || meta.enoc_deliveries_connected, pending: true,
+      short: suivi ? "Livraisons : Suivi Conso Fuel" : meta.enoc_deliveries_connected ? "Livraisons ENOC raccordées" : "Livraisons ENOC à contrôler",
+      status: suivi ? <>Lues par <strong>Suivi Conso Fuel</strong> à la date de chaque livraison.</> : meta.enoc_deliveries_connected
         ? "Raccordées : les rapprochements peuvent conclure."
         : <>Non raccordées : les rapprochements restent <strong>« à contrôler »</strong> (aucun verdict OK / À justifier / À investiguer).</>,
     },
@@ -524,8 +574,8 @@ function PrepTile({ item }: { item: PrepItem }) {
   );
 }
 
-function PreparationModal({ meta, handlers, onClose }: { meta: CphMeta; handlers: PrepHandlers; onClose: () => void }) {
-  const items = prepItems(meta, handlers);
+function PreparationModal({ meta, handlers, suivi, onClose }: { meta: CphMeta; handlers: PrepHandlers; suivi?: boolean; onClose: () => void }) {
+  const items = prepItems(meta, handlers, suivi);
   const group = (title: string, list: PrepItem[]) => (
     <div>
       <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>{title}</div>
@@ -557,32 +607,50 @@ function FBox({ title, sub, tone }: { title: string; sub: string; tone: string }
 
 const op: CSSProperties = { fontSize: 18, fontWeight: 800, color: FT.textSub, padding: "0 2px" };
 
-function HowItWorksModal({ onClose, ruleVersion }: { onClose: () => void; ruleVersion?: string }) {
+function HowItWorksModal({ onClose, ruleVersion, suivi }: { onClose: () => void; ruleVersion?: string; suivi?: boolean }) {
   const { unique, analyse } = useContext(RegleCph);
   return (
     <Modal title="Comment le contrôle est-il calculé ?" onClose={onClose} maxWidth={860}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {suivi && <div style={{ fontSize: 12.5, color: FT.text, background: FT.blueL, border: `1px solid ${FT.border}`, borderRadius: 8, padding: "8px 12px" }}>
+          La conso réelle, la conso attendue, les heures de marche et le CPH sont ceux de <strong>Suivi Conso Fuel</strong> sur la même période : les deux écrans donnent les mêmes chiffres.
+          Seul le signe de l'écart change : ici conso réelle − conso attendue.
+        </div>}
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <FBox title="Heures de marche GE" sub="DSE en priorité, sinon sources de secours contrôlées" tone={FT.blue} />
+          <FBox title="Heures de marche GE" sub={suivi ? "retenues par Suivi Conso Fuel" : "DSE en priorité, sinon sources de secours contrôlées"} tone={FT.blue} />
           <span style={op} aria-label="multiplié par">×</span>
-          <FBox title="CPH (L/h)" sub="courbe du GE (abaque) à la charge observée" tone={FT.violet} />
+          <FBox title="CPH (L/h)" sub={suivi ? "retenu par Suivi Conso Fuel" : "courbe du GE (abaque) à la charge observée"} tone={FT.violet} />
           <span style={op} aria-label="égal">=</span>
-          <FBox title="Conso théorique (L)" sub="ce que le GE aurait dû consommer, jour par jour" tone={FT.cyan} />
+          <FBox title={suivi ? "Conso attendue (L)" : "Conso théorique (L)"} sub={suivi ? "ce que le GE aurait dû consommer sur la période" : "ce que le GE aurait dû consommer, jour par jour"} tone={FT.cyan} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <FBox title="Conso stock (L)" sub="stock initial + livraisons ± mouvements − stock final" tone={FT.slate} />
+          <FBox title={suivi ? "Conso réelle (L)" : "Conso stock (L)"} sub="stock initial + livraisons ± mouvements − stock final" tone={FT.slate} />
           <span style={op} aria-label="moins">−</span>
-          <FBox title="Conso théorique (L)" sub="calculée ci-dessus" tone={FT.cyan} />
+          <FBox title={suivi ? "Conso attendue (L)" : "Conso théorique (L)"} sub="calculée ci-dessus" tone={FT.cyan} />
           <span style={op} aria-label="égal">=</span>
           <FBox title="Écart (L)" sub="positif : plus de gasoil sorti du stock que prévu" tone={FT.orange} />
         </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <FBox title={suivi ? "Conso réelle (L)" : "Conso stock (L)"} sub="sur les sites qui ont un verdict" tone={FT.slate} />
+          <span style={op} aria-label="divisé par">÷</span>
+          <FBox title="Heures de marche GE" sub="sur la même période" tone={FT.blue} />
+          <span style={op} aria-label="égal">=</span>
+          <FBox title="CPH réel (L/h)" sub="à lire à côté du CPH attendu ; il ne change aucun verdict" tone={FT.violet} />
+        </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textMid }}>
           {unique ? <>Verdict : statut des bilans terrain du mois, le même que Suivi Conso Fuel · <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) entre deux relevés réels · <StatutBadge statut="NON_CERTIFIE" /> au-delà · sans relevé de fin, ou avec une borne ou une livraison estimée : données incomplètes.</>
-            : <>{analyse ? "Lecture de l'écart, pour information" : "Verdict (règle unique du module Fuel)"} : <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, stock / théorique entre 0,5 et 1,5 · <StatutBadge statut="NON_CERTIFIE" /> sinon.
+            : <>{analyse ? "Lecture de l'écart, pour information" : "Verdict (règle unique du module Fuel)"} : <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique){analyse && suivi ? "" : " et, sous 100 L de théorique, stock / théorique entre 0,5 et 1,5"} · <StatutBadge statut="NON_CERTIFIE" /> sinon.
               {analyse ? " La certification se fait sur un mois entier." : " L'ancien verdict (max(100 L ; 10 %) / max(200 L ; 20 %)) reste affiché dans le détail pendant un mois."}</>}
         </div>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11.5, color: FT.textMid, display: "grid", gap: 3 }}>
+          <li><strong>Consomme trop</strong> : écart au-dessus du seuil, le GE a pris plus de gasoil que prévu.</li>
+          <li><strong>Consomme moins que prévu</strong> : écart en dessous du seuil, souvent une livraison ou un relevé à vérifier.</li>
+          <li><strong>Bilan à qualifier</strong> : l'écart du mois est dans le seuil, mais le bilan terrain n'est pas certifié.</li>
+          <li><strong>Conforme</strong> : le site a un verdict favorable. <strong>Sans contrôle</strong> : une donnée manque, il n'y a pas de verdict.</li>
+        </ul>
         <div style={{ fontSize: 11.5, color: FT.textMid }}>
-          Une donnée absente reste « — » : elle n'est jamais remplacée par 0 ni estimée. La consommation théorique n'est affichée que si <strong>tous</strong> les jours de la période sont calculés.
+          Une donnée absente reste « — » : elle n'est jamais remplacée par 0{suivi ? <>. Une conso seulement estimée ne donne aucun verdict. Le CPH de l'<strong>abaque</strong> (courbe du GE à la charge observée, jour par jour) reste affiché à côté, pour information.</>
+            : <> ni estimée. La consommation théorique n'est affichée que si <strong>tous</strong> les jours de la période sont calculés.</>}
           {ruleVersion && <> Règle {ruleVersion}.</>}
         </div>
       </div>
@@ -592,7 +660,11 @@ function HowItWorksModal({ onClose, ruleVersion }: { onClose: () => void; ruleVe
 
 // ─── Blocages : pourquoi des sites n'ont pas de verdict ─────────────────────
 
-const BLOCAGE_ACTIONS: Record<string, { label: string; target: "referentiel" | "abaque" | "observations" }> = {
+type CibleAction = "referentiel" | "abaque" | "observations" | "conso";
+const VOIR_CONSO = { label: "Voir Suivi Conso Fuel", target: "conso" as const };
+/** Les chiffres viennent de Suivi Conso Fuel : c'est là qu'une donnée manquante se voit ; un import de relevés n'y changerait rien. */
+const actionDe = (code: string, suivi: boolean): { label: string; target: CibleAction } | undefined => (suivi ? VOIR_CONSO : BLOCAGE_ACTIONS[code]);
+const BLOCAGE_ACTIONS: Record<string, { label: string; target: CibleAction }> = {
   MAPPAGE_NON_VALIDE: { label: "Valider la correspondance", target: "referentiel" },
   MAPPAGE_AMBIGU: { label: "Choisir la courbe", target: "referentiel" },
   COURBE_CPH_MANQUANTE: { label: "Compléter l'abaque", target: "abaque" },
@@ -601,9 +673,10 @@ const BLOCAGE_ACTIONS: Record<string, { label: string; target: "referentiel" | "
   NON_CERTIFIABLE: { label: "Compléter les relevés", target: "observations" },
 };
 
-function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onDiag }: {
+function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onDiag, suivi = false }: {
+  suivi?: boolean;
   s: CphSynthesis; active?: string; onSelect: (code: string) => void; activeDiag?: string; onDiag: (code: string) => void;
-  onAction: (target: "referentiel" | "abaque" | "observations") => void; onClose: () => void;
+  onAction: (target: CibleAction) => void; onClose: () => void;
 }) {
   const list = s.blocages ?? [];
   const max = Math.max(1, ...list.map((b) => b.sites));
@@ -616,7 +689,7 @@ function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onD
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
           {items.map((b) => {
             const isActive = active === b.code;
-            const action = BLOCAGE_ACTIONS[b.code];
+            const action = suivi ? undefined : BLOCAGE_ACTIONS[b.code];
             return (
               <li key={b.code} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <button
@@ -647,9 +720,10 @@ function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onD
     );
   };
   return (
-    <Modal title="Pourquoi des sites n'ont pas de verdict ?" onClose={onClose} maxWidth={960}>
+    <Modal title="Pourquoi des sites sans contrôle ?" onClose={onClose} maxWidth={960}>
       <div style={{ fontSize: 12.5, color: FT.textMid }}>
-        Premier point bloquant de chaque site, dans l'ordre du calcul. Cliquez sur une ligne pour afficher ces sites dans le tableau.
+        Sans contrôle = sans verdict : une donnée manque pour comparer. Voici le premier point bloquant de chaque site, dans l'ordre du calcul. Cliquez sur une ligne pour afficher ces sites dans le tableau.
+        {suivi && <div style={{ marginTop: 6 }}>Les données viennent de Suivi Conso Fuel : ce qui manque se corrige là. <button type="button" style={{ ...linkBtn, color: FT.blue }} onClick={() => { onClose(); onAction("conso"); }}>{VOIR_CONSO.label}</button></div>}
       </div>
       {list.length === 0 ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 12.5, color: FT.green }}>
@@ -662,7 +736,7 @@ function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onD
         </>
       )}
       <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".05em", margin: "16px 0 6px" }}>
-        Synthèse détaillée des blocages (chaque méthode échouée compte)
+        {suivi ? "Contrôle par l'abaque : ce qui bloque la courbe du GE (chaque méthode échouée compte)" : "Synthèse détaillée des blocages (chaque méthode échouée compte)"}
       </div>
       <BlocageDiagnostic items={s.diagnostic_blocages} active={activeDiag} onSelect={(code) => { onDiag(code ?? ""); onClose(); }} />
     </Modal>
@@ -997,8 +1071,8 @@ function ReferentielModal({ onClose }: { onClose: () => void }) {
 
 // Même tableau que Suivi Conso Fuel : bandeau de groupes coloré, titres bleu nuit, contenu centré, petit espace entre les groupes.
 type Groupe = [string, number, string];
-const GROUPES_SIMPLE: Groupe[] = [["Site et résultat", 2, FT.navy], ["CPH", 3, "#6D28D9"], ["Comparaison", 3, "#1A56C4"], ["Fiche", 1, "#475569"]];
-const GROUPES_COMPLET: Groupe[] = [["Identification", 2, FT.navy], ["CPH", 6, "#6D28D9"], ["Stock", 5, "#0F7A52"], ["Comparaison", 3, "#1A56C4"]];
+const GROUPES_SIMPLE: Groupe[] = [["Site et résultat", 2, FT.navy], ["Consommation", 3, "#1A56C4"], ["Marche du GE et CPH", 3, "#6D28D9"], ["Que faire", 1, "#475569"]];
+const GROUPES_COMPLET: Groupe[] = [["Identification", 2, FT.navy], ["CPH de l'abaque", 6, "#6D28D9"], ["Stock", 5, "#0F7A52"], ["Comparaison", 6, "#1A56C4"]];
 const thGroupe: CSSProperties = { padding: "6px 10px", fontSize: 10.5, fontWeight: 800, color: "#fff", textAlign: "center", letterSpacing: ".03em", textTransform: "uppercase" };
 const thTab: CSSProperties = { ...thCompact };
 const tdTab: CSSProperties = { ...tdCompact, whiteSpace: "nowrap" };
@@ -1010,75 +1084,117 @@ const LigneGroupes = ({ groupes }: { groupes: Groupe[] }) => (
   <tr>{groupes.map(([g, n, c], k) => <Fragment key={g}>{k > 0 && <Espace titre />}<th colSpan={n} scope="colgroup" style={{ ...thGroupe, background: c }}>{g}</th></Fragment>)}</tr>
 );
 
-function SimpleTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId: string) => void }) {
+// Lecture d'un site : un seul groupe, une piste de vérification en clair. Le verdict officiel reste écrit dessous.
+const GROUPES: Record<CphGroupe, { label: string; ton: string; piste: string }> = {
+  SURCONSO: { label: "Consomme trop", ton: FT.red, piste: "Vérifier : vol ou fuite, livraison non reçue, relevé de stock, courbe du GE." },
+  SOUS_CONSO: { label: "Consomme moins que prévu", ton: FT.orange, piste: "Vérifier : livraison non saisie, relevé de stock, heures de marche." },
+  BILAN_A_QUALIFIER: { label: "Bilan à qualifier", ton: FT.violet, piste: "L'écart du mois est dans le seuil, mais le bilan terrain n'est pas certifié. Voir la fiche." },
+  DANS_SEUIL: { label: "Conforme", ton: FT.green, piste: "Rien à faire." },
+  NON_CONTROLE: { label: "Sans contrôle", ton: FT.slate, piste: "Voir la fiche pour la donnée manquante." },
+};
+
+function GroupeBadge({ g }: { g: CphGroupe }) {
+  const { label, ton } = GROUPES[g];
+  return <span style={{ display: "inline-block", padding: "2px 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 800, color: ton, background: `${ton}1a`, border: `1px solid ${ton}40`, whiteSpace: "nowrap" }}>{label}</span>;
+}
+
+/** Écart au-dessus du seuil unique, max(50 L ; 5 %) : un bilan terrain peut être certifié alors que l'écart du mois le dépasse. */
+const depasseSeuil = (rec: CphReconciliation | null) => {
+  const attendue = rec && attendueComparee(rec);
+  return rec?.ecart_l != null && attendue != null && Math.abs(rec.ecart_l) > Math.max(50, 0.05 * attendue);
+};
+
+/** Ce qu'il faut vérifier, avec le vrai motif du site quand il existe. */
+function pisteDe(r: CphSiteRow, g: CphGroupe): string {
+  const rec = r.rapprochement;
+  if (g === "NON_CONTROLE") return majuscule(enClair(rec?.motifs[0] ?? r.blocage?.detail) ?? GROUPES[g].piste);
+  if (g === "BILAN_A_QUALIFIER") return majuscule(rec?.motifs[0] ?? rec?.certification?.motif ?? GROUPES[g].piste);
+  if (g === "DANS_SEUIL" && depasseSeuil(rec)) return `${rec?.certification?.libelle ?? "Bilan terrain certifié"} ; l'écart du mois seul dépasse le seuil. Voir la fiche.`;
+  return GROUPES[g].piste;
+}
+
+/** Les chiffres d'une ligne portent tous sur la même période : ceux de Suivi Conso Fuel ; à défaut ceux du relevé comparé, puis ceux de l'abaque. */
+function chiffresDe(r: CphSiteRow) {
+  const rec = r.rapprochement, suivi = estSuiviConso(rec), compare = !suivi && rec?.ecart_l != null;
+  if (rec && (suivi || compare)) {
+    const cph = suivi ? rec.cph_l_h : rec.heures_h && rec.conso_theorique_l != null ? rec.conso_theorique_l / rec.heures_h : null;
+    const fenetre = compare && (rec.observation_start !== r.start || rec.observation_end !== r.end) ? `relevé du ${fmtDate(rec.observation_start)} au ${fmtDate(rec.observation_end)}` : null;
+    return { suivi, theorique: rec.conso_theorique_l, heures: rec.heures_h ?? null, cph: cph ?? null, source: suivi ? [rec.heures_source, joursRecus(rec)].filter(Boolean).join(" · ") || null : null, fenetre, partiel: false,
+      noteReelle: suivi ? noteReelle(rec) : null, noteAttendue: suivi ? noteAttendue(rec) : null };
+  }
+  return { suivi, theorique: r.conso_theorique_l, heures: r.runtime_total_h, cph: r.cph_moy_l_h, source: null, fenetre: null, noteReelle: null, noteAttendue: null, partiel: r.conso_theorique_l === null && r.conso_partielle_l !== null };
+}
+
+function SimpleTable({ rows, suivi, parEcart, onDetail, onAction }: { rows: CphSiteRow[]; suivi: boolean; parEcart: boolean; onDetail: (siteId: string) => void; onAction: (cible: CibleAction) => void }) {
+  const { analyse } = useContext(RegleCph);
   return (
-    <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1280 }}>
-      <caption className="sr-only">Contrôle CPH par site : résultat, consommation théorique et comparaison au stock</caption>
+    <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1240 }}>
+      <caption className="sr-only">Contrôle CPH par site : consommation réelle comparée à la consommation attendue, {parEcart ? "plus gros écarts en premier" : "dans l'ordre des sites"}</caption>
       <thead style={{ position: "sticky", top: 0, zIndex: 3 }}>
         <LigneGroupes groupes={GROUPES_SIMPLE} />
         <tr>
           <th scope="col" style={{ ...thTab, position: "sticky", left: 0, zIndex: 3 }}>Site</th>
           <th scope="col" style={thTab}>Résultat</th>
           <Espace titre />
-          <th scope="col" style={thTab}>Correspondance / courbe<HelpTip label="correspondance" text={HELP.courbe} /></th>
-          <th scope="col" style={thTab}>Heures GE<HelpTip label="heures de marche" text={HELP.runtime} /></th>
-          <th scope="col" style={thTab}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
+          <th scope="col" style={thTab}>Conso réelle (L)<HelpTip label="consommation réelle" text={suivi ? HELP.suiviConsoReelle : HELP.consoStock} /></th>
+          <th scope="col" style={thTab}>Conso attendue (L)<HelpTip label="consommation attendue" text={suivi ? HELP.suiviConsoAttendue : HELP.conso} /></th>
+          <th scope="col" style={thTab}>Écart<HelpTip label="écart" text={suivi ? HELP.suiviEcart : HELP.ecart} /></th>
           <Espace titre />
-          <th scope="col" style={thTab}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
-          <th scope="col" style={thTab}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
-          <th scope="col" style={thTab}>Écart<HelpTip label="écart" text={HELP.ecart} /></th>
+          <th scope="col" style={thTab}>Heures GE<HelpTip label="heures de marche" text={suivi ? HELP.suiviHeures : HELP.runtime} /></th>
+          <th scope="col" style={thTab}>CPH réel (L/h)<HelpTip label="CPH réel" text={HELP.cphReel} /></th>
+          <th scope="col" style={thTab}>CPH attendu (L/h)<HelpTip label="CPH attendu" text={suivi ? HELP.suiviCph : HELP.cph} /></th>
           <Espace titre />
-          <th scope="col" style={thTab}>Détail</th>
+          <th scope="col" style={thTab}>À vérifier</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r, i) => {
           const rec = r.rapprochement;
+          const fond = i % 2 ? FT.cardAlt : FT.card;
+          const g = r.controle ?? null;
+          const action = g === "NON_CONTROLE" && r.blocage ? actionDe(r.blocage.code, suivi) : undefined;
+          const x = chiffresDe(r), motif = enClair(rec?.motifs[0]);
           return (
-            <tr key={r.site_id} style={{ background: i % 2 ? FT.cardAlt : FT.card }}>
-              <td style={{ ...tdTab, minWidth: 170, position: "sticky", left: 0, zIndex: 1, background: i % 2 ? FT.cardAlt : FT.card }}>
+            <tr key={r.site_id} style={{ background: fond }}>
+              <td style={{ ...tdTab, minWidth: 170, position: "sticky", left: 0, zIndex: 1, background: fond }}>
                 <button type="button" style={lienSite} onClick={() => onDetail(r.site_id)} aria-label={`Ouvrir la fiche CPH de ${r.site_id}`}>{r.site_id}</button>
                 {r.hors_referentiel && <HorsReferentielTag />}
                 <div style={sousLigne}>{r.site_name ?? "—"} · {r.kind === "INDOOR" ? "Indoor" : r.kind === "OUTDOOR" ? "Outdoor" : "type ?"} · {r.ge_label ?? "GE inconnu"}</div>
               </td>
-              <td style={{ ...tdTab, whiteSpace: "normal", minWidth: 220, maxWidth: 320 }}>
-                <StatutBadge statut={r.rapprochement_statut} />
-                {r.blocage && (
-                  <div style={{ fontSize: 11.5, color: r.blocage.etape === "cph" ? FT.violet : FT.orange, marginTop: 3, fontWeight: 700 }} title={r.blocage.detail ?? undefined}>
-                    {r.blocage.label}
-                  </div>
-                )}
+              <td style={{ ...tdTab, whiteSpace: "normal", minWidth: 190, maxWidth: 280 }}>
+                {g ? <GroupeBadge g={g} /> : <StatutBadge statut={r.rapprochement_statut} />}
+                {g && <div style={sousLigne}>{libelleStatut(r.rapprochement_statut, analyse)}</div>}
+                {r.blocage && (!g || g === "NON_CONTROLE") && <div style={{ ...sousLigne, color: FT.textMid }} title={enClair(r.blocage.detail) ?? undefined}>{r.blocage.label}</div>}
               </td>
               <Espace />
-              <td style={tdTab}><CorrespondanceCell c={r.correspondance} fallbackCurveId={r.curve?.curve_id} /></td>
+              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason={rec ? enClair(rec.conso_motif) ?? motif ?? "Non calculée : voir le résultat." : "Aucun relevé de stock sur la période."} />{(x.fenetre ?? x.noteReelle) && <div style={{ ...sousLigne, whiteSpace: "normal" }}>{x.fenetre ?? x.noteReelle}</div>}</td>
               <td style={tdTab}>
-                <Val value={r.runtime_total_h} digits={1} reason="Aucune source d'heures de marche fiable sur la période." />
-                <div style={sousLigne}>{r.runtime_days}/{r.days} j{r.runtime_source_main ? ` · ${RUNTIME_SOURCE_LABELS[r.runtime_source_main]}` : ""}</div>
-              </td>
-              <td style={tdTab}>
-                <Val value={r.cph_moy_l_h} digits={2} reason={r.motif_cph ? `${r.motif_cph.code}${r.motif_cph.detail ? ` — ${r.motif_cph.detail}` : ""}` : null} />
-                {r.cph_moy_l_h === null && r.motif_cph && <div style={{ fontSize: 10.5, color: FT.violet, fontFamily: "ui-monospace, Menlo, monospace" }}>{r.motif_cph.code}</div>}
-                <div style={sousLigne}>{r.charge_moy_pct !== null && r.charge_moy_pct !== undefined ? `charge ${nf(r.charge_moy_pct, 0)} %` : "—"}</div>
-              </td>
-              <Espace />
-              <td style={tdTab}>
-                {r.conso_theorique_l !== null ? <Val value={r.conso_theorique_l} digits={0} /> : r.conso_partielle_l !== null ? (
+                {!x.partiel ? <><Val value={x.theorique} digits={0} reason={x.suivi ? enClair(rec?.theorique_motif) ?? motif : "Aucun jour calculé."} />{x.noteAttendue && <div style={{ ...sousLigne, whiteSpace: "normal" }}>{x.noteAttendue}</div>}</> : (
                   <span title="Somme partielle : certains jours ne sont pas calculés">
                     <span style={{ color: FT.textSub }}>—</span>
                     <div style={{ fontSize: 11, color: FT.orange }}>partiel {nf(r.conso_partielle_l, 0)} L ({r.conso_days}/{r.days} j)</div>
                   </span>
-                ) : <Val value={null} reason="Aucun jour calculé." />}
+                )}
               </td>
-              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason={rec ? "Non calculée : voir le résultat." : "Aucun relevé de stock sur la période."} /></td>
-              <td style={{ ...tdTab, fontWeight: 800, color: r.rapprochement_statut === "NON_CERTIFIE" ? FT.red : FT.text }}>
-                <Val value={rec?.ecart_l} digits={0} suffix=" L" reason="Pas de comparaison possible (voir le résultat)." />
-                {rec?.ecart_pct !== null && rec?.ecart_pct !== undefined && <div style={{ ...sousLigne, fontWeight: 400 }}>{nf(rec.ecart_pct, 1, " %")}</div>}
+              <td style={{ ...tdTab, fontWeight: 800, color: g && g !== "NON_CONTROLE" && g !== "DANS_SEUIL" ? GROUPES[g].ton : FT.text }}>
+                {rec?.ecart_l != null ? signe(rec.ecart_l, 0, " L") : <Val value={null} reason="Pas de comparaison possible (voir le résultat)." />}
+                {rec?.ecart_pct != null && <div style={{ ...sousLigne, fontWeight: 400 }}>{signe(rec.ecart_pct, 1, " %")}</div>}
               </td>
               <Espace />
               <td style={tdTab}>
-                <button type="button" onClick={() => onDetail(r.site_id)} aria-label={`Voir le détail de ${r.site_id}`} style={{ ...btn, padding: "5px 9px", fontSize: 11.5 }}>
-                  Détail <ChevronRight size={12} aria-hidden />
-                </button>
+                <Val value={x.heures} digits={1} reason={x.suivi ? "Heures de marche n.d. dans Suivi Conso Fuel." : "Aucune source d'heures de marche fiable sur la période."} />
+                <div style={sousLigne}>{x.suivi ? x.source ?? "" : `${r.runtime_days}/${r.days} j${r.runtime_source_main ? ` · ${RUNTIME_SOURCE_LABELS[r.runtime_source_main]}` : ""}`}</div>
+              </td>
+              <td style={{ ...tdTab, fontWeight: 700 }}><Val value={r.cph_reel_l_h} digits={2} reason={r.cph_reel_motif} /></td>
+              <td style={tdTab}>
+                <Val value={x.cph} digits={2} reason={x.suivi ? "CPH n.d. dans Suivi Conso Fuel." : r.motif_cph ? `${MOTIF_LABELS[r.motif_cph.code] ?? r.motif_cph.code}${r.motif_cph.detail ? ` — ${enClair(r.motif_cph.detail)}` : ""}` : null} />
+                {(x.suivi ? r.cph_moy_l_h : r.charge_moy_pct) != null && <div style={sousLigne} title={x.suivi && r.charge_moy_pct != null ? `CPH de la courbe du GE à ${nf(r.charge_moy_pct, 0)} % de charge` : undefined}>{x.suivi ? `abaque ${nf(r.cph_moy_l_h, 2)}` : `charge ${nf(r.charge_moy_pct, 0)} %`}</div>}
+              </td>
+              <Espace />
+              <td style={{ ...tdTab, whiteSpace: "normal", minWidth: 220, maxWidth: 320, fontSize: 12, color: FT.textMid }}>
+                {g && <div>{pisteDe(r, g)}</div>}
+                {action && <button type="button" onClick={() => onAction(action.target)} style={{ ...btn, padding: "5px 9px", fontSize: 11.5 }}>{action.label} <ChevronRight size={12} aria-hidden /></button>}
+                <button type="button" onClick={() => onDetail(r.site_id)} aria-label={`Voir le détail de ${r.site_id}`} style={{ ...lienSite, fontSize: 12, marginTop: 4, marginLeft: action ? 8 : 0 }}>Voir le détail</button>
               </td>
             </tr>
           );
@@ -1088,11 +1204,11 @@ function SimpleTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
   );
 }
 
-function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId: string) => void }) {
+function LegacyTable({ rows, suivi, onDetail }: { rows: CphSiteRow[]; suivi: boolean; onDetail: (siteId: string) => void }) {
   const regle = useContext(RegleCph);
   const setDetailSite = onDetail;
   return (
-    <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 2050 }}>
+    <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 2400 }}>
       <thead style={{ position: "sticky", top: 0, zIndex: 3 }}>
         <LigneGroupes groupes={GROUPES_COMPLET} />
         <tr>
@@ -1104,7 +1220,7 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
           <th scope="col" style={thTab}>Puissance (kW)<HelpTip label="puissance" text={HELP.puissance} /></th>
           <th scope="col" style={thTab}>Courbe<HelpTip label="courbe" text={HELP.courbe} /></th>
           <th scope="col" style={thTab}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
-          <th scope="col" style={thTab}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
+          <th scope="col" style={thTab}>Conso théorique abaque (L)<HelpTip label="consommation théorique de l'abaque" text={HELP.conso} /></th>
           <Espace titre />
           <th scope="col" style={thTab}>Stock initial (L)<HelpTip label="stocks" text={HELP.stock} /></th>
           <th scope="col" style={thTab}>Livraisons (L)<HelpTip label="livraisons" text={HELP.livraisons} /></th>
@@ -1112,7 +1228,10 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
           <th scope="col" style={thTab}>Stock final (L)</th>
           <th scope="col" style={thTab}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
           <Espace titre />
-          <th scope="col" style={thTab}>Écart (L / %)<HelpTip label="écart" text={HELP.ecart} /></th>
+          <th scope="col" style={thTab}>Conso attendue (L)<HelpTip label="consommation attendue" text={suivi ? HELP.suiviConsoAttendue : HELP.conso} /></th>
+          <th scope="col" style={thTab}>Écart (L / %)<HelpTip label="écart" text={suivi ? HELP.suiviEcart : HELP.ecart} /></th>
+          <th scope="col" style={thTab}>Heures GE<HelpTip label="heures de marche" text={suivi ? HELP.suiviHeures : HELP.runtime} /></th>
+          <th scope="col" style={thTab}>CPH réel / attendu (L/h)<HelpTip label="CPH réel" text={HELP.cphReel} /></th>
           <th scope="col" style={thTab}>Statut<HelpTip label="statut" text={regle.unique ? HELP.statutUnique : regle.analyse ? HELP.statutAnalyse : HELP.statut} /></th>
           <th scope="col" style={thTab}>Motifs</th>
         </tr>
@@ -1120,7 +1239,8 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
       <tbody>
         {rows.map((r: CphSiteRow, i) => {
           const rec = r.rapprochement;
-          const motifs = [r.data_issue, ...(r.curve ? [] : [r.curve_reason]), ...r.motifs, ...(rec?.motifs ?? []), ...(!rec ? ["Aucune observation de stock sur la période"] : [])].filter(Boolean) as string[];
+          const x = chiffresDe(r);
+          const motifs = [r.data_issue, ...(r.curve ? [] : [r.curve_reason]), ...(rec?.motifs ?? []), ...r.motifs.map((m) => enClair(m)), ...(!rec ? ["Aucune observation de stock sur la période"] : [])].filter(Boolean) as string[];
           const moves = rec ? [rec.rajouts_l, rec.retraits_l, rec.vols_l, rec.vidanges_l].map((v) => nf(v, 0) ?? "—").join(" / ") : null;
           return (
             <tr key={r.site_id} style={{ background: i % 2 ? FT.cardAlt : FT.card }}>
@@ -1168,20 +1288,23 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
                 <div style={sousLigne}>{CPH_STATUS_LABELS[r.cph_status]}</div>
               </td>
               <Espace />
-              <td style={tdTab}><Val value={rec?.stock_initial_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
+              <td style={tdTab}><Val value={rec?.stock_initial_l} digits={0} reason={x.suivi ? "n.d. dans Suivi Conso Fuel." : rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
               <td style={tdTab}>
-                <Val value={rec?.livraisons_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} />
+                <Val value={rec?.livraisons_l} digits={0} reason={x.suivi ? "n.d. dans Suivi Conso Fuel." : rec ? "Absent du fichier d'observation." : "Aucune observation."} />
                 {rec?.livraisons_statut === "LIVRAISONS_ENOC_A_CONTROLER" && <div><Tag tone={FT.orange}>à contrôler</Tag></div>}
               </td>
               <td style={tdTab}>{moves ?? <Val value={null} reason="Aucune observation." />}</td>
-              <td style={tdTab}><Val value={rec?.stock_final_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
-              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason="Rapprochement non effectué (voir motifs)." /></td>
+              <td style={tdTab}><Val value={rec?.stock_final_l} digits={0} reason={x.suivi ? "n.d. dans Suivi Conso Fuel." : rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
+              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason={enClair(rec?.conso_motif) ?? "Rapprochement non effectué (voir motifs)."} />{x.noteReelle && <div style={{ ...sousLigne, whiteSpace: "normal" }}>{x.noteReelle}</div>}</td>
               <Espace />
+              <td style={tdTab}><Val value={x.theorique} digits={0} reason={x.suivi ? enClair(rec?.theorique_motif ?? rec?.motifs[0]) : "Tous les jours ne sont pas calculés."} />{x.noteAttendue && <div style={{ ...sousLigne, whiteSpace: "normal" }}>{x.noteAttendue}</div>}</td>
               <td style={{ ...tdTab, fontWeight: 800, color: r.rapprochement_statut === "NON_CERTIFIE" ? FT.red : FT.text }}>
                 <Val value={rec?.ecart_l} digits={0} reason="Rapprochement non effectué (voir motifs)." />
                 <div style={{ ...sousLigne, fontWeight: 400 }}><Val value={rec?.ecart_pct} digits={1} suffix=" %" /></div>
               </td>
-              <td style={tdTab}><StatutBadge statut={r.rapprochement_statut} /></td>
+              <td style={tdTab}><Val value={x.heures} digits={1} reason="Heures de marche n.d." />{x.source && <div style={sousLigne}>{x.source}</div>}</td>
+              <td style={tdTab}><b><Val value={r.cph_reel_l_h} digits={2} reason={r.cph_reel_motif} /></b> / <Val value={x.cph} digits={2} reason="CPH n.d." /></td>
+              <td style={tdTab}><StatutBadge statut={r.rapprochement_statut} />{r.controle && <div style={{ marginTop: 4 }}><GroupeBadge g={r.controle} /></div>}</td>
               <td style={{ ...tdTab, textAlign: "left", whiteSpace: "normal", minWidth: 280, maxWidth: 420, fontSize: 11.5, color: FT.textMid }}>
                 {motifs.length === 0 ? "—" : motifs.slice(0, 3).join(" · ")}
                 {motifs.length > 3 && (
@@ -1201,16 +1324,22 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
 // ─── Écran principal ─────────────────────────────────────────────────────────
 
 function periodPresets() {
-  const y = new Date();
+  const auj = new Date(), y = new Date();
   y.setDate(y.getDate() - 1);
   const back = (n: number) => { const d = new Date(y); d.setDate(d.getDate() - n); return isoDate(d); };
+  const mois = (n: number) => ({ start: isoDate(new Date(auj.getFullYear(), auj.getMonth() - n, 1)), end: isoDate(new Date(auj.getFullYear(), auj.getMonth() - n + 1, 0)) });
+  const enCours = mois(0);
   return [
-    { label: "Mois en cours", start: isoDate(new Date(y.getFullYear(), y.getMonth(), 1)), end: isoDate(y) },
-    { label: "Mois précédent", start: isoDate(new Date(y.getFullYear(), y.getMonth() - 1, 1)), end: isoDate(new Date(y.getFullYear(), y.getMonth(), 0)) },
+    { label: `${periodLabel(enCours.start, enCours.end)} (en cours)`, ...enCours },                                        // même période que Suivi Conso Fuel
+    ...(auj.getDate() > 1 ? [{ label: "Mois en cours", start: enCours.start, end: isoDate(y) }] : []),                      // le 1er, aucun jour n'est encore passé
+    { label: "Mois précédent", ...mois(1) },
     { label: "7 derniers jours", start: back(6), end: isoDate(y) },
     { label: "30 derniers jours", start: back(29), end: isoDate(y) },
+    ...[2, 3, 4, 5, 6].map((n) => { const m = mois(n); return { label: periodLabel(m.start, m.end), ...m }; }),
   ];
 }
+const libellePeriode = (p: { label: string; start: string; end: string }) =>
+  p.label === "Mois précédent" ? `${p.label} (${periodLabel(p.start, p.end).toLowerCase()})` : p.label === "Mois en cours" ? `Mois en cours, jusqu'au ${fmtDate(p.end)}` : p.label;
 
 // Boutons du bandeau bleu : mêmes tailles que Suivi Conso Fuel et Commande Fuel.
 const actionBandeau: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" };
@@ -1218,26 +1347,61 @@ const actionPleine: CSSProperties = { ...actionBandeau, border: "none", backgrou
 const actionContour: CSSProperties = { ...actionBandeau, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" };
 const lienBandeau: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, padding: "10px 12px", border: "none", background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: FT.textOnDark };
 
-function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: string) => void; s: CphSynthesis | undefined }) {
-  const options: Array<{ key: string; label: string; n: number | undefined }> = [
-    { key: "", label: "Tous", n: s?.sites },
-    { key: "CERTIFIE", label: s?.analyse ? "Écart dans le seuil" : s?.certification_unique ? "Certifiés parmi les sites comparés" : "Certifiés", n: s?.certifies },
-    { key: "NON_CERTIFIE", label: s?.analyse ? "Écart hors seuil" : s?.certification_unique ? "Non certifiés parmi les sites comparés" : "Non certifiés", n: s?.non_certifies },
-    { key: "DONNEES_INCOMPLETES", label: "Données incomplètes", n: s?.donnees_incompletes },
-    { key: "CPH_NON_CALCULE", label: "CPH non calculé", n: s?.rapprochement_cph_non_calcule },
+const nSites = (n: number) => `${n.toLocaleString("fr-FR")} site${n > 1 ? "s" : ""}`;
+
+/** Les cinq chiffres utiles : combien de gasoil en trop, quel CPH réel, quels sites aller voir, ce qui échappe encore au contrôle. */
+function LectureKpis({ s, suivi, charge, groupe, onGroupe }: { s: CphSynthesis | undefined; suivi: boolean; charge: boolean; groupe?: CphGroupe; onGroupe: (g: CphGroupe) => void }) {
+  if (!s) return <Skeleton h={130} />;
+  const c = s.controle;
+  const aucun = c ? "aucun site avec un verdict sur cette période" : "indicateur pas encore fourni par le serveur";
+  const cause = [...(s.blocages ?? [])].sort((a, b) => b.sites - a.sites)[0];
+  const carte = (g: CphGroupe, label: string, sous: string, aide: string) => {
+    const x = c && (c.sites_compares > 0 || g === "NON_CONTROLE") ? c.groupes[g] : undefined;      // rien de comparé : n.d., pas « 0 site »
+    return <CarteKpi label={label} valeur={x ? nSites(x.sites) : "n.d."} ton={GROUPES[g].ton} sous={x ? sous : aucun} aide={aide} actif={groupe === g} onClick={c ? () => onGroupe(g) : undefined} />;
+  };
+  const litres = (g: CphGroupe) => (c?.groupes[g].ecart_l != null ? signe(c.groupes[g].ecart_l, 0, " L") : null);
+  return (
+    <div className="cph-lecture" aria-busy={charge} style={{ opacity: charge ? 0.55 : 1 }}>
+    <style>{".cph-lecture button.carte-kpi{display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start}"}</style>
+    <GrilleKpi label="Indicateurs du contrôle CPH">
+      <CarteKpi label="Consommation réelle" valeur={c?.conso_stock_l != null ? nf(c.conso_stock_l, 0, " L") : "n.d."} aide={`${suivi ? HELP.suiviConsoReelle : HELP.consoStock} Total des seuls sites dont l'écart est mesuré ; le total de Suivi Conso Fuel compte aussi les sites estimés ou sans verdict.`}
+        sous={c?.conso_stock_l != null && c.conso_theorique_l != null && c.ecart_l != null
+          ? <>attendu {nf(c.conso_theorique_l, 0, " L")} · écart <b>{signe(c.ecart_l, 0, " L")}</b>{c.ecart_pct != null ? ` (${signe(c.ecart_pct, 1, " %")})` : ""} · {nSites(c.sites_compares)} comparé{c.sites_compares > 1 ? "s" : ""}</> : aucun} />
+      <CarteKpi label="CPH réel du parc" valeur={c?.cph_reel_l_h != null ? nf(c.cph_reel_l_h, 2, " L/h") : "n.d."} aide={HELP.cphReel}
+        sous={c?.cph_reel_l_h != null && c.cph_theorique_l_h != null
+          ? `attendu ${nf(c.cph_theorique_l_h, 2, " L/h")}${c.cph_ecart_pct != null ? ` (${signe(c.cph_ecart_pct, 1, " %")})` : ""}` : c && c.sites_compares > 0 ? "aucune heure de marche sur ces sites" : aucun} />
+      {carte("SURCONSO", "Consomment trop", litres("SURCONSO") ? `${litres("SURCONSO")} par rapport à l'attendu` : "aucun site au-dessus du seuil", GROUPES.SURCONSO.piste)}
+      {carte("SOUS_CONSO", "Consomment moins", litres("SOUS_CONSO") ? `${litres("SOUS_CONSO")} : livraison ou relevé à vérifier` : "aucun site en dessous du seuil", GROUPES.SOUS_CONSO.piste)}
+      {carte("NON_CONTROLE", "Sans contrôle",
+        [cause ? `surtout : ${minuscule(cause.label)}` : null, c?.part_controlee_pct != null ? `${c.part_controlee_pct.toLocaleString("fr-FR")} % des sites avec GE ont un verdict` : null].filter(Boolean).join(" · ") || "tous les sites ont un verdict",
+        "Sites avec GE sans verdict : une donnée manque pour comparer la conso réelle à la conso attendue.")}
+    </GrilleKpi>
+    </div>
+  );
+}
+
+function GroupeButtons({ value, onChange, s }: { value?: CphGroupe; onChange: (v: CphGroupe | undefined) => void; s: CphSynthesis | undefined }) {
+  const g = s?.controle && s.controle.sites_compares > 0 ? s.controle.groupes : undefined;
+  const options: Array<{ key: CphGroupe | undefined; label: string; n: number | undefined }> = [
+    { key: undefined, label: "Tous", n: s?.sites },
+    { key: "SURCONSO", label: "Consomment trop", n: g?.SURCONSO.sites },
+    { key: "SOUS_CONSO", label: "Moins que prévu", n: g?.SOUS_CONSO.sites },
+    ...(g?.BILAN_A_QUALIFIER.sites || value === "BILAN_A_QUALIFIER" ? [{ key: "BILAN_A_QUALIFIER" as const, label: "Bilans à qualifier", n: g?.BILAN_A_QUALIFIER.sites }] : []),
+    { key: "DANS_SEUIL", label: "Conformes", n: g?.DANS_SEUIL.sites },
+    { key: "NON_CONTROLE", label: "Sans contrôle", n: s?.controle?.groupes.NON_CONTROLE.sites },
   ];
   return (
-    <div role="group" aria-label="Verdict du rapprochement"
-      style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 4, padding: 4, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12, boxShadow: FT.shadow }}>
+    <div role="group" aria-label="Sites à afficher"
+      style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: 4, background: FT.slateL, border: `1px solid ${FT.border}`, borderRadius: 11 }}>
       {options.map((opt) => {
         const actif = opt.key === value;
         return (
-          <button key={opt.key || "all"} type="button" aria-pressed={actif} onClick={() => onChange(opt.key)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 9, cursor: "pointer", fontSize: 13, border: "none",
+          <button key={opt.key ?? "tous"} type="button" aria-pressed={actif} onClick={() => onChange(opt.key)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12.5, border: "none",
                      fontWeight: 800, color: actif ? "#fff" : FT.textMid, background: actif ? FT.navy : "transparent" }}>
             {opt.label}
             {opt.n !== undefined && <span style={{ fontSize: 11.5, fontWeight: 700, padding: "1px 7px", borderRadius: 999, fontVariantNumeric: "tabular-nums",
-                                                   background: actif ? "rgba(255,255,255,.2)" : FT.slateL, color: actif ? "#fff" : FT.textMid }}>{opt.n.toLocaleString("fr-FR")}</span>}
+                                                   background: actif ? "rgba(255,255,255,.2)" : FT.card, color: actif ? "#fff" : FT.textMid }}>{opt.n.toLocaleString("fr-FR")}</span>}
           </button>
         );
       })}
@@ -1245,38 +1409,61 @@ function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: s
   );
 }
 
-function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: CphSynthesis | undefined; meta: CphMeta | undefined; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe; cible?: CphCibleVerdict }) {
-  if (!s || !meta) return <Skeleton h={150} />;
-  const pct = (v: number) => (s.sites > 0 ? `${Math.round((100 * v) / s.sites)} %` : "—");
-  const sansVerdict = s.donnees_incompletes + s.rapprochement_cph_non_calcule;
-  const items = prepItems(meta, handlers);
-  const warnStyle: CSSProperties = { marginBottom: 10, padding: "8px 12px", borderRadius: 6, background: "#fffbe6", border: "1px solid #ffe58f", color: "#ad6800", fontSize: 12 };
+/** Verdict officiel (règle inchangée), avec ses nombres : filtre des « Filtres ». */
+function optionsVerdict(s: CphSynthesis | undefined): Array<{ key: string; label: string; n: number | undefined }> {
+  const compares = s?.certification_unique ? " parmi les sites comparés" : "";
+  return [
+    { key: "CERTIFIE", label: s?.analyse ? "Écart dans le seuil" : `Certifiés${compares}`, n: s?.certifies },
+    { key: "NON_CERTIFIE", label: s?.analyse ? "Écart hors seuil" : `Non certifiés${compares}`, n: s?.non_certifies },
+    { key: "DONNEES_INCOMPLETES", label: "Données incomplètes", n: s?.donnees_incompletes },
+    { key: "CPH_NON_CALCULE", label: "CPH non calculé", n: s?.rapprochement_cph_non_calcule },
+  ];
+}
+
+/** Ce qui empêche tout calcul, ou le fausse : reste en haut de page. */
+function AlertesCph({ meta, handlers }: { meta: CphMeta | undefined; handlers: PrepHandlers }) {
+  if (!meta) return null;
+  const warnStyle: CSSProperties = { padding: "8px 12px", borderRadius: 6, background: "#fffbe6", border: "1px solid #ffe58f", color: "#ad6800", fontSize: 12 };
   const warnLink: CSSProperties = { ...linkBtn, color: "#ad6800" };
   return (
-    <div>
+    <>
       {meta.curves_total === 0 ? (
         <div role="note" style={warnStyle}>⚠ Abaque CPH non importé — aucun CPH ne peut être calculé. <button type="button" onClick={handlers.onAbaque} style={warnLink}>Importer l'abaque</button></div>
       ) : meta.mappings_validated === 0 ? (
         <div role="note" style={warnStyle}>⚠ Aucune correspondance plaque → courbe active — aucun CPH ne peut être calculé. <button type="button" onClick={handlers.onReferentiel} style={warnLink}>Ouvrir le référentiel</button></div>
       ) : null}
       <FreshnessWarning meta={meta} />
-      <PerimetreGeLine p={perimetre} />
-      <GrilleKpi label="Indicateurs du contrôle CPH">
-        <CarteKpi label="Sites avec GE" valeur={s.sites.toLocaleString("fr-FR")} sous="inventaire Snowflake (DG_COUNT > 0)" />
-        <CarteKpi label="CPH calculé" valeur={s.cph_calcules.toLocaleString("fr-FR")} sous={`${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période`} />
-        <CarteKpi label="Comparés au stock" valeur={s.rapprochements_calcules.toLocaleString("fr-FR")}
-          sous={s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}` : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}`} />
-        <CarteKpi label="Sans verdict" valeur={sansVerdict.toLocaleString("fr-FR")} ton={FT.orange}
-          sous={`${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé`} />
-        {cible && <CarteKpi label="Sites avec GE ayant un verdict" valeur={cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`} ton={cible.atteinte ? FT.green : FT.orange}
-          sous={`${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`} />}
-      </GrilleKpi>
-      <details style={{ marginTop: 14, background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: "14px 18px" }}>
-        <summary style={{ cursor: "pointer", fontSize: 13.5, fontWeight: 800, color: FT.text }}>
-          Qualité du calcul CPH et préparation des données ({items.filter((i) => i.ready).length}/{items.length} prêts)
-        </summary>
-        {s.couvertures && <div style={{ marginTop: 10 }}><CoverageKpis items={s.couvertures} /></div>}
-        <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textSub }}>
+    </>
+  );
+}
+
+/** Le technique, rangé au même endroit : couverture du calcul, préparation des données, base de comparaison, plaques à valider. */
+function QualiteCalcul({ s, meta, suivi, onPreparation, handlers, perimetre, cible, comparaison, children }: {
+  suivi: boolean;
+  s: CphSynthesis; meta: CphMeta; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe; cible?: CphCibleVerdict; comparaison?: CphPeriodResponse["comparaison"]; children?: ReactNode;
+}) {
+  const pct = (v: number) => (s.sites > 0 ? `${Math.round((100 * v) / s.sites)} %` : "—");
+  const items = prepItems(meta, handlers, suivi);
+  return (
+    <details style={{ background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: "14px 18px" }}>
+      <summary style={{ cursor: "pointer", fontSize: 13.5, fontWeight: 800, color: FT.text }}>
+        Qualité du calcul, préparation des données et plaques à valider <span style={{ fontWeight: 500, color: FT.textMid }}>· {items.filter((i) => i.ready).length}/{items.length} données prêtes</span>
+      </summary>
+      <div style={{ display: "grid", gap: 14, marginTop: 14 }}>
+        <div>
+          <PerimetreGeLine p={perimetre} />
+          <GrilleKpi label="Couverture du calcul CPH">
+            <CarteKpi label="Sites avec GE" valeur={s.sites.toLocaleString("fr-FR")} sous="inventaire Snowflake (DG_COUNT > 0)" />
+            <CarteKpi label="CPH calculé" valeur={s.cph_calcules.toLocaleString("fr-FR")} sous={`${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période`} />
+            <CarteKpi label="Comparés au stock" valeur={s.rapprochements_calcules.toLocaleString("fr-FR")}
+              sous={s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}`
+                : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}`} />
+            {cible && <CarteKpi label="Sites avec GE ayant un verdict" valeur={cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`} ton={cible.atteinte ? FT.green : FT.orange}
+              sous={`${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`} />}
+          </GrilleKpi>
+        </div>
+        {s.couvertures && <CoverageKpis items={s.couvertures} />}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textSub }}>
           <span>Préparation :</span>
           {items.map((i) => (
             <button key={i.key} type="button" onClick={onPreparation} title={`${i.title} — ouvrir la préparation des données`}
@@ -1285,16 +1472,25 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: Cp
             </button>
           ))}
         </div>
-      </details>
-    </div>
+        <div role="note" style={{ fontSize: 12.5, color: FT.textMid, lineHeight: 1.5 }}>
+          {comparaison && <div>
+            <b>Base de comparaison :</b> {comparaison.libelle}.{comparaison.motif ? ` ${comparaison.motif.charAt(0).toUpperCase()}${comparaison.motif.slice(1)}.` : " Les deux écrans donnent les mêmes chiffres et le même statut."}
+          </div>}
+          <div><b>Abaque :</b> la courbe du GE à la charge observée est toujours calculée jour par jour. {suivi ? "Son CPH est affiché sous le CPH attendu et dans la fiche du site, pour information : il ne fait ni l'écart ni le verdict." : "Elle donne ici la conso théorique."}</div>
+        </div>
+        {children}
+      </div>
+    </details>
   );
 }
 
-export function ControleCphSheet({ sources, onActualiser, actualisation }: { sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean } = {}) {
+export function ControleCphSheet({ sources, onActualiser, actualisation, onSuiviConso }: {
+  sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean; onSuiviConso?: (p: { debut: string; fin: string }) => void;
+} = {}) {
   const qc = useQueryClient();
   const actu = useActualisation();
   const [datesLibres, setDatesLibres] = useState(false);
-  const [period, setPeriod] = useState(defaultPeriod);
+  const [period, setPeriod] = useState(dernierMoisEntier);
   const [filters, setFilters] = useState<Omit<CphFilters, "start" | "end">>({ perimetre: "GE" });
   const [siteInput, setSiteInput] = useState("");
   const [page, setPage] = useState(1);
@@ -1309,20 +1505,39 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
   const nbDays = daysBetween(period.start, period.end);
   const periodError = !period.start || !period.end ? "Dates requises." : nbDays < 1 ? "La date de fin précède la date de début." : nbDays > 92 ? "Période limitée à 92 jours." : null;
   const params: CphFilters = { ...period, ...filters, site: siteInput.trim() || undefined };
+  const [parEcart, setParEcart] = useState(true);
   const presets = useMemo(periodPresets, []);
 
+  const attenteDepuis = useRef<number | null>(null);
   const q = useQuery({
-    queryKey: ["cph-period", params, page, limit],
-    queryFn: () => getCphPeriod({ ...params, page, limit }),
+    queryKey: ["cph-period", params, parEcart, page, limit],
+    queryFn: () => getCphPeriod({ ...params, ...(parEcart ? { tri: "priorite" as const } : {}), page, limit }),
     enabled: !periodError,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+    // Relevés ENOC encore lus en tâche de fond : la page se relit seule toutes les 15 s, 20 min au plus (comme Suivi Conso Fuel)
+    refetchInterval: (query) => {
+      if (!query.state.data?.comparaison?.sources_en_attente) { attenteDepuis.current = null; return false; }
+      attenteDepuis.current ??= Date.now();
+      return Date.now() - attenteDepuis.current < 20 * 60_000 ? 15_000 : false;
+    },
   });
+  const enAttente = q.data?.comparaison?.sources_en_attente ?? 0;
 
   const setFilter = (key: keyof typeof filters, value: string) => {
     setFilters((f) => ({ ...f, [key]: value || undefined }));
     setPage(1);
   };
+  // Un groupe ne porte que sur les sites avec GE ; un autre verdict ou un point bloquant resté actif donnerait une liste vide.
+  const setGroupe = (g: CphGroupe | undefined) => {
+    setFilters((f) => ({ ...f, controle: g, ...(g ? { perimetre: "GE" as const, statut: undefined, ...(g === "NON_CONTROLE" ? {} : { blocage: undefined, diag: undefined }) } : {}) }));
+    setPage(1);
+  };
+  const setFiltreAvance = (key: "statut" | "blocage" | "diag" | "perimetre", value: string) => {
+    setFilters((f) => ({ ...f, [key]: value || undefined, ...(value && f.controle && !(f.controle === "NON_CONTROLE" && key === "blocage") && !(key === "perimetre" && value === "GE") ? { controle: undefined } : {}) }));
+    setPage(1);
+  };
+  const effacerFiltres = () => { setFilters({ perimetre: "GE" }); setSiteInput(""); setPage(1); };
   const choosePeriod = (start: string, end: string) => { setPeriod({ start, end }); setPage(1); };
 
   async function handleExport(kind: "controle" | "anomalies") {
@@ -1338,6 +1553,10 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
     }
   }
 
+  const ouvrirAction = (cible: CibleAction) => {
+    if (cible === "conso") onSuiviConso?.({ debut: period.start, fin: period.end });
+    else setModal(cible === "observations" ? "import" : cible);
+  };
   const handlers: PrepHandlers = {
     onAbaque: () => setModal("abaque"),
     onReferentiel: () => setModal("referentiel"),
@@ -1347,12 +1566,15 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
   const data = q.data;
   const s = data?.synthesis;
   const meta = data?.meta;
+  const suivi = data?.comparaison?.source === "CONSO_RETENUE";       // chiffres de Suivi Conso Fuel ; sinon bilan de stock du moteur CPH
+  const attente = q.isPlaceholderData;                                 // les chiffres affichés sont encore ceux de la période d'avant
   const rows = data?.data ?? [];
   const sortedRuntimeSources = useMemo(() => data?.filters.runtime_sources ?? [], [data?.filters.runtime_sources]);
-  const advancedCount = [filters.country, filters.zone, filters.runtime_source, filters.power_source, filters.cph_status].filter(Boolean).length;
+  const advancedCount = [filters.perimetre !== "GE", filters.statut, filters.blocage, filters.diag, filters.country, filters.zone, filters.runtime_source, filters.power_source, filters.cph_status,
+    filters.dispo_runtime, filters.correspondance, filters.curve_source_status, filters.motif_cph].filter(Boolean).length;
   const presetActive = presets.find((p) => p.start === period.start && p.end === period.end)?.label ?? "";
   const finMois = isoDate(new Date(Number(period.start.slice(0, 4)), Number(period.start.slice(5, 7)), 0));
-  const titrePeriode = presetActive === "Mois en cours" && period.end !== finMois ? `${periodLabel(period.start, finMois)} (en cours)` : periodLabel(period.start, period.end);
+  const titrePeriode = presetActive.endsWith("(en cours)") ? presetActive : presetActive === "Mois en cours" && period.end !== finMois ? `${periodLabel(period.start, finMois)}, jusqu'au ${fmtDate(period.end).slice(0, 5)}` : periodLabel(period.start, period.end);
   const moisAffiche = !periodError && !titrePeriode.includes("→");   // dates libres : elles sont déjà dans la ligne du dessous
   const montrerDates = datesLibres || !presetActive;
   const dateChamp: CSSProperties = { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontWeight: 700, color: FT.text };
@@ -1360,7 +1582,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
   const blocages = s?.blocages ?? [];
   const sansVerdict = s ? s.donnees_incompletes + s.rapprochement_cph_non_calcule : undefined;
 
-  const regle = useMemo(() => ({ unique: !!s?.certification_unique, analyse: !!s?.analyse }), [s?.certification_unique, s?.analyse]);
+  const regle = useMemo(() => ({ unique: !!s?.certification_unique || !!data?.comparaison?.bilans_terrain, analyse: !!s?.analyse }), [s?.certification_unique, s?.analyse, data?.comparaison?.bilans_terrain]);
 
   return (
     <RegleCph.Provider value={regle}>
@@ -1371,7 +1593,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "inherit" }}>ESCO SN · Contrôle CPH{moisAffiche ? ` — ${titrePeriode}` : ""}</h1>
             <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
               {periodError ? "Période n.d." : `Du ${fmtDate(period.start)} au ${fmtDate(period.end)}`}
-              {data?.pagination ? ` · ${data.pagination.total.toLocaleString("fr-FR")} sites` : ""} · conso théorique (heures de marche × CPH) comparée au stock
+              {data?.pagination ? ` · ${data.pagination.total.toLocaleString("fr-FR")} sites` : ""} · {suivi && !attente ? "mêmes chiffres que Suivi Conso Fuel" : "conso réelle comparée à la conso attendue"}
             </div>
           </div>
           <div style={{ background: "#fff", borderRadius: 10, color: FT.text, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1384,7 +1606,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
                   const p = presets.find((x) => x.label === e.target.value);
                   if (p) choosePeriod(p.start, p.end);
                 }}>
-                {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+                {presets.map((p) => <option key={p.label} value={p.label}>{libellePeriode(p)}</option>)}
                 <option value="libre">Période personnalisée…</option>
               </select>
             </label>
@@ -1409,11 +1631,14 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
         </div>
         <nav aria-label="Aides du contrôle CPH" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 4, borderTop: "1px solid rgba(255,255,255,.16)" }}>
           <button type="button" onClick={() => setModal("blocages")} disabled={!s} style={lienBandeau}>
-            <HelpCircle size={14} aria-hidden /> Pourquoi des sites sans verdict ?{sansVerdict !== undefined ? ` (${sansVerdict.toLocaleString("fr-FR")})` : ""}
+            <HelpCircle size={14} aria-hidden /> Pourquoi des sites sans contrôle ?{sansVerdict !== undefined ? ` (${sansVerdict.toLocaleString("fr-FR")})` : ""}
           </button>
           <button type="button" onClick={() => setModal("preparation")} disabled={!meta} style={lienBandeau}>
-            <ListChecks size={14} aria-hidden /> Préparation des données{meta ? ` (${prepItems(meta, handlers).filter((i) => i.ready).length}/5)` : ""}
+            <ListChecks size={14} aria-hidden /> Préparation des données{meta ? ` (${prepItems(meta, handlers, suivi).filter((i) => i.ready).length}/5)` : ""}
           </button>
+          {onSuiviConso && !periodError && <button type="button" onClick={() => ouvrirAction("conso")} style={lienBandeau} title="Même période, mêmes chiffres : stocks, livraisons et détail du calcul">
+            <Fuel size={14} aria-hidden /> Voir dans Suivi Conso Fuel
+          </button>}
           <button type="button" onClick={() => setModal("how")} style={lienBandeau}>
             <Info size={14} aria-hidden /> Comment c'est calculé ?
           </button>
@@ -1422,37 +1647,31 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
       {periodError && <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>{periodError}</div>}
       {exportError && <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>Export impossible : {exportError}</div>}
 
-      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
-      <div role="note" style={{ fontSize: 12.5, color: FT.textMid, lineHeight: 1.5, padding: "10px 16px", borderRadius: FT.radius, background: data?.comparaison?.source === "CONSO_RETENUE" ? FT.blueL : FT.card, border: `1px solid ${FT.border}` }}>
-        {data?.comparaison && <div>
-          <b>Base de comparaison :</b> {data.comparaison.libelle}.{data.comparaison.motif ? ` ${data.comparaison.motif.charAt(0).toUpperCase()}${data.comparaison.motif.slice(1)}.` : " Même conso retenue et même règle que Suivis Consommations."}
-          {data.comparaison.source === "STOCK_CPH" && " Choisir un mois entier pour comparer à la conso retenue."}
-        </div>}
-        <div><b>Conso théorique :</b> calculée ici jour par jour, pour contrôler le CPH. Elle peut différer de celle de Suivi Conso Fuel, calculée sur toute la période.</div>
-      </div>
-      {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
-
-      <VerdictButtons value={filters.statut ?? ""} onChange={(v) => setFilter("statut", v)} s={s} />
+      <AlertesCph meta={meta} handlers={handlers} />
+      <LectureKpis s={s} suivi={suivi} charge={attente} groupe={filters.controle} onGroupe={(g) => setGroupe(filters.controle === g ? undefined : g)} />
+      {enAttente > 0 && !attente && (
+        <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, fontWeight: 700, color: FT.text, padding: "10px 16px", borderRadius: FT.radius, background: FT.blueL }}>
+          <Info size={15} color={FT.blue} aria-hidden />
+          <span>Lecture des relevés ENOC de {nSites(enAttente)} : les chiffres se mettent à jour automatiquement, comme dans Suivi Conso Fuel.</span>
+        </div>
+      )}
+      {data?.comparaison?.source === "STOCK_CPH" && !attente && (
+        <div role="note" style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, color: FT.textMid, padding: "10px 16px", borderRadius: FT.radius, background: "#fffbe6", border: "1px solid #ffe58f" }}>
+          <Info size={15} color={FT.orange} aria-hidden />
+          <span>{data.comparaison.motif ? `${majuscule(data.comparaison.motif)}. ` : ""}Seuls les sites dont les relevés ont été importés sont comparés.</span>
+        </div>
+      )}
 
       <Card padded={false} style={{ padding: "14px 0 12px" }}>
         <div style={{ padding: "0 16px" }}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
-          <select aria-label="Périmètre" value={filters.perimetre ?? ""} onChange={(e) => setFilter("perimetre", e.target.value)} style={{ ...control, cursor: "pointer" }}>
-            <option value="GE">Sites avec GE (calculés){s ? ` (${s.sites})` : ""}</option>
-            <option value="SANS_GE">Sans GE confirmé (hors calcul){s?.sites_sans_ge !== undefined ? ` (${s.sites_sans_ge})` : ""}</option>
-            <option value="">Tout le parc{s?.sites_total !== undefined ? ` (${s.sites_total})` : ""}</option>
-          </select>
-          <select aria-label="Point bloquant" value={filters.blocage ?? ""} onChange={(e) => setFilter("blocage", e.target.value)} style={{ ...control, cursor: "pointer", maxWidth: 300 }}>
-            <option value="">Point bloquant : tous</option>
-            {blocages.map((b) => <option key={b.code} value={b.code}>{b.label} ({b.sites})</option>)}
-            {filters.blocage && !blocages.some((b) => b.code === filters.blocage) && <option value={filters.blocage}>{filters.blocage}</option>}
-          </select>
-          <div style={{ display: "flex", alignItems: "center", gap: 7, ...control, minWidth: 200, flex: "0 1 240px" }}>
+          <GroupeButtons value={filters.controle} onChange={setGroupe} s={s} />
+          <div style={{ flex: 1 }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 7, ...control, minWidth: 180, flex: "0 1 220px" }}>
             <Search size={14} color={FT.textSub} aria-hidden />
             <input aria-label="Rechercher un site" value={siteInput} onChange={(e) => { setSiteInput(e.target.value); setPage(1); }} placeholder="Site ID ou nom..." style={{ border: "none", outline: "none", background: "transparent", flex: 1, fontSize: 12.5, minWidth: 0 }} />
           </div>
-          <div style={{ flex: 1 }} />
-          <button type="button" aria-expanded={showMoreFilters || advancedCount > 0} aria-controls="cph-more-filters" onClick={() => setShowMoreFilters((v) => !v)} style={btn} title="Pays, zone, sources, calcul CPH">
+          <button type="button" aria-expanded={showMoreFilters || advancedCount > 0} aria-controls="cph-more-filters" onClick={() => setShowMoreFilters((v) => !v)} style={btn} title="Verdict, point bloquant, périmètre, pays, zone, sources, calcul CPH">
             <SlidersHorizontal size={13} aria-hidden /> Filtres{advancedCount > 0 ? ` (${advancedCount})` : ""}
           </button>
           <button type="button" aria-pressed={detailedView} onClick={() => setDetailedView((v) => !v)} style={{ ...btn, ...(detailedView ? { background: FT.navy, color: "#fff", borderColor: FT.navy } : {}) }}>
@@ -1461,6 +1680,24 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
         </div>
         {(showMoreFilters || advancedCount > 0) && (
           <div id="cph-more-filters" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12, padding: 10, borderRadius: 10, background: FT.cardAlt, border: `1px solid ${FT.border}` }}>
+            <select aria-label="Périmètre" value={filters.perimetre ?? ""} onChange={(e) => setFiltreAvance("perimetre", e.target.value)} style={control}>
+              <option value="GE">Sites avec GE (calculés){s ? ` (${s.sites})` : ""}</option>
+              <option value="SANS_GE">Sans GE confirmé (hors calcul){s?.sites_sans_ge !== undefined ? ` (${s.sites_sans_ge})` : ""}</option>
+              <option value="">Tout le parc{s?.sites_total !== undefined ? ` (${s.sites_total})` : ""}</option>
+            </select>
+            <select aria-label="Verdict du rapprochement" value={filters.statut ?? ""} onChange={(e) => setFiltreAvance("statut", e.target.value)} style={control}>
+              <option value="">Verdict : tous</option>
+              {optionsVerdict(s).map((o) => <option key={o.key} value={o.key}>{o.label}{o.n !== undefined ? ` (${o.n.toLocaleString("fr-FR")})` : ""}</option>)}
+            </select>
+            <select aria-label="Point bloquant" value={filters.blocage ?? ""} onChange={(e) => setFiltreAvance("blocage", e.target.value)} style={{ ...control, maxWidth: 300 }}>
+              <option value="">Point bloquant : tous</option>
+              {blocages.map((b) => <option key={b.code} value={b.code}>{b.label} ({b.sites})</option>)}
+              {filters.blocage && !blocages.some((b) => b.code === filters.blocage) && <option value={filters.blocage}>{filters.blocage}</option>}
+            </select>
+            <select aria-label="Tri du tableau" value={parEcart ? "ecart" : "site"} onChange={(e) => { setParEcart(e.target.value === "ecart"); setPage(1); }} style={control}>
+              <option value="ecart">Tri : plus gros écarts d'abord</option>
+              <option value="site">Tri : ordre des sites</option>
+            </select>
             <select aria-label="Pays" value={filters.country ?? ""} onChange={(e) => setFilter("country", e.target.value)} style={control}>
               <option value="">Pays : tous</option>
               {(data?.filters.countries ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
@@ -1497,6 +1734,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
               <option value="">Motif CPH : tous</option>
               {Object.keys(MOTIF_LABELS).map((k) => <option key={k} value={k}>{k}{s?.motifs_cph ? ` (${s.motifs_cph[k as keyof typeof MOTIF_LABELS] ?? 0})` : ""}</option>)}
             </select>
+            {advancedCount > 0 && <button type="button" onClick={effacerFiltres} style={btn}><XCircle size={13} aria-hidden /> Effacer les filtres</button>}
           </div>
         )}
         </div>
@@ -1506,11 +1744,11 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
         ) : q.isError ? (
           <div role="alert" style={{ color: FT.red, fontSize: 13, padding: "0 16px" }}>Calcul impossible : {apiError(q.error)}</div>
         ) : rows.length === 0 ? (
-          <EmptyState icon={<Gauge size={20} />} title="Aucun site" subtitle={filters.statut || filters.blocage || advancedCount || siteInput ? "Aucun site ne correspond à ces filtres." : "Aucun site avec GE sur ce périmètre, ou les données Snowflake ne sont pas encore synchronisées."} />
+          <EmptyState icon={<Gauge size={20} />} title="Aucun site" subtitle={filters.controle || advancedCount || siteInput ? "Aucun site ne correspond à ces filtres." : "Aucun site avec GE sur ce périmètre, ou les données Snowflake ne sont pas encore synchronisées."} />
         ) : (
           <>
             <div style={{ overflow: "auto", maxHeight: 640, borderTop: `1px solid ${FT.border}`, borderBottom: `1px solid ${FT.border}`, opacity: q.isFetching ? 0.6 : 1 }} aria-busy={q.isFetching}>
-              {detailedView ? <LegacyTable rows={rows} onDetail={setDetailSite} /> : <SimpleTable rows={rows} onDetail={setDetailSite} />}
+              {detailedView ? <LegacyTable rows={rows} suivi={suivi} onDetail={setDetailSite} /> : <SimpleTable rows={rows} suivi={suivi} parEcart={parEcart} onDetail={setDetailSite} onAction={ouvrirAction} />}
             </div>
             {data && (
               <div style={{ padding: "0 16px" }}>
@@ -1531,12 +1769,18 @@ export function ControleCphSheet({ sources, onActualiser, actualisation }: { sou
         )}
       </Card>
 
+      {s && meta ? (
+        <QualiteCalcul s={s} meta={meta} suivi={suivi} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} comparaison={data?.comparaison} onPreparation={() => setModal("preparation")} handlers={handlers}>
+          {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
+        </QualiteCalcul>
+      ) : !periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
+
       {detailSite && <SiteDetailModal siteId={detailSite} start={period.start} end={period.end} onClose={() => setDetailSite(null)} />}
-      {modal === "preparation" && meta && <PreparationModal meta={meta} handlers={handlers} onClose={() => setModal(null)} />}
+      {modal === "preparation" && meta && <PreparationModal meta={meta} handlers={handlers} suivi={suivi} onClose={() => setModal(null)} />}
       {modal === "blocages" && s && (
-        <BlocagesModal s={s} active={filters.blocage} onSelect={(v) => setFilter("blocage", v)} activeDiag={filters.diag} onDiag={(v) => setFilter("diag", v)} onAction={(t) => setModal(t === "observations" ? "import" : t)} onClose={() => setModal(null)} />
+        <BlocagesModal s={s} active={filters.blocage} onSelect={(v) => setFiltreAvance("blocage", v)} activeDiag={filters.diag} onDiag={(v) => setFiltreAvance("diag", v)} suivi={suivi} onAction={ouvrirAction} onClose={() => setModal(null)} />
       )}
-      {modal === "how" && <HowItWorksModal onClose={() => setModal(null)} ruleVersion={meta?.rule_version} />}
+      {modal === "how" && <HowItWorksModal onClose={() => setModal(null)} ruleVersion={meta?.rule_version} suivi={suivi} />}
       {modal === "import" && (
         <ObservationImportModal
           onClose={() => setModal(null)}
