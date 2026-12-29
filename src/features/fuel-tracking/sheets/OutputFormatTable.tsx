@@ -1,9 +1,9 @@
 // src/features/fuel-tracking/sheets/OutputFormatTable.tsx
 // Tableau de Suivi Conso au format du fichier « Output App Fuel » : blocs INVENTAIRE, DONNÉES DE STOCK INITIAL et DONNÉES DE RAVITAILLEMENT.
 // Toutes les valeurs du stock initial sont prises à la DATE EXACTE du relevé initial du fichier (aucune autre période).
-import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, Certification, CertificationFuelSensor, FiabiliteFuelSensor, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
+import type { BlocTerrain, ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, Certification, CertificationFuelSensor, FiabiliteFuelSensor, LigneTotaux, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
@@ -55,7 +55,9 @@ const srcCompteur = (b: ConsoStockInitialSources | null | undefined) => (
     {b?.source_compteur ?? <span style={{ color: "#94A0B4" }}>n.d.</span>} <span style={{ color: b?.compteur_fms_fige ? "#B7791F" : "#94A0B4" }}>ⓘ</span>
   </span>);
 
-type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; render: (r: ConsoRow) => ReactNode };
+type Brut = string | number | null | undefined;
+/** `x` : valeur écrite dans l'export Excel quand elle n'est pas simplement celle du champ `f`. */
+type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; x?: (r: ConsoRow) => Brut; render: (r: ConsoRow) => ReactNode };
 export type ColFilters = Record<string, string[]>;
 type ColFilterProps = { colFilters?: ColFilters; onColFilter?: (key: string, values: string[] | null) => void; loadValues?: (key: string) => Promise<ColValue[]> };
 export type ConsoTotaux = Record<string, Record<string, { total: number | null; sites: number; comptage?: boolean; oui?: boolean; valeur?: string;
@@ -165,6 +167,10 @@ const INVENTAIRE: Col[] = [
   { h: "Typologie facturée standard", w: 100, f: "inventaire.typologie_facturee_standard", render: inv("typologie_facturee_standard") },
   { h: "Détails Typologie facturée standard", w: 160, f: "inventaire.details_typologie_facturee_standard", left: true, render: inv("details_typologie_facturee_standard") },
   { h: "Statut Site facturé avec ou sans GE", w: 130, f: "inventaire.statut_facture_ge", left: true, render: inv("statut_facture_ge") },
+  { h: "Cohérence inventaire", w: 120, f: "inventaire.coherence_inventaire", render: (r) => { const i = r.inventaire;
+    return !i?.coherence_inventaire ? ND("Statut de facturation absent : rien à comparer")
+      : <span title={i.coherence_motif ?? "Statut de facturation, Base GE et stock concordent"} style={i.coherence_motif ? { color: "#8A4B00", fontWeight: 700 } : { color: "#1E7B3C" }}>
+          {i.coherence_inventaire}{i.coherence_motif ? <span style={{ display: "block", fontSize: 10.5, fontWeight: 500, whiteSpace: "normal" }}>{i.coherence_motif}</span> : null}</span>; } },
   { h: "Typologie Cible Contractuelle", w: 110, f: "inventaire.typologie_cible", render: inv("typologie_cible") },
   { h: "Puissance contractuelle", w: 95, f: "inventaire.puissance_contractuelle", render: inv("puissance_contractuelle") },
   { h: "Indoor / Outdoor", w: 90, f: "inventaire.indoor_outdoor", render: inv("indoor_outdoor") },
@@ -176,18 +182,48 @@ const INVENTAIRE: Col[] = [
 ];
 const STOCK_INITIAL: Col[] = [
   { h: "Date de Relevé Initiale", w: 95, f: "stock_initial_sources.date", render: (r) => fr(r.stock_initial_sources?.date) },
-  { h: "Qtité laissée à la date initiale (relevé de terrain)", w: 115, f: "stock_initial_sources.terrain_l", tot: ["stock_initial_sources", "terrain_l"], render: (r) => num(r.stock_initial_sources?.terrain_l) },
-  { h: "Qtité laissée à la date initiale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_initial_sources?.gardiennage_l, r.stock_initial_sources?.releve_enoc, "quantite") },
-  { h: "Qtité laissée à la date initiale (Fuel Sensor FMS)", w: 115, f: "stock_initial_sources.fms_l", tot: ["stock_initial_sources", "fms_l"], render: (r) => num(r.stock_initial_sources?.fms_l) },
+  { h: "Quantité laissée à la date initiale (relevé de terrain)", w: 115, f: "stock_initial_sources.terrain_l", tot: ["stock_initial_sources", "terrain_l"], render: (r) => num(r.stock_initial_sources?.terrain_l) },
+  { h: "Quantité laissée à la date initiale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.gardiennage_l", tot: ["stock_initial_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_initial_sources?.gardiennage_l, r.stock_initial_sources?.releve_enoc, "quantite") },
+  { h: "Quantité laissée à la date initiale (Fuel Sensor FMS)", w: 115, f: "stock_initial_sources.fms_l", tot: ["stock_initial_sources", "fms_l"], render: (r) => num(r.stock_initial_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_initial_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_initial_sources?.fms_fiabilite_pct, r.stock_initial_sources?.fms_fiabilite) },
   { h: "Statut de fiabilité Fuel Sensor", w: 130, f: "stock_initial_sources.fms_certification", render: (r) => statutFiabilite(r.stock_initial_sources?.fms_fiabilite) },
-  { h: "Qtité laissée retenue", w: 100, f: "stock_initial_sources.retenue_l", tot: ["stock_initial_sources", "retenue_l"], render: (r) => <b>{num(r.stock_initial_sources?.retenue_l)}</b> },
+  { h: "Quantité laissée retenue", w: 100, f: "stock_initial_sources.retenue_l", tot: ["stock_initial_sources", "retenue_l"], render: (r) => <b>{num(r.stock_initial_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_initial_sources.source", left: true, render: (r) => srcTxt(r.stock_initial_sources?.source, [r.stock_initial_sources?.fms_ecarte_motif, r.stock_initial_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
-  { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
-  { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_initial_sources?.compteur_gardiennage_h, r.stock_initial_sources?.releve_enoc, "compteur", 2) },
-  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_initial_sources) },
-  { h: "Relevé Compteur genset retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
+  { h: "Relevé visuel du compteur GE (relevé de terrain)", w: 115, f: "stock_initial_sources.compteur_terrain_h", tot: ["stock_initial_sources", "compteur_terrain_h"], render: (r) => num(r.stock_initial_sources?.compteur_terrain_h, 2) },
+  { h: "Relevé visuel du compteur GE (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_initial_sources.compteur_gardiennage_h", tot: ["stock_initial_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_initial_sources?.compteur_gardiennage_h, r.stock_initial_sources?.releve_enoc, "compteur", 2) },
+  { h: "Relevé visuel du compteur GE (Index Compteur FMS)", w: 115, f: "stock_initial_sources.compteur_fms_h", tot: ["stock_initial_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_initial_sources) },
+  { h: "Relevé du compteur GE retenu", w: 105, f: "stock_initial_sources.compteur_retenu_h", tot: ["stock_initial_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_initial_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_initial_sources.source_compteur", left: true, render: (r) => srcCompteur(r.stock_initial_sources) },
+];
+// C7 (décembre 2026 et après) : relevés réels de la chaîne terrain, à leur date et avec leur source ; aucune quantité projetée. Les stocks figé et projeté
+// restent dans le seul bloc « Estimation stock fuel ».
+type CleTerrain = "stock_initial_terrain" | "stock_final_terrain";
+const ND = (title?: string) => <span style={{ color: "#94A0B4" }} title={title}>n.d.</span>;
+const colsTerrain = (bloc: CleTerrain, quand: "initiale" | "finale", suite: Col[]): Col[] => {
+  const b = (r: ConsoRow): BlocTerrain | null | undefined => r[bloc];
+  const ouverte = (r: ConsoRow) => b(r)?.jours_ouverts != null;
+  const qte = (cle: "terrain_l" | "gardiennage_l" | "fms_l", lib: string): Col => ({ h: `Quantité laissée à la date ${quand} (${lib})`, w: 115, f: `${bloc}.${cle}`, tot: [bloc, cle],
+    render: (r) => (b(r)?.[cle] == null ? ND(ouverte(r) ? b(r)?.motif ?? "période ouverte" : b(r)?.date ? `aucune valeur de cette source le ${fr(b(r)!.date)}` : b(r)?.motif ?? undefined) : num(b(r)![cle])) });
+  return [
+    { h: `Date de relevé ${quand}`, w: 95, f: `${bloc}.date`, x: (r) => (b(r)?.date ? fr(b(r)!.date) : ouverte(r) ? "" : null),
+      render: (r) => (b(r)?.date ? <span title="Date réelle du relevé retenu">{fr(b(r)!.date)}</span> : ouverte(r) ? <span title={b(r)?.motif ?? undefined} aria-label="aucun relevé" /> : ND(b(r)?.motif ?? undefined)) },
+    qte("terrain_l", "relevé de terrain"), qte("gardiennage_l", "société de gardiennage / refueling ENOC"), qte("fms_l", "Fuel Sensor FMS"),
+    suite[4], suite[5],                                                  // fiabilité du Fuel Sensor
+    { h: "Quantité laissée retenue", w: 100, f: `${bloc}.retenue_l`, tot: [bloc, "retenue_l"], x: (r) => b(r)?.retenue_l ?? (ouverte(r) ? "" : null),
+      render: (r) => (b(r)?.retenue_l == null ? (ouverte(r) ? <span title={b(r)?.motif ?? undefined} aria-label="aucun relevé" /> : ND(b(r)?.motif ?? undefined)) : <b>{num(b(r)!.retenue_l, Number.isInteger(b(r)!.retenue_l) ? 0 : 1)}</b>) },
+    { h: "Source de donnée de stock", w: 190, f: `${bloc}.source`, left: true, x: (r) => [b(r)?.source, b(r)?.mention].filter(Boolean).join(", ") || null,
+      render: (r) => (!b(r)?.source ? ND(b(r)?.motif ?? undefined)
+        : <span title={[b(r)?.ref ? `Ticket ${b(r)!.ref}` : null, b(r)?.motif].filter(Boolean).join(" ; ") || undefined} style={{ whiteSpace: "normal", ...(ouverte(r) ? { color: "#8A4B00", fontWeight: 700 } : {}) }}>
+            {b(r)!.source}{b(r)?.mention ? <span style={{ display: "block", fontSize: 11, color: "#8A5A00" }}>{b(r)!.mention}</span> : null}</span>) },
+    ...suite.slice(8),                                                   // index du compteur GE
+  ];
+};
+const REFUS: Col[] = [
+  { h: "Tickets refusés comme borne", w: 190, f: "tickets_refuses.libelle", left: true, render: (r) => { const t = r.tickets_refuses;
+    return !t || t.nb == null ? ND(t?.motif_nd ?? undefined) : t.nb === 0 ? "0" : <span style={{ display: "block", whiteSpace: "normal" }}>{t.libelle}</span>; } },
+  { h: "Motif du refus", w: 230, f: "tickets_refuses.motifs", left: true, x: (r) => (r.tickets_refuses?.nb === 0 ? "" : r.tickets_refuses?.motifs), render: (r) => { const t = r.tickets_refuses;
+    return !t || t.nb == null ? ND(t?.motif_nd ?? undefined) : t.nb === 0 ? <span style={{ color: "#94A0B4" }} title="Aucun ticket refusé">—</span>
+      : <span style={{ display: "block", whiteSpace: "normal" }}>{t.motifs}</span>; } },
 ];
 const DATE_FINALE_SRC: Record<string, string> = {
   FICHIER: "Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)",
@@ -206,17 +242,17 @@ const STOCK_FINAL: Col[] = [
   { h: "Date de Relevé Finale", w: 95, f: "ravitaillement.date_finale_fichier", render: (r) => (r.ravitaillement?.date_finale_fichier
     ? <span title={dateFinaleTitle(r.ravitaillement)}>{fr(r.ravitaillement.date_finale_fichier)}</span>
     : <span style={{ color: "#94A0B4" }} title="Absente du fichier de clôture">n.d.</span>) },
-  { h: "Qtité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
-  { h: "Qtité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
-  { h: "Qtité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
+  { h: "Quantité laissée à la date finale (relevé de terrain)", w: 115, f: "stock_final_sources.terrain_l", tot: ["stock_final_sources", "terrain_l"], render: (r) => num(r.stock_final_sources?.terrain_l) },
+  { h: "Quantité laissée à la date finale (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.gardiennage_l", tot: ["stock_final_sources", "gardiennage_l"], render: (r) => releveEnoc(r.stock_final_sources?.gardiennage_l, r.stock_final_sources?.releve_enoc, "quantite") },
+  { h: "Quantité laissée à la date finale (Fuel Sensor FMS)", w: 115, f: "stock_final_sources.fms_l", tot: ["stock_final_sources", "fms_l"], render: (r) => num(r.stock_final_sources?.fms_l) },
   { h: "Fiabilité Fuel Sensor", w: 90, f: "stock_final_sources.fms_fiabilite_pct", render: (r) => fiabilite(r.stock_final_sources?.fms_fiabilite_pct, r.stock_final_sources?.fms_fiabilite) },
   { h: "Statut de fiabilité Fuel Sensor", w: 130, f: "stock_final_sources.fms_certification", render: (r) => statutFiabilite(r.stock_final_sources?.fms_fiabilite) },
-  { h: "Qtité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
+  { h: "Quantité laissée retenue", w: 100, f: "stock_final_sources.retenue_l", tot: ["stock_final_sources", "retenue_l"], render: (r) => <b>{num(r.stock_final_sources?.retenue_l)}</b> },
   { h: "Source de donnée de stock", w: 150, f: "stock_final_sources.source", left: true, render: (r) => srcTxt(r.stock_final_sources?.source, [r.stock_final_sources?.retenue_motif, r.stock_final_sources?.fms_ecarte_motif, r.stock_final_sources?.enoc_ecarte_motif].filter(Boolean).join(" ; ") || null) },
-  { h: "Relevé Visuel Compteur genset (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },
-  { h: "Relevé Visuel Compteur genset (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
-  { h: "Relevé Visuel Compteur genset (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_final_sources) },
-  { h: "Relevé Compteur genset retenu", w: 105, f: "stock_final_sources.compteur_retenu_h", tot: ["stock_final_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_final_sources?.compteur_retenu_h, 2)}</b> },
+  { h: "Relevé visuel du compteur GE (relevé de terrain)", w: 115, f: "stock_final_sources.compteur_terrain_h", tot: ["stock_final_sources", "compteur_terrain_h"], render: (r) => num(r.stock_final_sources?.compteur_terrain_h, 2) },
+  { h: "Relevé visuel du compteur GE (Société de gardiennage / Refueling ENOC)", w: 115, f: "stock_final_sources.compteur_gardiennage_h", tot: ["stock_final_sources", "compteur_gardiennage_h"], render: (r) => releveEnoc(r.stock_final_sources?.compteur_gardiennage_h, r.stock_final_sources?.releve_enoc, "compteur", 2) },
+  { h: "Relevé visuel du compteur GE (Index Compteur FMS)", w: 115, f: "stock_final_sources.compteur_fms_h", tot: ["stock_final_sources", "compteur_fms_h"], render: (r) => idxPanel(r.stock_final_sources) },
+  { h: "Relevé du compteur GE retenu", w: 105, f: "stock_final_sources.compteur_retenu_h", tot: ["stock_final_sources", "compteur_retenu_h"], render: (r) => <b>{num(r.stock_final_sources?.compteur_retenu_h, 2)}</b> },
   { h: "Source de donnée index compteur", w: 150, f: "stock_final_sources.source_compteur", left: true, render: (r) => srcCompteur(r.stock_final_sources) },
 ];
 // Fabricant et type de GE : fichier Base GE (Configuration) d'abord — fabricant lu dans le libellé « Type de GE » — puis Snowflake / ENOC ; source affichée ; plusieurs GE séparés par « / »
@@ -287,6 +323,7 @@ const ge5 = (which: "min" | "mediane" | "max"): Col => {
   return {
     h: `Puissance ${lib} générateur — méthode 5 min (kW)`, w: 115, f: `estimation_theorique.${champ}`,
     tot: which === "mediane" ? ["estimation_theorique", champ] : undefined,
+    x: (r) => (r.estimation_theorique as Record<string, unknown> | undefined)?.[champ] as number | null ?? (r.estimation_theorique?.p5_ge_arret ? "n.d. — GE à l'arrêt" : null),
     render: (r) => {
       const e = r.estimation_theorique as Record<string, unknown> | undefined;
       const v = e?.[champ] as number | null | undefined;
@@ -295,6 +332,7 @@ const ge5 = (which: "min" | "mediane" | "max"): Col => {
         : `${GE5_METHODE}. ${which === "mediane" ? "Médiane des médianes du jour pondérée par le temps de marche" : which === "min" ? "Plus petite puissance > 0 mesurée" : "Plus grande puissance mesurée"} `
           + `sur ${(e?.p5_ge_jours as number | undefined) ?? "?"} jour(s), ${(e?.p5_ge_heures_actives as number | undefined)?.toLocaleString("fr-FR") ?? "?"} h où le GE débite ; `
           + `${p != null ? `${p.toLocaleString("fr-FR")} % du temps en ${niveau}` : ""}`;
+      if (v == null && e?.p5_ge_arret) return <span style={{ color: "#5B6577" }} title={tip}>n.d. — GE à l'arrêt</span>;
       return <div style={{ lineHeight: 1.25 }}>{kw(v, tip)}{v != null && p != null
         && <div style={{ fontSize: 10.5, color: "#5A6B73" }}>{p.toLocaleString("fr-FR")} % du temps</div>}</div>;
     },
@@ -333,7 +371,7 @@ const VIS_DEF: Record<string, string> = {
   tm_index_fms: "compteur cumulatif FMS lu aux deux dates du fichier : l'écart couvre toute la période (100 %)",
   tm_controleur: "100 % quand les deux index compteur panel GE (initial et final) existent, sinon n.d.",
 };
-const TM_ORDRE = "Ordre : Index Compteur FMS → compteur contrôleur GE → relevé de terrain → Alarme day_dg_on FMS → Alarme day_rectifier_on FMS (hors réseau) ; seules les sources vues sur plus de 50 % de la période et cohérentes avec les kWh produits par le GE (kWh ÷ h ≤ PRP + 10 %, pas de 0 h quand le GE a tourné)";
+const TM_ORDRE = "Ordre : Index Compteur FMS → compteur contrôleur GE → relevé de terrain → Alarme day_dg_on FMS → redresseur (day_rectifier_on), seulement hors réseau et sans day_dg_on ; seules les sources vues sur plus de 50 % de la période et cohérentes avec les kWh produits par le GE (kWh ÷ h ≤ PRP + 10 %, pas de 0 h quand le GE a tourné)";
 const vis = (k: string, label: string): Col => ({
   h: `Visibilité ${label} (%)`, w: 90, f: `estimation_theorique.${k}_visibilite_pct`, render: (r) => {
     const e = r.estimation_theorique as Record<string, unknown> | undefined;
@@ -350,19 +388,19 @@ const heuresV = (ecart: string | null | undefined, v: number | null | undefined,
   ? <span style={{ color: "#B7791F" }} title={`${tip} — ${ecart}`}>{v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} *</span>
   : heures(v, tip));
 const ESTIMATION_THEORIQUE: Col[] = [
-  { h: "Fabriquant GE", w: 130, f: "estimation_theorique.fabricant_ge", left: true, tot: ["estimation_theorique", "fabricant_ge"], render: (r) => txt(r.estimation_theorique?.fabricant_ge) },
+  { h: "Fabricant GE", w: 130, f: "estimation_theorique.fabricant_ge", left: true, tot: ["estimation_theorique", "fabricant_ge"], render: (r) => txt(r.estimation_theorique?.fabricant_ge) },
   { h: "Type de GE", w: 130, f: "estimation_theorique.type_ge", left: true, tot: ["estimation_theorique", "type_ge"], render: (r) => txt(r.estimation_theorique?.type_ge) },
   { h: "Source de donnée GE", w: 170, f: "estimation_theorique.source_ge", left: true, tot: ["estimation_theorique", "source_ge"], render: (r) => txt(r.estimation_theorique?.source_ge) },
-  { h: "Puissance PRP (KVA)", w: 95, f: "estimation_theorique.prp_kva", tot: ["estimation_theorique", "prp_kva"], render: (r) => prp(r, r.estimation_theorique?.prp_kva) },
-  { h: "Puissance PRP (KW)", w: 95, f: "estimation_theorique.prp_kw", tot: ["estimation_theorique", "prp_kw"], render: (r) => prp(r, r.estimation_theorique?.prp_kw) },
+  { h: "Puissance PRP (kVA)", w: 95, f: "estimation_theorique.prp_kva", tot: ["estimation_theorique", "prp_kva"], render: (r) => prp(r, r.estimation_theorique?.prp_kva) },
+  { h: "Puissance PRP (kW)", w: 95, f: "estimation_theorique.prp_kw", tot: ["estimation_theorique", "prp_kw"], render: (r) => prp(r, r.estimation_theorique?.prp_kw) },
   { h: "Temps de marche GE (Alarme day_dg_on FMS)", w: 115, f: "estimation_theorique.tm_dg_on_h", tot: ["estimation_theorique", "tm_dg_on_h"], render: (r) => heuresV(r.estimation_theorique?.tm_dg_on_ecart_motif, r.estimation_theorique?.tm_dg_on_h,
     joursTip(r, r.estimation_theorique?.tm_dg_on_jours, "Snowflake GENSET_REPORT (Day DG On)")) },
   vis("tm_dg_on", "Alarme day_dg_on FMS"),
-  { h: "Temps de marche GE (Alarme day_rectifier_on FMS)", w: 115, f: "estimation_theorique.tm_rectifier_h", tot: ["estimation_theorique", "tm_rectifier_h"], render: (r) => heuresV(r.estimation_theorique?.tm_rectifier_ecart_motif, r.estimation_theorique?.tm_rectifier_h,
-    r.estimation_theorique?.tm_rectifier_motif ?? `${joursTip(r, r.estimation_theorique?.tm_rectifier_jours, r.estimation_theorique?.tm_rectifier_source && !r.estimation_theorique.tm_rectifier_source.startsWith("RECTIFIER_EFFICIENCY") ? `Snowflake ${r.estimation_theorique.tm_rectifier_source}, par jour borné à 24 h` : "Snowflake RECTIFIER_EFFICIENCY_STATUS : créneaux 5 min Good / Aged / Warning")} — disponibilité ${r.estimation_theorique?.tm_rectifier_dispo_pct ?? "n.d."} %${r.estimation_theorique?.tm_rectifier_off_grid === true ? "" : r.estimation_theorique?.tm_rectifier_off_grid === false ? " — site raccordé au réseau : heures réseau + GE, non retenues comme temps de marche GE" : " — type de raccordement inconnu : non retenues comme temps de marche GE"}`) },
-  vis("tm_rectifier", "Alarme day_rectifier_on FMS"),
+  { h: "Temps de marche du redresseur (day_rectifier_on, contrôle)", w: 115, f: "estimation_theorique.tm_rectifier_h", tot: ["estimation_theorique", "tm_rectifier_h"], render: (r) => heuresV(r.estimation_theorique?.tm_rectifier_ecart_motif, r.estimation_theorique?.tm_rectifier_h,
+    r.estimation_theorique?.tm_rectifier_controle ?? r.estimation_theorique?.tm_rectifier_motif ?? `${joursTip(r, r.estimation_theorique?.tm_rectifier_jours, r.estimation_theorique?.tm_rectifier_source && !r.estimation_theorique.tm_rectifier_source.startsWith("RECTIFIER_EFFICIENCY") ? `Snowflake ${r.estimation_theorique.tm_rectifier_source}, par jour borné à 24 h` : "Snowflake RECTIFIER_EFFICIENCY_STATUS : créneaux 5 min Good / Aged / Warning")} — disponibilité ${r.estimation_theorique?.tm_rectifier_dispo_pct ?? "n.d."} %${r.estimation_theorique?.tm_rectifier_off_grid === true ? "" : r.estimation_theorique?.tm_rectifier_off_grid === false ? " — site raccordé au réseau : heures réseau + GE, non retenues comme temps de marche GE" : " — type de raccordement inconnu : non retenues comme temps de marche GE"}`) },
+  vis("tm_rectifier", "redresseur (day_rectifier_on)"),
   { h: "Temps de marche GE (relevé de terrain)", w: 115, f: "estimation_theorique.tm_terrain_h", tot: ["estimation_theorique", "tm_terrain_h"], render: (r) => heuresV(r.estimation_theorique?.tm_terrain_ecart_motif, r.estimation_theorique?.tm_terrain_h,
-    r.estimation_theorique?.tm_terrain_motif ?? `Relevé Visuel Compteur genset (relevé de terrain) : relevé final − relevé initial${r.estimation_theorique?.tm_terrain_source ? ` — source : ${r.estimation_theorique.tm_terrain_source}` : ""}`) },
+    r.estimation_theorique?.tm_terrain_motif ?? `Relevé visuel du compteur GE (relevé de terrain) : relevé final − relevé initial${r.estimation_theorique?.tm_terrain_source ? ` — source : ${r.estimation_theorique.tm_terrain_source}` : ""}`) },
   vis("tm_terrain", "relevé de terrain"),
   // Contrôle du relevé de terrain contre les autres sources (affichage seulement, le temps de marche retenu ne change pas)
   { h: "Contrôle relevé de terrain Vs FMS (day_dg_on, day_rectifier_on, index, contrôleur)", w: 150, f: "estimation_theorique.tm_terrain_controle",
@@ -382,14 +420,17 @@ const ESTIMATION_THEORIQUE: Col[] = [
       return <CalcTip title="Relevé de terrain Vs autres sources — contrôle" lines={lines} foot={foot}>{badge}</CalcTip>;
     } },
   { h: "Temps de marche GE (Index Compteur FMS)", w: 115, f: "estimation_theorique.tm_index_fms_h", tot: ["estimation_theorique", "tm_index_fms_h"], render: (r) => heuresV(r.estimation_theorique?.tm_index_fms_ecart_motif, r.estimation_theorique?.tm_index_fms_h,
-    r.estimation_theorique?.tm_index_fms_motif ?? "Relevé Visuel Compteur genset (Index Compteur FMS) : relevé final − relevé initial") },
+    r.estimation_theorique?.tm_index_fms_motif ?? "Relevé visuel du compteur GE (Index Compteur FMS) : relevé final − relevé initial") },
   vis("tm_index_fms", "Index Compteur FMS"),
   { h: "Temps de marche GE (compteur contrôleur)", w: 115, f: "estimation_theorique.tm_controleur_h", tot: ["estimation_theorique", "tm_controleur_h"], render: (r) => heuresV(r.estimation_theorique?.tm_controleur_ecart_motif, r.estimation_theorique?.tm_controleur_h,
     r.estimation_theorique?.tm_controleur_h == null ? (r.estimation_theorique?.tm_controleur_motif ?? "Index compteur panel GE initial ou final absent : n.d.")
       : `Index compteur panel GE (Snowflake GENSET_REPORT) : final ${(r.estimation_theorique.tm_controleur_index_final_h ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h − initial ${(r.estimation_theorique.tm_controleur_index_initial_h ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} h`) },
   vis("tm_controleur", "compteur contrôleur"),
-  { h: "Temps de marche GE retenu", w: 105, f: "estimation_theorique.tm_retenu_h", tot: ["estimation_theorique", "tm_retenu_h"], render: (r) => <><b>{heures(r.estimation_theorique?.tm_retenu_h,
+  { h: "Temps de marche GE retenu", w: 105, f: "estimation_theorique.tm_retenu_h", tot: ["estimation_theorique", "tm_retenu_h"], render: (r) => <><b>{heuresV(
+    r.estimation_theorique?.tm_retenu_reserve ? r.estimation_theorique.tm_retenu_reserve_motif ?? "valeur avec réserve" : null, r.estimation_theorique?.tm_retenu_h,
     [r.estimation_theorique?.tm_source ? `Retenu : ${r.estimation_theorique.tm_source}` : "Aucune source de temps de marche pour ce site",
+     r.estimation_theorique?.tm_fenetre_h ? `${r.estimation_theorique.tm_fenetre_h.toLocaleString("fr-FR")} h au plus sur la période` : null,
+     r.estimation_theorique?.tm_alerte_plafond ?? null, r.estimation_theorique?.tm_non_fiable_motif ?? null,
      r.estimation_theorique?.tm_compteur_motif ? `Compteur à vérifier — ${r.estimation_theorique.tm_compteur_motif}` : null].filter(Boolean).join(" ; "))}</b>
     {r.estimation_theorique?.tm_compteur_a_verifier ? <span style={{ color: "#B7791F", marginLeft: 4 }} title={`Compteur à vérifier — ${r.estimation_theorique.tm_compteur_motif ?? ""}`}>⚠</span> : null}</> },
   { h: "Source de donnée Temps de marche GE", w: 160, f: "estimation_theorique.tm_source", left: true, tot: ["estimation_theorique", "tm_source"], render: (r) => (r.estimation_theorique?.tm_source
@@ -532,7 +573,7 @@ const litres = (v: number | null | undefined, tip: string, bold = false, neg?: s
   : v < 0 ? <span title={`Valeur négative${neg ? ` : ${neg}` : ""} — ${tip}`} style={{ color: "#B7791F", fontWeight: bold ? 700 : undefined }}>
       {v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} *</span>
   : <span title={tip} style={bold ? { fontWeight: 700 } : undefined}>{v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>);
-const VAR_FORMULE = "Qtité laissée retenue (initiale) + EYDON + CARTE TOTAL + Ajout − Retrait − QTE volée − QTE vidangée / Fuite (fichier de closing) − Qtité laissée retenue (finale)";
+const VAR_FORMULE = "Quantité laissée retenue (initiale) + EYDON + CARTE TOTAL + Ajout − Retrait − quantité volée − quantité vidangée / Fuite (fichier de closing) − Quantité laissée retenue (finale)";
 // Sites facturés SANS GE qui ont reçu du carburant (Pure Solar boostés…), 17/12/2026 : repérés dans le tableau
 const BOOST_STYLE = { background: "#F3EEFF", color: "#6B3FC2", border: "1px solid #D9CCF5" };
 const lnb = (v: number) => `${Math.round(v).toLocaleString("fr-FR")} L`;
@@ -547,34 +588,56 @@ const boostTip = (b: NonNullable<ConsoRow["boost"]>) => [
   b.classement ? `Classement : ${b.classement}` : "",
   b.anomalies?.length ? `Anomalies : ${b.anomalies.join(", ")}` : "",
 ].filter(Boolean).join("\n");
-const ANALYSE_VARIATION: Col[] = [
-  { h: "Type de site (sans GE boosté)", w: 140, f: "boost.sous_palier", render: (r) => r.boost
+// Périodes d'avant décembre 2026 : une seule chaîne, donc la conso théorique et la variation du fichier
+const VARIATION_AVANT: Col[] = [
+  { h: "Conso théorique retenue (L)", w: 120, f: "analyse_variation.conso_theorique_retenue_l", tot: ["analyse_variation", "conso_theorique_retenue_l"],
+    render: (r) => litres(r.analyse_variation?.conso_theorique_retenue_l, r.analyse_variation?.conso_theorique_motif ?? "CPH théorique × Temps de marche GE retenu") },
+  { h: "Variation de stock considérée (L)", w: 120, f: "analyse_variation.variation_l", tot: ["analyse_variation", "variation_l"],
+    render: (r) => litres(r.analyse_variation?.variation_l, r.analyse_variation?.variation_motif ?? r.analyse_variation?.variation_formule ?? VAR_FORMULE, false, NEG_VAR) },
+];
+// C8 (décembre 2026 et après) : chaque grandeur sous son nom. La seule conso « théorique » est heures × CPH, dans le bloc précédent.
+const VARIATION_CHAINES: Col[] = [
+  { h: "Conso déclarée (chaîne comptable) (L)", w: 125, f: "analyse_variation.conso_declaree_l", tot: ["analyse_variation", "conso_declaree_l"],
+    render: (r) => litres(r.analyse_variation?.conso_declaree_l, r.analyse_variation?.variation_motif ?? "Stock figé au 1er + entrées − pertes − stock au dernier jour, comme dans l'export Finance"
+      + (r.moteur?.conso_estimee ? " ; stock de fin projeté" : ""), false, NEG_VAR) },
+  { h: "Taux de projection (L/jour) et source", w: 190, f: "analyse_variation.taux_projection_l_j", left: true,
+    x: (r) => { const a = r.analyse_variation; return a?.taux_projection_l_j == null ? (a?.conso_declaree_l != null ? "sans projection" : null) : `${a.taux_projection_l_j.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L/jour : ${a.taux_projection_source ?? "source n.d."}`; },
+    render: (r) => { const a = r.analyse_variation;
+      if (a?.taux_projection_l_j == null) return a?.conso_declaree_l != null ? <span style={{ color: "#5B6577" }} title="Le stock de fin vient d'un relevé réel">sans projection</span> : ND(a?.variation_motif ?? undefined);
+      return <span title="Taux qui projette le stock depuis le dernier relevé réel. Ce n'est pas une conso théorique." style={{ whiteSpace: "normal" }}>
+        <b>{a.taux_projection_l_j.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</b><span style={{ display: "block", fontSize: 11, color: "#5B6577" }}>{a.taux_projection_source ?? "source n.d."}</span></span>; } },
+  { h: "Variation de stock mesurée (chaîne terrain) (L)", w: 130, f: "analyse_variation.variation_mesuree_l", tot: ["analyse_variation", "variation_mesuree_l"],
+    x: (r) => r.analyse_variation?.variation_mesuree_l ?? (r.moteur?.borne_estimee ? "" : null),
+    render: (r) => { const a = r.analyse_variation;
+      if (a?.variation_mesuree_l == null && r.moteur?.borne_estimee) return <span title={a?.variation_mesuree_motif ?? undefined} aria-label="vide : une borne est estimée" />;
+      return litres(a?.variation_mesuree_l, a?.variation_mesuree_note ?? a?.variation_mesuree_motif ?? "Entre deux relevés réels", false, NEG_VAR); } },
+];
+const BORNE_ESTIMEE = "n.d. — borne estimée";
+const analyseVariation = (moteurUnique: boolean): Col[] => [
+  { h: "Type de site (sans GE boosté)", w: 140, f: "boost.sous_palier", x: (r) => r.boost?.sous_palier ?? "—", render: (r) => r.boost
     ? <span title={boostTip(r.boost)} style={{ ...BOOST_STYLE, borderRadius: 10, padding: "1px 7px", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
         {r.boost.sous_palier}</span>
     : <span style={{ color: "#94A0B4" }} title="Site du suivi habituel (GE déclaré dans la Base GE)">—</span> },
-  { h: "Conso boost GE mobile (L)", w: 110, f: "analyse_variation.conso_boost_l", tot: ["analyse_variation", "conso_boost_l"], render: (r) => r.boost
+  { h: "Conso boost GE mobile (L)", w: 110, f: "analyse_variation.conso_boost_l", tot: ["analyse_variation", "conso_boost_l"], x: (r) => (r.boost ? r.analyse_variation?.conso_boost_l : "—"), render: (r) => r.boost
     ? <span title={boostTip(r.boost)} style={{ fontStyle: "italic", color: "#6B3FC2" }}>
         {r.analyse_variation?.conso_boost_l != null ? r.analyse_variation.conso_boost_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "n.d."}</span>
     : <span style={{ color: "#94A0B4" }} title="Site du suivi habituel : sa consommation est la variation de stock">—</span> },
-  { h: "Estimation Conso Fuel Théorique retenue  (L)", w: 120, f: "analyse_variation.conso_theorique_retenue_l", tot: ["analyse_variation", "conso_theorique_retenue_l"],
-    render: (r) => litres(r.analyse_variation?.conso_theorique_retenue_l, r.analyse_variation?.conso_theorique_motif ?? "CPH théorique × Temps de marche GE retenu") },
-  { h: "Variation de stock Fuel considéréé  (L)", w: 120, f: "analyse_variation.variation_l", tot: ["analyse_variation", "variation_l"],
-    render: (r) => litres(r.analyse_variation?.variation_l, r.analyse_variation?.variation_motif ?? r.analyse_variation?.variation_formule ?? VAR_FORMULE, false, NEG_VAR) },
+  ...(moteurUnique ? VARIATION_CHAINES : VARIATION_AVANT),
   // Point 3 (17/12/2026) : variation n.d. mais preuve de conso → conso estimée (affichée à part, jamais une variation)
-  { h: "Conso estimée sans variation (L)", w: 130, f: "conso_estimee.conso_l", tot: ["conso_estimee", "conso_l"], render: (r) => {
+  { h: "Conso estimée sans variation (L)", w: 130, f: "conso_estimee.conso_l", tot: ["conso_estimee", "conso_l"], x: (r) => (r.conso_estimee?.applicable ? r.conso_estimee.conso_l : "—"), render: (r) => {
     const c = r.conso_estimee;
     if (!c?.applicable) return <span style={{ color: "#94A0B4" }} title="Variation de stock calculée : rien à estimer">—</span>;
     if (c.conso_l == null) return <span style={{ color: "#94A0B4" }} title={c.motif ?? "n.d."}>n.d.</span>;
     return <span title={[`Estimation (pas une mesure) : ${c.source}`, c.motif, c.variation_motif && `Variation n.d. : ${c.variation_motif}`].filter(Boolean).join("\n")}
       style={{ fontStyle: "italic", color: "#6B3FC2" }}>{c.conso_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ≈</span>;
   } },
-  { h: "Source de l'estimation", w: 150, f: "conso_estimee.source", left: true, render: (r) => {
+  { h: "Source de l'estimation", w: 150, f: "conso_estimee.source", left: true, x: (r) => (r.conso_estimee?.applicable ? r.conso_estimee.source ?? "aucune preuve" : "—"), render: (r) => {
     const c = r.conso_estimee;
     if (!c?.applicable) return <span style={{ color: "#94A0B4" }}>—</span>;
     return c.source ? <span title={c.motif ?? undefined} style={{ fontSize: 11 }}>{c.source}</span>
       : <span style={{ color: "#94A0B4" }} title={c.motif ?? undefined}>aucune preuve</span>;
   } },
-  { h: "Stock final estimé (L)", w: 120, f: "conso_estimee.stock_final_l", tot: ["conso_estimee", "stock_final_l"], render: (r) => {
+  { h: "Stock final estimé (L)", w: 120, f: "conso_estimee.stock_final_l", tot: ["conso_estimee", "stock_final_l"], x: (r) => (r.conso_estimee?.applicable ? r.conso_estimee.stock_final_l : "—"), render: (r) => {
     const c = r.conso_estimee;
     if (!c?.applicable) return <span style={{ color: "#94A0B4" }}>—</span>;
     if (c.stock_final_l == null) return <span style={{ color: "#94A0B4" }} title={c.stock_final_motif ?? (c.stock_initial_l != null ? "Stock final retenu disponible" : "n.d.")}>
@@ -582,19 +645,27 @@ const ANALYSE_VARIATION: Col[] = [
     return <span title={`Estimation (jamais reprise comme relevé) : ${c.stock_final_calcul ?? ""}`} style={{ fontStyle: "italic", color: "#6B3FC2" }}>
       {c.stock_final_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ≈</span>;
   } },
-  { h: "Analysis #3: Grande différence entre la Conso observée et à la  Conso Théorique  ?", w: 150, f: "analyse_variation.grande_difference",
+  { h: "Analyse n° 3 : grande différence entre la conso observée et la conso théorique ?", w: 150, f: "analyse_variation.grande_difference",
     tot: ["analyse_variation", "grande_difference"], render: (r) => {
       const a = r.analyse_variation;
       if (!a?.grande_difference) return <span style={{ color: "#94A0B4" }} title={a?.motif ?? "DELTA non calculable"}>n.d.</span>;
       const oui = a.grande_difference === "Oui";
-      return <span title={`« Oui » si l'écart entre conso théorique et variation de stock dépasse ${a.seuil_l} L (dans un sens ou dans l'autre)`}
+      return <span title={`« Oui » si l'écart entre conso théorique et conso observée dépasse ${a.seuil_l} L (dans un sens ou dans l'autre)`}
         style={{ fontWeight: 800, color: oui ? "#B42318" : "#1E7B3C" }}>{a.grande_difference}</span>;
     } },
-  { h: "DELTA (Conso Théorique Vs Conso Observée)", w: 120, f: "analyse_variation.delta_l", tot: ["analyse_variation", "delta_l"],
+  // C8.4 : l'écart se lit entre deux relevés réels, jamais sur une borne estimée
+  { h: moteurUnique ? "DELTA (conso théorique − variation mesurée) (L)" : "DELTA (conso théorique − conso observée) (L)", w: 130, f: moteurUnique ? "analyse_variation.delta_mesure_l" : "analyse_variation.delta_l",
+    tot: ["analyse_variation", moteurUnique ? "delta_mesure_l" : "delta_l"],
+    x: (r) => (moteurUnique ? r.analyse_variation?.delta_mesure_l ?? (r.moteur?.borne_estimee ? BORNE_ESTIMEE : null) : r.analyse_variation?.delta_l),
     render: (r) => {
-      const mu = r.moteur, reg = mu?.conso_l != null && mu.conso_comparee_l != null ? mu.conso_l - mu.conso_comparee_l : 0;
-      return litres(r.analyse_variation?.delta_l, r.analyse_variation?.motif ?? ("Estimation Conso Fuel Théorique retenue − Variation de stock Fuel considérée"
-        + (Math.abs(reg) >= 1 ? `, sans la régularisation d'un mois déjà envoyé (${reg > 0 ? "+" : "−"}${Math.round(Math.abs(reg)).toLocaleString("fr-FR")} L)` : "")), true, NEG_DELTA);
+      const a = r.analyse_variation, mu = r.moteur;
+      if (!moteurUnique) return litres(a?.delta_l, a?.motif ?? "Conso théorique retenue − variation de stock considérée", true, NEG_DELTA);
+      if (mu?.borne_estimee && a?.delta_mesure_l == null) return <span style={{ color: "#5B6577" }} title={a?.motif ?? a?.variation_mesuree_motif ?? undefined}>{BORNE_ESTIMEE}</span>;
+      const reg = mu?.conso_l != null && mu.conso_comparee_l != null ? mu.conso_l - mu.conso_comparee_l : 0;
+      return litres(a?.delta_mesure_l, a?.delta_mesure_l == null ? a?.motif ?? a?.variation_mesuree_motif ?? "n.d."
+        : [`Conso théorique ${lnb(a.theorique_mesuree_l ?? 0)} − variation mesurée ${lnb(a.variation_mesuree_l ?? 0)}`, a.variation_mesuree_note,
+           a.delta_l != null && Math.abs(a.delta_l - a.delta_mesure_l) >= 1 ? `part de la période affichée, base du verdict : ${lnb(a.delta_l)}` : null,
+           Math.abs(reg) >= 1 ? `sans la régularisation d'un mois déjà envoyé (${reg > 0 ? "+" : "−"}${lnb(Math.abs(reg))})` : null].filter(Boolean).join(" ; "), true, NEG_DELTA);
     } },
   // Seuil de tolérance de l'alerte : formule choisie dans la liste déroulante de l'en-tête (par défaut max(50 L ; 5 % × conso théorique))
   { h: "Seuil de tolérance Alerte (L)", w: 150, f: "analyse_variation.tolerance_l", render: (r) => {
@@ -604,14 +675,14 @@ const ANALYSE_VARIATION: Col[] = [
       {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
   } },
   // Lot R1 (17/12/2026) : règle UNIQUE de certification du module Fuel (même statut sur Suivis, Contrôle CPH et Validation conso)
-  { h: "Certification (règle unique)", w: 170, f: "analyse_variation.certification.statut",
+  { h: "Certification (règle unique)", w: 170, f: "analyse_variation.certification.statut", x: (r) => r.analyse_variation?.certification?.libelle ?? r.analyse_variation?.certification?.statut,
     render: (r) => certificationBadge(r.analyse_variation?.certification) },
   // ANCIENNE règle (Alerte App Fuel, sans garde-fou) : affichée à côté pendant un mois (lot R1 § 1.4)
   // Process validation conso fuel : conforme si |Variation de stock − Consommation théorique| ≤ max(50 L ; 5 %)
   { h: "Alerte App Fuel", w: 160, f: "analyse_variation.alerte", tot: ["analyse_variation", "alerte"],
     render: (r) => alerteBadge(r.analyse_variation?.alerte, r.analyse_variation?.alerte_motif, "Variation de stock ou conso théorique n.d.") },
   // Détail de l'alerte en langage clair, affiché en entier (retour à la ligne), liseré de la couleur de l'alerte
-  { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_variation?.alerte, r.analyse_variation?.alerte_detail) },
+  { h: "Détail Alerte App Fuel", w: 440, left: true, x: (r) => r.analyse_variation?.alerte_detail, render: (r) => alerteDetail(r.analyse_variation?.alerte, r.analyse_variation?.alerte_detail) },
 ];
 // Badge de la règle unique (lot R1) ; survol = motif, écart, seuil, version de la règle ; n.d. si non calculable
 function certificationBadge(c: Certification | null | undefined) {
@@ -623,8 +694,10 @@ function certificationBadge(c: Certification | null | undefined) {
   return <span title={tip} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
     background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓ Certifié" : "✕ Non certifié"}</span>;
 }
+const verdict = (a: { alerte?: string | null; alerte_nd?: string | null } | null | undefined) => a?.alerte ?? (a?.alerte_nd ? `n.d. — ${a.alerte_nd}` : null);
 // Badge « Alerte App Fuel » (analyse variation et analyse mensuelle) ; survol = motif / détail ; n.d. si non calculable
-function alerteBadge(alerte: string | null | undefined, tip: string | null | undefined, nd: string) {
+function alerteBadge(alerte: string | null | undefined, tip: string | null | undefined, nd: string, sansVerdict?: string | null) {
+  if (!alerte && sansVerdict) return <span title={tip ?? nd} style={{ fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "#F1F3F6", color: "#5B6577" }}>n.d. — {sansVerdict}</span>;
   if (!alerte) return <span style={{ color: "#94A0B4" }} title={tip ?? nd}>n.d.</span>;
   // Variation de stock négative : alerte à part (violet), stock ou mouvement à corriger avant toute comparaison
   if (alerte === "Variation négative") return <span title={tip ?? undefined} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
@@ -641,8 +714,8 @@ function alerteDetail(alerte: string | null | undefined, d: string | null | unde
     borderLeft: `3px solid ${color}`, color: alerte ? "#1B2433" : "#6B7A90" }}>{d}</span>;
 }
 // Colonne « Seuil de tolérance Alerte (L) » des blocs « Vs mois précédent » et « Vs TARGET » : comme la partie variation de stock,
-// formule choisie dans la liste déroulante de l'en-tête (appliquée à tous les sites), base = équivalent N-1 ou Fuel target [L/mois] ;
-// défaut 200 L fixe (consigne du fichier Output App Fuel)
+// formule choisie dans la liste déroulante de l'en-tête (appliquée à tous les sites), base = équivalent N-1 ou Fuel target (L/mois) ;
+// défaut max(50 L ; 5 %), comme la certification (C10)
 const seuilBlocCol = (bloc: "analyse_mensuelle" | "analyse_target", deltaLib: string, nd: string): Col => ({
   h: "Seuil de tolérance Alerte (L)", w: 150, f: `${bloc}.tolerance_l`, render: (r) => {
     const a = r[bloc];
@@ -656,14 +729,14 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
   const n = m?.mois_n_libelle ?? "MOIS EN COURS", n1 = m?.mois_n1_libelle ?? "MOIS PRÉCÉDENT", j = m?.jours_mois_n;
   const jtxt = j ? `${j} jours` : "nombre de jours du mois";
   return [
-    { h: "Nbre Jour cons", w: 80, f: "analyse_mensuelle.nb_jours", render: (r) => {
+    { h: "Nombre de jours de consommation", w: 80, f: "analyse_mensuelle.nb_jours", render: (r) => {
       const a = r.analyse_mensuelle;
       return a?.nb_jours == null ? <span style={{ color: "#94A0B4" }} title="Dates de relevé absentes">n.d.</span>
         : <span title={`Date de Relevé Finale − Date de Relevé Initiale (${fr(r.stock_initial_sources?.date)} → ${fr(r.ravitaillement?.date_finale_fichier ?? r.stock_final_sources?.date)})`}>{a.nb_jours}</span>;
     } },
-    { h: "Conso Moyenne sur la période [L/jr]", w: 110, f: "analyse_mensuelle.conso_moyenne_l_j", tot: ["analyse_mensuelle", "conso_moyenne_l_j"],
+    { h: "Conso moyenne sur la période (L/jour)", w: 110, f: "analyse_mensuelle.conso_moyenne_l_j", tot: ["analyse_mensuelle", "conso_moyenne_l_j"],
       render: (r) => litres(r.analyse_mensuelle?.conso_moyenne_l_j, r.analyse_mensuelle?.conso_moyenne_motif
-        ?? "Variation de stock Fuel considérée ÷ Nbre Jour cons", false, NEG_VAR) },
+        ?? "Variation de stock Fuel considérée ÷ nombre de jours de consommation", false, NEG_VAR) },
     { h: `Estimation Consommation Mois de ${n}`, w: 130, f: "analyse_mensuelle.estimation_mois_l", tot: ["analyse_mensuelle", "estimation_mois_l"],
       render: (r) => litres(r.analyse_mensuelle?.estimation_mois_l, r.analyse_mensuelle?.conso_moyenne_motif
         ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}` : r.analyse_mensuelle?.estimation_mois_motif ? `n.d. : ${r.analyse_mensuelle.estimation_mois_motif}`
@@ -673,7 +746,7 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
         const a = r.analyse_mensuelle;
         if (a?.equivalent_n1_l == null) return litres(null, a?.equivalent_n1_motif ?? "Fichier de closing N-1 absent");
         const per = a.periode_n1 ? ` du ${fr(a.periode_n1[0])} au ${fr(a.periode_n1[1])}` : "";
-        const tip = `Source : fichier de closing de ${n1}${a.fichier_n1 ? ` (${a.fichier_n1})` : ""} — Qtité cons considérée ${(a.conso_n1_l ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L`
+        const tip = `Source : fichier de closing de ${n1}${a.fichier_n1 ? ` (${a.fichier_n1})` : ""} — Quantité consommée considérée ${(a.conso_n1_l ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L`
           + `${per} (${a.jours_n1} jours) ÷ ${a.jours_n1} × ${a.jours_mois_n}` + (a.formule_n1_coherente === false ? " — formule du closing N-1 signalée incohérente : à vérifier" : "");
         return litres(a.equivalent_n1_l, tip);
       } },
@@ -682,12 +755,12 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
         ?? `Estimation Consommation Mois de ${n} − Equivalent consommation Mois de ${n1}`, true,
         `consommation estimée en ${n.toLowerCase()} inférieure au mois précédent (${n1.toLowerCase()})`) },
     seuilBlocCol("analyse_mensuelle", `Delta conso ${n} Vs ${n1}`, "Équivalent N-1 n.d. : seuil non calculable"),
-    // Consigne du fichier Output App Fuel (colonne CB) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà (hausse ou baisse)
-    { h: "Alerte App Fuel", w: 160, f: "analyse_mensuelle.alerte", tot: ["analyse_mensuelle", "alerte"], render: (r) => {
+    // Consigne du fichier Output App Fuel (colonne CB) : conforme si |Delta| < seuil, en écart au-delà (hausse ou baisse)
+    { h: "Alerte App Fuel", w: 190, f: "analyse_mensuelle.alerte", tot: ["analyse_mensuelle", "alerte"], x: (r) => verdict(r.analyse_mensuelle), render: (r) => {
       const a = r.analyse_mensuelle;
-      return alerteBadge(a?.alerte, a?.alerte_motif, `Delta conso ${n} Vs ${n1} n.d.`);
+      return alerteBadge(a?.alerte, a?.alerte_motif, `Delta conso ${n} Vs ${n1} n.d.`, a?.alerte_nd);
     } },
-    { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_mensuelle?.alerte, r.analyse_mensuelle?.alerte_detail) },
+    { h: "Détail Alerte App Fuel", w: 440, left: true, x: (r) => r.analyse_mensuelle?.alerte_detail, render: (r) => alerteDetail(r.analyse_mensuelle?.alerte, r.analyse_mensuelle?.alerte_detail) },
   ];
 };
 // Infobulle de calcul : affichée dès le survol (ou le focus clavier), rendue hors du tableau (aucune coupure au défilement)
@@ -736,18 +809,18 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
       render: (r) => r.analyse_target?.puissance_facturee != null
         ? <span title={fact(r)}>{r.analyse_target.puissance_facturee.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}</span>
         : <span style={{ color: "#94A0B4" }} title={r.analyse_target?.puissance_facturee_motif ?? "Fichier Fuel & Grid Targets non importé"}>n.d.</span> },
-    { h: "Fuel target [L/jr]", w: 100, f: "analyse_target.target_l_j", tot: ["analyse_target", "target_l_j"],
+    { h: "Fuel target (L/jour)", w: 100, f: "analyse_target.target_l_j", tot: ["analyse_target", "target_l_j"],
       render: (r) => litres(r.analyse_target?.target_l_j, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
-        : `Fuel target [L/mois] ÷ ${jtxt} (${n}). ${src(r)}`) },
-    { h: "Fuel target [L/mois]", w: 110, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
+        : `Fuel target (L/mois) ÷ ${jtxt} (${n}). ${src(r)}`) },
+    { h: "Fuel target (L/mois)", w: 110, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
       render: (r) => litres(r.analyse_target?.target_mois_l, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
-        : `Fuel target [L/jr] × ${jtxt}. ${src(r)}`, true) },
+        : `Fuel target (L/jour) × ${jtxt}. ${src(r)}`, true) },
     // Les 2 valeurs du calcul du Delta, affichées juste avant lui : (A) Fuel target du mois − (B) Estimation du mois
     // (B = même valeur que la colonne du bloc « Vs mois précédent »)
-    { h: `(A) Fuel target ${n} retenu pour le Delta [L]`, w: 140, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
+    { h: `(A) Fuel target ${n} retenu pour le Delta (L)`, w: 140, f: "analyse_target.target_mois_l", tot: ["analyse_target", "target_mois_l"],
       render: (r) => litres(r.analyse_target?.target_mois_l, r.analyse_target?.target_motif ? `n.d. : ${r.analyse_target.target_motif}`
-        : `Valeur A du Delta = Fuel target [L/mois]. ${src(r)}`, true) },
-    { h: `(B) Estimation Consommation Mois de ${n} retenue pour le Delta [L]`, w: 150, f: "analyse_target.estimation_mois_l", tot: ["analyse_target", "estimation_mois_l"],
+        : `Valeur A du Delta = Fuel target (L/mois). ${src(r)}`, true) },
+    { h: `(B) Estimation Consommation Mois de ${n} retenue pour le Delta (L)`, w: 150, f: "analyse_target.estimation_mois_l", tot: ["analyse_target", "estimation_mois_l"],
       render: (r) => litres(r.analyse_target?.estimation_mois_l, r.analyse_mensuelle?.conso_moyenne_motif
         ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}`
         : r.analyse_mensuelle?.estimation_mois_motif ? `n.d. : ${r.analyse_mensuelle.estimation_mois_motif}`
@@ -766,7 +839,7 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
           { label: `(B) Estimation Consommation Mois de ${n}`, value: L(a?.estimation_mois_l),
             note: a?.estimation_mois_l == null ? `n.d. : ${am?.conso_moyenne_motif ?? am?.estimation_mois_motif ?? "estimation du mois absente"}`
               : r.moteur?.type === "MOIS" ? "= conso déclarée du mois : bilan de stock, sans projection"
-              : am?.conso_moyenne_l_j != null && jm ? `= Conso Moyenne ${nb(am.conso_moyenne_l_j)} L/jr × ${jm} jours` : undefined },
+              : am?.conso_moyenne_l_j != null && jm ? `= Conso Moyenne ${nb(am.conso_moyenne_l_j)} L/jour × ${jm} jours` : undefined },
           { label: "Delta = (A) − (B)", strong: true,
             value: a?.delta_l != null && a.target_mois_l != null && a.estimation_mois_l != null
               ? `${nb(a.target_mois_l)} − ${nb(a.estimation_mois_l)} = ${L(a.delta_l)}` : "n.d." },
@@ -781,26 +854,31 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
         return <CalcTip title={`Delta conso ${n} Vs Target — calcul`} lines={lines} foot={foot}>{txt}</CalcTip>;
       } },
     seuilBlocCol("analyse_target", `Delta conso ${n} Vs Target`, "Target n.d. : seuil non calculable"),
-    // Consigne du fichier Output App Fuel (colonne CG) : conforme si |Delta| < seuil (200 L par défaut), en écart au-delà
-    { h: "Alerte App Fuel", w: 160, f: "analyse_target.alerte", tot: ["analyse_target", "alerte"],
-      render: (r) => alerteBadge(r.analyse_target?.alerte, r.analyse_target?.alerte_motif, `Delta conso ${n} Vs Target n.d.`) },
-    { h: "Détail Alerte App Fuel", w: 440, left: true, render: (r) => alerteDetail(r.analyse_target?.alerte, r.analyse_target?.alerte_detail) },
+    // Consigne du fichier Output App Fuel (colonne CG) : conforme si |Delta| < seuil, en écart au-delà
+    { h: "Alerte App Fuel", w: 190, f: "analyse_target.alerte", tot: ["analyse_target", "alerte"],
+      x: (r) => verdict(r.analyse_target), render: (r) => alerteBadge(r.analyse_target?.alerte, r.analyse_target?.alerte_motif, `Delta conso ${n} Vs Target n.d.`, r.analyse_target?.alerte_nd) },
+    { h: "Détail Alerte App Fuel", w: 440, left: true, x: (r) => r.analyse_target?.alerte_detail, render: (r) => alerteDetail(r.analyse_target?.alerte, r.analyse_target?.alerte_detail) },
   ];
 };
-// Bloc « ESTIMATION STOCK FUEL » (colonnes CJ / CK du fichier Output App Fuel d'Ops) : Qtité laissée retenue ramenée au premier
+// Bloc « ESTIMATION STOCK FUEL » (colonnes CJ / CK du fichier Output App Fuel d'Ops) : Quantité laissée retenue ramenée au premier
 // jour du mois (− conso moyenne du mois précédent × jours depuis le relevé initial) et au dernier jour (− Conso Moyenne sur la
 // période × jours restants après le relevé final), plancher 0 L ; calcul au survol
 type StockEdge = { v: number | null | undefined; motif: string | null | undefined; plancher?: boolean; releve?: number | null;
-  dateReleve?: string | null; dateEst?: string; jours?: number | null; taux?: number | null; tauxLib?: string; estLabel?: string };
+  dateReleve?: string | null; dateEst?: string; jours?: number | null; taux?: number | null; tauxLib?: string; estLabel?: string;
+  /** Moteur unique (décembre 2026 et après) : état du stock (figé, relevé, projeté) et sa phrase, écrits par le serveur. */
+  statut?: string | null; calcul?: string | null };
 const stockCell = (e: StockEdge, quoi: string, title: string) => {
   if (e.v == null) return <span style={{ color: "#94A0B4" }} title={`n.d. : ${e.motif ?? "donnée absente"}`}>n.d.</span>;
   const nb = (x: number) => x.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dt = (x?: string | null) => x ? x.slice(0, 10).split("-").reverse().join("/") : "n.d.";
-  const lines: CalcLine[] = [{ label: `${quoi} au ${dt(e.dateReleve)}`, value: e.releve != null ? `${nb(e.releve)} L` : "n.d.", note: "Qtité laissée retenue" }];
+  // C7 : une projection n'est jamais présentée comme un relevé « fait ce jour-là »
+  if (e.statut) return <CalcTip title={title} lines={[{ label: e.statut, value: `${nb(e.v)} L`, strong: true }]} foot={e.calcul ?? undefined}>
+    <span style={{ fontWeight: 700 }}>{nb(e.v)}</span><span style={{ display: "block", fontSize: 11, color: "#5B6B84" }}>{e.statut}</span></CalcTip>;
+  const lines: CalcLine[] = [{ label: `${quoi} au ${dt(e.dateReleve)}`, value: e.releve != null ? `${nb(e.releve)} L` : "n.d.", note: "Quantité laissée retenue" }];
   if (e.jours && e.taux != null)
     lines.push({ label: `− ${e.tauxLib ?? "conso moyenne"}`, value: `− ${nb(e.taux * e.jours)} L`,
-      note: `${nb(e.taux)} L/jr × ${e.jours} jour${e.jours > 1 ? "s" : ""} (du ${dt(e.dateReleve)} au ${dt(e.dateEst)})` });
-  lines.push({ label: `= Qté estimée ${e.estLabel ?? `au ${dt(e.dateEst)}`}`, value: `${nb(e.v)} L`, strong: true });
+      note: `${nb(e.taux)} L/jour × ${e.jours} jour${e.jours > 1 ? "s" : ""} (du ${dt(e.dateReleve)} au ${dt(e.dateEst)})` });
+  lines.push({ label: `= Quantité estimée ${e.estLabel ?? `au ${dt(e.dateEst)}`}`, value: `${nb(e.v)} L`, strong: true });
   const foot = e.plancher ? "Estimation négative ramenée à 0 L (règle du fichier Output App Fuel) : stock ou conso moyenne à vérifier."
     : !e.jours ? `Relevé ${e.dateReleve && e.dateEst && e.dateReleve.slice(0, 10) > e.dateEst ? "postérieur à cette date" : "fait ce jour-là"} : stock repris sans ajustement (règle du fichier Output App Fuel).`
     : undefined;
@@ -810,17 +888,17 @@ const stockCell = (e: StockEdge, quoi: string, title: string) => {
 const estimationStock = (m?: MoisAnalyse): Col[] => {
   const n = m?.mois_n_libelle ?? "du mois";
   return [
-    { h: "Estimation Qté laissée au premier jour du mois", w: 140, f: "estimation_stock.stock_debut_mois_l", tot: ["estimation_stock", "stock_debut_mois_l"],
+    { h: "Estimation de la quantité laissée au premier jour du mois", w: 140, f: "estimation_stock.stock_debut_mois_l", tot: ["estimation_stock", "stock_debut_mois_l"],
       render: (r) => { const e = r.estimation_stock; return stockCell({ v: e?.stock_debut_mois_l, motif: e ? e.stock_debut_motif : "bloc non calculé",
-        plancher: e?.stock_debut_plancher, releve: e?.stock_debut_releve_l, dateReleve: e?.stock_debut_date_releve, dateEst: e?.stock_debut_date_estimee,
+        plancher: e?.stock_debut_plancher, statut: e?.stock_debut_statut, calcul: e?.stock_debut_calcul, releve: e?.stock_debut_releve_l, dateReleve: e?.stock_debut_date_releve, dateEst: e?.stock_debut_date_estimee,
         jours: e?.stock_debut_jours, taux: e?.stock_debut_taux_l_j, tauxLib: e?.stock_debut_taux_lib,
         estLabel: e?.date_debut_mois ? `au début du ${e.date_debut_mois.split("-").reverse().join("/")} (fin de journée du ${(e.stock_debut_date_estimee ?? "").split("-").reverse().join("/")})` : undefined }, "Stock initial",
-        `Qté laissée au premier jour du mois (${n.toLowerCase()}) — calcul`); } },
-    { h: "Estimation Qté laissée au dernier jour du mois", w: 140, f: "estimation_stock.stock_fin_mois_l", tot: ["estimation_stock", "stock_fin_mois_l"],
+        `Quantité laissée au premier jour du mois (${n.toLowerCase()}) — calcul`); } },
+    { h: "Estimation de la quantité laissée au dernier jour du mois", w: 140, f: "estimation_stock.stock_fin_mois_l", tot: ["estimation_stock", "stock_fin_mois_l"],
       render: (r) => { const e = r.estimation_stock; return stockCell({ v: e?.stock_fin_mois_l, motif: e ? e.stock_fin_motif : "bloc non calculé",
-        plancher: e?.stock_fin_plancher, releve: e?.stock_fin_releve_l, dateReleve: e?.stock_fin_date_releve, dateEst: e?.stock_fin_date_estimee,
+        plancher: e?.stock_fin_plancher, statut: e?.stock_fin_statut, calcul: e?.stock_fin_calcul, releve: e?.stock_fin_releve_l, dateReleve: e?.stock_fin_date_releve, dateEst: e?.stock_fin_date_estimee,
         jours: e?.stock_fin_jours, taux: e?.stock_fin_taux_l_j, tauxLib: e?.stock_fin_taux_lib }, "Stock final",
-        `Qté laissée au dernier jour du mois (${n.toLowerCase()}) — calcul`); } },
+        `Quantité laissée au dernier jour du mois (${n.toLowerCase()}) — calcul`); } },
   ];
 };
 const SELECTION_LABEL: Record<string, string> = {
@@ -889,27 +967,106 @@ const closing = (v: (r: ConsoRow) => number | null | undefined, champ: string, q
     : `Source : fichier de closing — colonne « ${champ} » de la ligne du site${per}. Valeur utilisée dans la variation de stock (vols / vidanges ENOC mis de côté).`);
 };
 const RAVITAILLEMENT: Col[] = [
-  { h: "Total Livraison Fuel EYDON", w: 105, f: "ravitaillement.eydon_l", tot: ["ravitaillement", "eydon_l"], render: enoc((r) => r.ravitaillement?.eydon_l, "eydon_l") },
-  { h: "Total Livraison Fuel CARTE TOTAL", w: 105, f: "ravitaillement.carte_total_l", tot: ["ravitaillement", "carte_total_l"], render: enoc((r) => r.ravitaillement?.carte_total_l, "carte_total_l") },
-  { h: "Total Ajout", w: 90, f: "ravitaillement.ajout_l", tot: ["ravitaillement", "ajout_l"], render: enoc((r) => r.ravitaillement?.ajout_l) },
-  { h: "Total Retrait", w: 90, f: "ravitaillement.retrait_l", tot: ["ravitaillement", "retrait_l"], render: enoc((r) => r.ravitaillement?.retrait_l) },
-  { h: "Total QTE volée déclarée", w: 100, f: "ravitaillement.vole_retenu_l", tot: ["ravitaillement", "vole_retenu_l"],
+  { h: "Livraisons EYDON, camion (L)", w: 105, f: "ravitaillement.eydon_l", tot: ["ravitaillement", "eydon_l"], render: enoc((r) => r.ravitaillement?.eydon_l, "eydon_l") },
+  { h: "Livraisons Carte Total (L)", w: 105, f: "ravitaillement.carte_total_l", tot: ["ravitaillement", "carte_total_l"], render: enoc((r) => r.ravitaillement?.carte_total_l, "carte_total_l") },
+  { h: "Ajouts (L)", w: 90, f: "ravitaillement.ajout_l", tot: ["ravitaillement", "ajout_l"], render: enoc((r) => r.ravitaillement?.ajout_l) },
+  { h: "Retraits (L)", w: 90, f: "ravitaillement.retrait_l", tot: ["ravitaillement", "retrait_l"], render: enoc((r) => r.ravitaillement?.retrait_l) },
+  { h: "Quantité volée déclarée (L)", w: 100, f: "ravitaillement.vole_retenu_l", tot: ["ravitaillement", "vole_retenu_l"],
     render: closing((r) => r.ravitaillement?.vole_retenu_l, "Qté volée", "vols", "vole_l") },
-  { h: "Total QTE vidangée / Fuite / Ecart de Stock", w: 120, f: "ravitaillement.vidange_retenu_l", tot: ["ravitaillement", "vidange_retenu_l"],
+  { h: "Quantité vidangée, fuite ou écart de stock (L)", w: 120, f: "ravitaillement.vidange_retenu_l", tot: ["ravitaillement", "vidange_retenu_l"],
     render: closing((r) => r.ravitaillement?.vidange_retenu_l, "Qté vidangée / Fuite / Écart de stock", "vidanges / fuites / écarts", "fuite_l") },
 ];
 
 // Index compteur panel GE : figé quand la carte panel est en perte de communication (dernière mesure avant le jour du relevé) —
 // valeur affichée en orange, barrée de la sélection, raison au survol (décision du 04/12/2026)
-function idxPanel(b?: { compteur_fms_h: number | null; compteur_fms_fige?: boolean | null; compteur_fms_motif?: string | null } | null) {
+function idxPanel(b?: { compteur_fms_h: number | null; compteur_fms_fige?: boolean | null; compteur_fms_motif?: string | null; compteur_fms_date?: string | null; compteur_fms_report_j?: number | null } | null) {
   if (b?.compteur_fms_h == null) return num(b?.compteur_fms_h, 2);
   const v = b.compteur_fms_h.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (b.compteur_fms_fige) return <span title={`${b.compteur_fms_motif ?? "index figé"} — non retenu`} style={{ color: "#B7791F", textDecoration: "line-through" }}>{v} ⚠</span>;
-  return <span title={b.compteur_fms_motif ?? "Index compteur panel GE du jour du relevé (mesure reçue ce jour-là)"}>{v}</span>;
+  return <span title={b.compteur_fms_motif ?? "Index compteur panel GE du jour du relevé (mesure reçue ce jour-là)"}>{v}
+    {b.compteur_fms_report_j && b.compteur_fms_date ? <span style={{ display: "block", fontSize: 10.5, color: "#5B6577" }}>lu le {fr(b.compteur_fms_date.slice(0, 10))}</span> : null}</span>;
 }
 
+// ─────────────── Blocs du tableau (A11) : la même liste sert à l'écran et à l'export ───────────────
+export type CleBloc = "inventaire" | "initial" | "ravitaillement" | "final" | "theorique" | "variation" | "mensuelle" | "target" | "estimation";
+type Bloc = { cle: CleBloc; nom: string; court: string; fond: string; cols: Col[] };
+export function blocsTableau(mois: MoisAnalyse | undefined, moteurUnique: boolean): Bloc[] {
+  return [
+    { cle: "inventaire", nom: "INVENTAIRE", court: "Inventaire", fond: NAVY, cols: INVENTAIRE },
+    { cle: "initial", nom: moteurUnique ? "DONNÉES DE STOCK INITIAL (relevés réels)" : "DONNÉES DE STOCK INITIAL", court: "Stock initial", fond: "#14606B",
+      cols: moteurUnique ? colsTerrain("stock_initial_terrain", "initiale", STOCK_INITIAL) : STOCK_INITIAL },
+    { cle: "ravitaillement", nom: "DONNÉES DE RAVITAILLEMENT", court: "Ravitaillement", fond: "#7A4B12", cols: RAVITAILLEMENT },
+    { cle: "final", nom: moteurUnique ? "DONNÉES DE STOCK FINAL (relevés réels)" : "DONNÉES DE STOCK FINAL", court: "Stock final", fond: "#2E5E3E",
+      cols: moteurUnique ? [...colsTerrain("stock_final_terrain", "finale", STOCK_FINAL), ...REFUS] : STOCK_FINAL },
+    { cle: "theorique", nom: "ESTIMATION CONSOMMATION FUEL THÉORIQUE", court: "GE et théorique", fond: "#4A3B8F", cols: ESTIMATION_THEORIQUE },
+    { cle: "variation", nom: "ANALYSE VARIATION DE STOCK VS ESTIMATION THÉORIQUE", court: "Analyse variation", fond: "#8A2D4F", cols: analyseVariation(moteurUnique) },
+    { cle: "mensuelle", nom: "ANALYSE CONSOMMATION MENSUELLE VS MOIS PRÉCÉDENT", court: "Analyse mois précédent", fond: "#1F5C99", cols: analyseMensuelle(mois) },
+    { cle: "target", nom: "ANALYSE CONSOMMATION MENSUELLE VS TARGET", court: "Analyse target", fond: "#5B5F1A", cols: analyseTarget(mois) },
+    { cle: "estimation", nom: moteurUnique ? "ESTIMATION STOCK FUEL (chaîne comptable : figé au 1er, projeté au dernier jour)" : "ESTIMATION STOCK FUEL", court: "Estimation stock", fond: "#4B5563", cols: estimationStock(mois) },
+  ];
+}
+
+// Points d'attention (A11) : la couleur est toujours accompagnée de son texte.
+export type Attention = { niveau: "rouge" | "orange" | "bleu"; texte: string };
+const ATTENTION: Record<Attention["niveau"], { c: string; lib: string }> = {
+  rouge: { c: "#B42318", lib: "bloque la clôture" }, orange: { c: "#9A4B00", lib: "action du Fuel Manager" }, bleu: { c: "#1F4E9E", lib: "correction automatique" } };
+export function attention(r: ConsoRow): Attention[] {
+  const mu = r.moteur, out: Attention[] = [];
+  if (!mu) return out;
+  const al = r.analyse_variation?.alerte, refus = r.tickets_refuses?.nb ?? 0;
+  if (mu.conso_l == null && !mu.hors_chaine && !r.boost) out.push({ niveau: "rouge", texte: "Non calculable" });
+  if (mu.cuve_vide) out.push({ niveau: "rouge", texte: "Cuve vide probable" });
+  if (!mu.certifie && (al === "En écart" || al === "Variation négative")) out.push({ niveau: "rouge", texte: al === "En écart" ? "Écart au-delà du seuil" : "Variation négative" });
+  if (mu.releve_a_faire || r.stock_final_terrain?.jours_ouverts != null) out.push({ niveau: "orange", texte: "Relevé de fin à faire" });
+  if (refus > 0) out.push({ niveau: "orange", texte: `${refus} ticket${refus > 1 ? "s" : ""} refusé${refus > 1 ? "s" : ""}` });
+  if (r.ravitaillement?.corrections_refueling?.length) out.push({ niveau: "bleu", texte: "Livraison corrigée d'après le relevé" });
+  if (r.estimation_theorique?.tm_plafonne) out.push({ niveau: "bleu", texte: "Temps de marche plafonné à la période" });
+  if (Math.abs(mu.regularisation_cloture_l ?? 0) >= 1) out.push({ niveau: "bleu", texte: "Régularisation d'un mois déjà envoyé" });
+  return out;
+}
+
+// ─────────────── Export Excel du tableau détaillé (C7.5) : toutes les colonnes, blocs repliés compris ───────────────
+const valeurBrute = (c: Col, r: ConsoRow): string | number => {
+  const v = c.x ? c.x(r) : c.f ? c.f.split(".").reduce<unknown>((o, k) => (o == null ? o : (o as Record<string, unknown>)[k]), r) : null;
+  if (v === null || v === undefined || (v === "" && !c.x)) return "n.d.";
+  if (Array.isArray(v)) return v.join(" / ") || "n.d.";
+  if (typeof v === "number") return v;
+  if (typeof v === "boolean") return v ? "Oui" : "Non";
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? fr(String(v)) : String(v);
+};
+export function lignesTableauDetaille(rows: ConsoRow[], totaux: LigneTotaux[] | null | undefined, mois: MoisAnalyse | undefined, moteurUnique: boolean) {
+  const blocs = blocsTableau(mois, moteurUnique);
+  const cols = blocs.flatMap((b) => b.cols.map((c) => ({ c, h: `${b.court} · ${c.h}` })));
+  return {
+    entetes: ["ID du site", ...(moteurUnique ? ["Points d'attention"] : []), ...cols.map((x) => x.h)],
+    lignes: [
+      ...rows.map((r) => [r.site_id, ...(moteurUnique ? [attention(r).map((a) => a.texte).join(" ; ")] : []), ...cols.map((x) => valeurBrute(x.c, r))]),
+      ...(totaux ?? []).map((l) => [l.libelle, ...(moteurUnique ? [l.note ?? ""] : []), ...cols.map(({ c }) => {
+        const tot = c.tot && l.totaux?.[c.tot[0]]?.[c.tot[1]];
+        return !c.tot ? "" : tot?.oui || tot?.comptage ? `${tot.total ?? 0} site(s)` : tot?.total ?? "n.d.";
+      })]),
+    ] as Array<Array<string | number>>,
+  };
+}
+
+// Blocs repliés : retenus d'une visite à l'autre sur ce navigateur ; aucune colonne n'est retirée
+const REPLIS = "fuel-tableau-blocs";
+const VUES_PROFIL: Array<[string, string, CleBloc[] | null]> = [
+  ["tout", "Toutes les colonnes", null],
+  ["fuel_manager", "Fuel Manager", ["initial", "ravitaillement", "final", "estimation"]],
+  ["energy_desk", "Energy Desk", ["theorique", "variation", "mensuelle", "target", "estimation"]],
+];
+const TOUS_BLOCS: CleBloc[] = ["inventaire", "initial", "ravitaillement", "final", "theorique", "variation", "mensuelle", "target", "estimation"];
+const lireReplis = (): CleBloc[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(REPLIS) ?? "[]"); return Array.isArray(v) ? TOUS_BLOCS.filter((b) => v.includes(b)) : []; } catch { return []; }
+};
+const boutonVue = (actif: boolean): CSSProperties => ({ fontSize: 12, fontWeight: 700, padding: "5px 11px", borderRadius: 999, border: `1px solid ${actif ? NAVY : "#C9D3E3"}`,
+  background: actif ? NAVY : "#fff", color: actif ? "#fff" : "#1B2433", cursor: "pointer" });
+
 export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois,
-  seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel }: {
+  seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel, totauxLignes, moteurUnique = rows.some((r) => !!r.moteur) }: {
+  totauxLignes?: LigneTotaux[] | null;      // C11 : Total des lignes affichées, puis sites boostés, hors tableau et ensemble du parc
+  moteurUnique?: boolean;                   // décembre 2026 et après : relevés réels de la chaîne terrain et conso déclarée de la chaîne comptable
   rows: ConsoRow[]; onDetail: (r: ConsoRow) => void; totaux?: ConsoTotaux; nbSites?: number;
   mois?: MoisAnalyse;   // mois N / N-1 de la période affichée (en-têtes du bloc d'analyse mensuelle)
   seuil?: SeuilAlerte; onSeuil?: (code: string) => void;   // liste déroulante « Seuil de tolérance Alerte » : appliqué à tous les sites
@@ -944,70 +1101,93 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
       </span>
     );
   };
-  const th: CSSProperties = { background: NAVY, color: "#fff", fontSize: 11, fontWeight: 700, padding: "8px 6px", border: "1px solid #8EA9DB", textAlign: "center",
-    verticalAlign: "middle", lineHeight: 1.25, position: "sticky", top: TOT_H + 30, zIndex: 2 };
-  const group: CSSProperties = { background: "#fff", color: "#000", fontSize: 12.5, fontWeight: 800, padding: "6px", border: "2px solid #000", textAlign: "center",
-    position: "sticky", top: TOT_H, zIndex: 3, height: 30 };
-  // Ligne de totaux (comme la ligne SUBTOTAL du fichier) : somme sur TOUS les sites du filtre, pas seulement la page
-  const totStyle: CSSProperties = { background: "#FFF2CC", color: "#000", fontSize: 11.5, fontWeight: 800, padding: "4px 6px", border: "1px solid #D9E1F2",
-    textAlign: "center", position: "sticky", top: 0, zIndex: 3, height: TOT_H, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-  const totCell = (c: Col) => {
-    if (!c.tot) return <th key={c.h} style={{ ...totStyle, background: "#fff", border: "none" }} />;
-    const t = totaux?.[c.tot[0]]?.[c.tot[1]];
-    const v = t?.total;
+  const [replis, setReplis] = useState<CleBloc[]>(lireReplis);
+  const replier = (r: CleBloc[]) => { setReplis(r); try { localStorage.setItem(REPLIS, JSON.stringify(r)); } catch { /* stockage du navigateur indisponible : valable pour cette visite */ } };
+  const groups = useMemo(() => blocsTableau(mois, moteurUnique), [mois, moteurUnique]);
+  const lignesTot: Array<{ cle: string; libelle: string; sites?: number; note?: string | null; totaux: ConsoTotaux }> = totauxLignes?.length ? totauxLignes
+    : [{ cle: "tableau", libelle: "Total", sites: nbSites, totaux }];
+  const hTot = TOT_H * lignesTot.length;    // lignes de totaux, figées en haut
+  const G = 32, ID_W = 150, REPLI_W = 128;
+  const th = (fond: string): CSSProperties => ({ background: fond, color: "#fff", fontSize: 11, fontWeight: 700, padding: "8px 6px", border: "1px solid rgba(255,255,255,.35)", textAlign: "center",
+    verticalAlign: "middle", lineHeight: 1.25, position: "sticky", top: hTot + G, zIndex: 2 });
+  const group = (fond: string): CSSProperties => ({ background: "#fff", color: fond, fontSize: 12.5, fontWeight: 800, padding: "4px 8px", border: `2px solid ${fond}`, textAlign: "left",
+    position: "sticky", top: hTot, zIndex: 3, height: G, boxSizing: "border-box", whiteSpace: "nowrap" });
+  // Lignes de totaux : somme sur TOUS les sites du filtre, pas seulement la page
+  const totStyle = (k: number): CSSProperties => ({ background: k ? "#FFF9E6" : "#FFF2CC", color: "#000", fontSize: 11.5, fontWeight: k ? 600 : 800, padding: "4px 6px", border: "1px solid #D9E1F2",
+    textAlign: "center", position: "sticky", top: k * TOT_H, zIndex: 3, height: TOT_H, boxSizing: "border-box", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" });
+  const totCell = (c: Col, l: (typeof lignesTot)[number], k: number) => {
+    if (!c.tot) return <td key={c.h} style={{ ...totStyle(k), background: "#fff", border: "none" }} />;
+    const x = l.totaux?.[c.tot[0]]?.[c.tot[1]], n = l.sites, sur = n ? ` / ${n.toLocaleString("fr-FR")} site(s)` : "";
+    const v = x?.total;
     return (
-      <th key={c.h} scope="col" style={totStyle}
-        title={t ? (t.oui ? `${t.total ?? 0} site(s) « ${t.valeur ?? "Oui"} » sur ${t.sites} site(s) calculé(s)${nbSites ? ` / ${nbSites} site(s) du filtre` : ""}` : t.comptage ? `${t.sites} site(s) avec un ${c.h.toLowerCase()}${nbSites ? ` sur ${nbSites} site(s) du filtre` : ""} — cases « n.d. » non comptées`
-          : `Total sur ${t.sites} site(s) renseigné(s)${nbSites ? ` / ${nbSites} site(s) du filtre` : ""} — cases « n.d. » non comptées`) : "Total en cours de calcul"}>
-        {v === null || v === undefined ? <span style={{ color: "#94A0B4" }}>{totaux ? "n.d." : "…"}</span>
-          : t?.oui ? `${v.toLocaleString("fr-FR")} ${t.valeur ?? "Oui"}${Object.entries(t.autres ?? {}).map(([k, n]) => ` · ${n.toLocaleString("fr-FR")} ${k}`).join("")} / ${t.sites.toLocaleString("fr-FR")}`
-          : t?.comptage ? `${v.toLocaleString("fr-FR")}${nbSites ? ` / ${nbSites.toLocaleString("fr-FR")}` : ""} sites`
+      <td key={c.h} style={totStyle(k)}
+        title={x ? (x.oui ? `${x.total ?? 0} site(s) « ${x.valeur ?? "Oui"} » sur ${x.sites} site(s) calculé(s)${sur}` : x.comptage ? `${x.sites} site(s) avec un ${c.h.toLowerCase()}${sur} — cases « n.d. » non comptées`
+          : `${l.libelle} : somme de ${x.sites} site(s) renseigné(s)${sur} — cases « n.d. » non comptées`) : l.totaux ? "Aucune valeur" : "Total en cours de calcul"}>
+        {v === null || v === undefined ? <span style={{ color: "#94A0B4" }}>{l.totaux ? "n.d." : "…"}</span>
+          : x?.oui ? `${v.toLocaleString("fr-FR")} ${x.valeur ?? "Oui"}${Object.entries(x.autres ?? {}).map(([a, m]) => ` · ${m.toLocaleString("fr-FR")} ${a}`).join("")} / ${x.sites.toLocaleString("fr-FR")}`
+          : x?.comptage ? `${v.toLocaleString("fr-FR")}${n ? ` / ${n.toLocaleString("fr-FR")}` : ""} sites`
           : v.toLocaleString("fr-FR", { maximumFractionDigits: c.tot[1].endsWith("_h") || c.tot[1].endsWith("_kw") ? 2 : 0 })}
-      </th>
+      </td>
     );
   };
   const td: CSSProperties = { fontSize: 12, padding: "5px 6px", border: "1px solid #D9E1F2", textAlign: "center", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-  const groups: Array<{ name: string; cols: Col[] }> = [
-    { name: "INVENTAIRE", cols: INVENTAIRE }, { name: "DONNEES DE STOCK INITIAL", cols: STOCK_INITIAL },
-    { name: "DONNEES DE RAVITAILLEMENT", cols: RAVITAILLEMENT }, { name: "DONNEES DE STOCK FINAL", cols: STOCK_FINAL },
-    { name: "ESTIMATION CONSOMMATION FUEL THEORIQUE", cols: ESTIMATION_THEORIQUE },
-    { name: "ANALYSE VARIATION DE STOCK Vs ESTIMATION THEORIQUE", cols: ANALYSE_VARIATION },
-    { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs CONSOMMATION FUEL MOIS PRECEDENT", cols: analyseMensuelle(mois) },
-    { name: "ANALYSE ESTIMATION CONSOMMATION FUEL MENSUELLE Vs TARGET", cols: analyseTarget(mois) },
-    { name: "ESTIMATION STOCK FUEL", cols: estimationStock(mois) },
-  ];
-  const all = groups.flatMap((g) => g.cols);
   // Colonne vide entre deux blocs : séparation visuelle nette (aucune donnée, ignorée par les lecteurs d'écran)
   const gap: CSSProperties = { width: GAP, minWidth: GAP, maxWidth: GAP, padding: 0, border: "none", background: "#fff" };
-  const spacer = (k: string, sticky?: CSSProperties) => <td key={k} aria-hidden style={{ ...gap, ...sticky }} />;
+  const plie = (g: Bloc) => replis.includes(g.cle);
+  const vueActive = VUES_PROFIL.find(([, , blocs]) => { const r = blocs ? TOUS_BLOCS.filter((b) => !blocs.includes(b)) : []; return r.length === replis.length && r.every((b) => replis.includes(b)); })?.[0];
+  const nbCols = 1 + groups.reduce((s, g) => s + 1 + (plie(g) ? 1 : g.cols.length), 0);
   return (
-    <div style={{ overflow: "auto", maxHeight: "72vh" }} tabIndex={0} aria-label="Tableau des sites au format du fichier Output App Fuel">
+    <div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", padding: "8px 12px" }}>
+        <span role="group" aria-label="Vue du tableau par profil" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
+          {VUES_PROFIL.map(([cle, lib, blocs]) => <button key={cle} type="button" aria-pressed={vueActive === cle} style={boutonVue(vueActive === cle)}
+            title={blocs ? `Déplie ${groups.filter((g) => blocs.includes(g.cle)).map((g) => g.court.toLowerCase()).join(", ")} ; les autres blocs restent repliés, à portée de clic` : "Déplie les 9 blocs"}
+            onClick={() => replier(blocs ? TOUS_BLOCS.filter((b) => !blocs.includes(b)) : [])}>{lib}</button>)}
+        </span>
+        {replis.length < TOUS_BLOCS.length && <button type="button" style={boutonVue(false)} onClick={() => replier(TOUS_BLOCS)}>Tout replier</button>}
+      </div>
+      <div role="note" aria-label="Légende du tableau" style={{ padding: "0 12px 8px", fontSize: 11.5, color: "#4A5568", lineHeight: 1.6 }}>
+        <b>Légende.</b> <b>*</b> valeur négative, plafonnée, extrapolée ou avec réserve · <b>≈</b> estimation, jamais un relevé · <b>↺</b> livraison corrigée d'après le relevé · <b>ⓘ ⚠</b> à vérifier · <b>n.d.</b> non disponible,
+        jamais 0. Le motif s'affiche au survol.{moteurUnique && <> Sous l'ID du site : {(["rouge", "orange", "bleu"] as const).map((k, i) => <span key={k}>{i ? ", " : ""}<b style={{ color: ATTENTION[k].c }}>{k}</b> {ATTENTION[k].lib}</span>)}.</>}
+      </div>
+    <div style={{ overflow: "auto", maxHeight: "72vh" }} tabIndex={0} role="region" aria-label="Tableau des sites au format du fichier Output App Fuel">
       <table style={{ borderCollapse: "collapse", width: "max-content", minWidth: "100%" }}>
         <thead>
-          <tr aria-label="Totaux sur tous les sites du filtre">
-            <th style={{ ...totStyle, position: "sticky", left: 0, zIndex: 6, textAlign: "left" }}>Total</th>
-            {groups.map((g) => (
-              <Fragment key={g.name}>
-                <th aria-hidden style={{ ...gap, position: "sticky", top: 0, zIndex: 3 }} />
-                {g.cols.map(totCell)}
-              </Fragment>
-            ))}
+          {lignesTot.map((l, k) => (
+            <tr key={l.cle} aria-label={l.libelle}>
+              <th scope="row" title={l.note ?? undefined} style={{ ...totStyle(k), left: 0, zIndex: 6, textAlign: "left", minWidth: ID_W }}>{l.libelle}</th>
+              {groups.map((g) => (
+                <Fragment key={g.cle}>
+                  <td aria-hidden style={{ ...gap, position: "sticky", top: k * TOT_H, zIndex: 3 }} />
+                  {plie(g) ? <td aria-hidden style={{ ...totStyle(k), background: "#F3F5F9" }} /> : g.cols.map((c) => totCell(c, l, k))}
+                </Fragment>
+              ))}
+            </tr>
+          ))}
+          <tr>
+            <td style={{ ...group(NAVY), left: 0, zIndex: 5, border: "none" }} />
+            {groups.map((g) => {
+              const p = plie(g), filtres = g.cols.filter((c) => c.f && colFilters?.[c.f]).length;
+              return (
+                <Fragment key={g.cle}>
+                  <td aria-hidden style={{ ...gap, position: "sticky", top: hTot, zIndex: 3 }} />
+                  <th colSpan={p ? 1 : g.cols.length} scope="colgroup" style={group(g.fond)}>
+                    {/* le titre reste visible pendant le défilement horizontal du bloc */}
+                    <button type="button" aria-expanded={!p} onClick={() => replier(p ? replis.filter((b) => b !== g.cle) : [...replis, g.cle])}
+                      title={p ? `Déplier « ${g.nom} » (${g.cols.length} colonnes)` : `Replier « ${g.nom} »`}
+                      style={{ position: "sticky", left: ID_W + 24, border: "none", background: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}>
+                      {p ? "▸" : "▾"} {p ? g.court : g.nom}{p && filtres > 0 ? ` · filtre actif (${filtres})` : ""}</button>
+                  </th>
+                </Fragment>);
+            })}
           </tr>
           <tr>
-            <th style={{ ...group, position: "sticky", left: 0, zIndex: 5 }} />
+            <th style={{ ...th(NAVY), minWidth: ID_W, left: 0, zIndex: 4 }}>{head("ID du site", "site_id")}</th>
             {groups.map((g) => (
-              <Fragment key={g.name}>
-                <th aria-hidden style={{ ...gap, position: "sticky", top: TOT_H, zIndex: 3 }} />
-                <th colSpan={g.cols.length} style={group}>{g.name}</th>
-              </Fragment>
-            ))}
-          </tr>
-          <tr>
-            <th style={{ ...th, minWidth: 95, position: "sticky", left: 0, zIndex: 4 }}>{head("ID du site", "site_id")}</th>
-            {groups.map((g) => (
-              <Fragment key={g.name}>
-                <th aria-hidden style={{ ...gap, position: "sticky", top: TOT_H + 30, zIndex: 2 }} />
-                {g.cols.map((c) => <th key={c.h} scope="col" style={{ ...th, minWidth: c.w, maxWidth: c.w }}>{head(c.h, c.f)}
+              <Fragment key={g.cle}>
+                <td aria-hidden style={{ ...gap, position: "sticky", top: hTot + G, zIndex: 2 }} />
+                {plie(g) ? <th scope="col" style={{ ...th(g.fond), minWidth: REPLI_W, fontWeight: 500 }}>{g.cols.length} colonnes repliées</th>
+                  : g.cols.map((c) => <th key={c.h} scope="col" style={{ ...th(g.fond), minWidth: c.w, maxWidth: c.w }}>{head(c.h, c.f)}
                   {c.f && seuilMenus[c.f]?.s && seuilMenus[c.f]?.on && (() => {
                     const { s, on, label } = seuilMenus[c.f!] as { s: SeuilAlerte; on: (code: string) => void; label: string };
                     return (
@@ -1026,26 +1206,32 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
         <tbody>
           {rows.map((r, i) => {
             const bg = i % 2 ? "#F2F6FC" : "#fff";
+            const pts = attention(r);
             return (
               <tr key={r.site_id} style={{ background: bg }}>
-                <td style={{ ...td, background: bg, position: "sticky", left: 0, zIndex: 1 }}>
+                <td style={{ ...td, background: bg, position: "sticky", left: 0, zIndex: 1, textAlign: "left", ...(pts.length ? { boxShadow: `inset 3px 0 0 ${ATTENTION[pts[0].niveau].c}`, paddingLeft: 9 } : {}) }}>
                   <button type="button" onClick={() => onDetail(r)} aria-label={`Voir le détail du site ${r.site_id}`} title="Voir le détail"
                     style={{ border: "none", background: "none", padding: 0, fontWeight: 800, fontSize: 12, color: NAVY, cursor: "pointer", textDecoration: "underline dotted" }}>{r.site_id}</button>
                   {r.boost && <span title={boostTip(r.boost)} aria-label="Site sans GE boosté"
                     style={{ ...BOOST_STYLE, marginLeft: 5, borderRadius: 8, padding: "0 5px", fontSize: 10, fontWeight: 800 }}>boost</span>}
+                  {pts.length > 0 && <span title={pts.map((a) => `${a.texte} (${ATTENTION[a.niveau].lib})`).join("\n")}
+                    style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: ATTENTION[pts[0].niveau].c, maxWidth: ID_W, whiteSpace: "normal", lineHeight: 1.25 }}>
+                    {pts[0].texte}{pts.length > 1 ? ` +${pts.length - 1}` : ""}</span>}
                 </td>
                 {groups.map((g) => (
-                  <Fragment key={g.name}>
-                    {spacer(`gap-${g.name}`)}
-                    {g.cols.map((c) => <td key={c.h} style={{ ...td, ...(c.left ? { textAlign: "left" } : {}) }}>{c.render(r)}</td>)}
+                  <Fragment key={g.cle}>
+                    <td aria-hidden style={gap} />
+                    {plie(g) ? <td aria-hidden style={{ ...td, background: "#F3F5F9" }} />
+                      : g.cols.map((c) => <td key={c.h} style={{ ...td, ...(c.left ? { textAlign: "left" } : {}) }}>{c.render(r)}</td>)}
                   </Fragment>
                 ))}
               </tr>
             );
           })}
-          {rows.length === 0 && <tr><td colSpan={all.length + groups.length + 1} style={{ ...td, textAlign: "left", padding: 20 }}>Aucun site ne correspond aux filtres pour cette période.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={nbCols} style={{ ...td, textAlign: "left", padding: 20 }}>Aucun site ne correspond aux filtres pour cette période.</td></tr>}
         </tbody>
       </table>
+    </div>
       {menu && loadValues && onColFilter && (
         <ColumnFilterMenu key={menu.key} title={menu.title} anchor={menu.anchor} selected={colFilters?.[menu.key]} load={() => loadValues(menu.key)}
           onApply={(v) => { onColFilter(menu.key, v); setMenu(null); }} onClose={() => setMenu(null)} />

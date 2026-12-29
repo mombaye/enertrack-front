@@ -155,6 +155,9 @@ export function Perimetre({ p }: { p: NonNullable<VueEnsembleData["perimetre"]> 
       <div><b style={{ color: FT.text }}>Périmètre : {n(p.sites)} sites</b>, dont {n(p.calcules)} calculés. Le même calcul sert à toute la page.</div>
       {p.exclus.length > 0 && <div>Non calculés : {p.exclus.map((x, k) => <span key={x.motif} title={x.ids?.join(", ")}>{k > 0 ? " · " : ""}{n(x.sites)} {x.motif}{x.ids && x.sites <= 5 ? ` (${x.ids.join(", ")})` : ""}</span>)}.</div>}
       {p.hors_tableau > 0 && <div>Dont {n(p.hors_tableau)} {p.hors_tableau_note}.</div>}
+      {!!p.hors_chaine?.sites && <div>À part, hors du décompte : {n(p.hors_chaine.sites)} site(s) du tableau que la chaîne de stock ne suit pas ({p.hors_chaine.motifs.map((x, k) =>
+        <span key={x.motif} title={x.ids?.join(", ")}>{k > 0 ? " · " : ""}{n(x.sites)} {x.motif}{x.ids && x.sites <= 5 ? ` : ${x.ids.join(", ")}` : ""}</span>)}).</div>}
+      {!!p.hors_ge?.sites && <div>Livraisons sur sites sans GE ni cuve, hors conso ESCO : {n(Math.round(p.hors_ge.litres))} L sur {n(p.hors_ge.sites)} site(s).</div>}
       {p.sites_boostes > 0 && <div>À part : {n(p.sites_boostes)} site(s) boosté(s) par GE mobile.</div>}
     </section>
   );

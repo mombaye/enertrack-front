@@ -18,7 +18,7 @@ import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
 import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, lignesExportMoteur, OngletAQualifier, OngletCertification, OngletRepartition, SEUIL_UNIQUE_LIB, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
-import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
+import { lignesTableauDetaille, OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { RegleCph, SiteDetailModal } from "./ControleCphSheet";
 
@@ -176,6 +176,8 @@ const th: CSSProperties = { padding: "8px 10px", fontSize: 10.5, fontWeight: 800
 const td: CSSProperties = { padding: "7px 10px", fontSize: 12, borderBottom: `1px solid ${FT.border}`, textAlign: "right", whiteSpace: "nowrap" };
 const clamp2: CSSProperties = { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "normal", lineHeight: 1.35 };
 const W1 = 110, W2 = 190;
+/** A9 : filtre « tout sauf les sites hors scope ESCO », sur la colonne du statut de facturation. */
+const HORS_ESCO = { colonne: "inventaire.statut_facture_ge", sauf: "sauf:Site Hors Scope ESCO" };
 const STICKY = [0, W1, W1 + W2];                                  // positions des 3 colonnes figées
 
 function DataQualityNotice({ f }: { f: ConsoFraicheur | undefined }) {
@@ -305,20 +307,35 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   };
 
   // Moteur unique : « Anomalies Fuel » et « Priorités données » sont faits des valeurs de l'écran, sur les mêmes sites filtrés
+  const toutesLesLignes = async () => {
+    const r = await qc.fetchQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), staleTime: 60_000 });
+    const rows = [...r.rows];
+    for (let page = 2; rows.length < r.total; page++) {        // le serveur rend 1 000 lignes au plus par page
+      const s = await getConsommations({ ...tousParams, page });
+      if (!s.rows.length) break;
+      rows.push(...s.rows);
+    }
+    return { r, rows };
+  };
   const exporterListe = async (kind: "anomalies_fuel" | "priorites_donnees", nom: string) => {
     setBusy(kind); setMsg(null);
     try {
-      const r = await qc.fetchQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), staleTime: 60_000 });
-      const rows = [...r.rows];
-      for (let page = 2; rows.length < r.total; page++) {        // le serveur rend 1 000 lignes au plus par page
-        const s = await getConsommations({ ...tousParams, page });
-        if (!s.rows.length) break;
-        rows.push(...s.rows);
-      }
+      const { r, rows } = await toutesLesLignes();
       const x = lignesExportMoteur(kind, rows);
       telechargerExcel(`${kind}_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, nom);      // la période exportée, pas celle encore à l'écran
       const autres = r.vue_ensemble?.perimetre?.hors_tableau ?? 0;
       setMsg(`${nom} : ${x.lignes.length.toLocaleString("fr-FR")} ligne(s) téléchargée(s), sites du tableau${autres ? ` (les ${autres.toLocaleString("fr-FR")} autres sites du périmètre sont dans ${r.vue_ensemble?.certification.type === "ANALYSE" ? "l'export « Analyse de la période »" : "l'export Finance"})` : ""}.`);
+    } catch { setMsg("Export impossible pour cette période."); } finally { setBusy(null); }
+  };
+
+  // C7.5 : le tableau détaillé tel qu'à l'écran, sur tous les sites filtrés, avec toutes ses colonnes (blocs repliés compris) et ses lignes de totaux
+  const exporterTableau = async () => {
+    setBusy("tableau"); setMsg(null);
+    try {
+      const { r, rows } = await toutesLesLignes();
+      const x = lignesTableauDetaille(rows.map(safeRow), r.totaux_lignes ?? (r.totaux ? [{ cle: "tableau", libelle: "Total", sites: r.total, totaux: r.totaux }] : null), r.analyse_mensuelle, !!r.vue_ensemble?.certification.type);
+      telechargerExcel(`tableau_detaille_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, "Tableau détaillé");
+      setMsg(`Tableau détaillé : ${rows.length.toLocaleString("fr-FR")} site(s), ${x.entetes.length.toLocaleString("fr-FR")} colonnes.${(r.sources_en_attente ?? 0) > 0 ? ` Lecture en cours pour ${r.sources_en_attente} site(s) : leurs cases « n.d. » ne sont pas définitives.` : ""}`);
     } catch { setMsg("Export impossible pour cette période."); } finally { setBusy(null); }
   };
 
@@ -435,7 +452,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       <EnteteMaquette d={d} vue={vue} onVue={setVue} onglet={onglet} onOnglet={setOnglet}
         onglets={[["ensemble", "Vue d'ensemble", null],
                   ["certification", "Certification", d?.vue_ensemble && !enAnalyse ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
-                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? nbSitesPerimetre(d.total, perimetre) : null],
+                  ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? nbSitesPerimetre(d.total, perimetre) + (perimetre && perimetre.hors_tableau > 0 ? perimetre.hors_chaine?.sites ?? 0 : 0) : null],
                   ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
                   ["enoc", "Contrôle des données ENOC", null]]}
         periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
@@ -510,6 +527,11 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
               <option key={k} value={k}>  · {k} ({nf(n)})</option>
             ))}
           </select>
+          {/* A9 : les sites hors scope ESCO restent dans les totaux tant qu'on ne les masque pas */}
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: FT.text }}>
+            <input type="checkbox" checked={!!colFilters[HORS_ESCO.colonne]?.includes(HORS_ESCO.sauf)} onChange={(e) => setColFilter(HORS_ESCO.colonne, e.target.checked ? [HORS_ESCO.sauf] : null)} />
+            Masquer les sites hors scope ESCO
+          </label>
           {nColFilters > 0 && (
             <button type="button" onClick={() => set("filtres_colonnes", "")} title="Retirer les filtres posés dans les en-têtes de colonnes"
               style={{ height: 38, fontSize: 12.5, fontWeight: 700, padding: "0 12px", borderRadius: 10, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text, cursor: "pointer" }}>
@@ -525,10 +547,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
             {exportOuvert && (
               <div role="menu" style={{ position: "absolute", right: 0, top: 44, zIndex: 20, minWidth: 220, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12,
                                         boxShadow: "0 12px 28px rgba(15,23,42,.14)", padding: 6 }}>
-                {([["controle_complet", mu ? (enAnalyse ? "Analyse de la période (Excel)" : "Fichier Finance (Excel)") : "Contrôle complet"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
+                {([["controle_complet", mu ? (enAnalyse ? "Analyse de la période (Excel)" : "Fichier Finance (Excel)") : "Contrôle complet"], ["tableau", "Tableau détaillé (Excel)"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
                   const off = noBilan && !mu && kind !== "rapport_imports";
                   return (
-                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void (kind === "controle_complet" ? exporterFinance() : mu && kind !== "rapport_imports" ? exporterListe(kind, label) : exportCsv(kind)); }}
+                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void (kind === "tableau" ? exporterTableau() : kind === "controle_complet" ? exporterFinance() : mu && kind !== "rapport_imports" ? exporterListe(kind, label) : exportCsv(kind)); }}
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 13,
                                fontWeight: 600, color: off ? FT.textSub : FT.text, cursor: off ? "not-allowed" : "pointer" }}
                       onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = FT.slateL; }} onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}>
@@ -573,7 +595,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
           </span>
         </div>
         <div style={{ opacity: pageLoading ? 0.45 : 1, transition: "opacity .15s", pointerEvents: pageLoading ? "none" : undefined }} aria-busy={pageLoading}>
-          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} nbSites={d?.total}
+          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} totauxLignes={d?.totaux_lignes} nbSites={d?.total} moteurUnique={mu}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
             seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)}

@@ -80,6 +80,11 @@ describe("Chaîne comptable (addendum v1.2.1)", () => {
     expect(tr("VOL_NOV")).not.toMatch(/n\.d\.|0 L0 L/);
     expect(tr("LIV_NOV")).toMatch(/-80 L400 LClôture précédente : transitionLivraison régularisée : livraison d'un mois déjà envoyé, corrigée depuis/);
   });
+  it("un bilan dont la conso théorique est complétée le dit", async () => {
+    vi.mocked(svc.getBilansTerrain).mockResolvedValueOnce({ ...bilans, bilans: [{ ...bilans.bilans[0], motif: "conso théorique : 2 jour(s) sans heures ou sans CPH, complété(s) d'après les jours connus du bilan" }] });
+    render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    expect(await screen.findByText(/2 jour\(s\) sans heures ou sans CPH, complété\(s\) d'après les jours connus du bilan/)).toBeTruthy();
+  });
   it("C3, C4, C2 : postes du bilan dans l'ordre, CHECK, sites à part, régularisation par nature, liste des sites bloquants", async () => {
     vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, sites_calcules: 767,
       bilan: { lignes: [{ cle: "stock_debut_l", libelle: "Stock au 1er", signe: "", valeur: 1000 }, { cle: "livraisons_l", libelle: "Livraisons", signe: "+", valeur: 300 }, { cle: "stock_fin_l", libelle: "Stock au dernier jour", signe: "−", valeur: 500 }],

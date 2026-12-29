@@ -81,7 +81,7 @@ export function ChainesPeriodePanel({ debut, fin, perimetre }: { debut?: string 
         <>
           {d.compteurs && (
             <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
-              {commun && tuile("Périmètre de la période", `${nb(commun.sites)} sites`, `dont ${nb(commun.calcules)} calculés, comme dans les autres vues`)}
+              {commun && tuile("Périmètre de la période", `${nb(commun.sites)} sites`, `dont ${nb(commun.calcules)} calculés, comme dans les autres vues${commun.hors_chaine?.sites ? ` ; à part, ${nb(commun.hors_chaine.sites)} sans suivi de stock` : ""}`)}
               {tuile("Bilans d'analyse", d.compteurs.analyses.toLocaleString("fr-FR"), `dont ${(d.compteurs.estimes ?? 0).toLocaleString("fr-FR")} estimés, sans relevé de fin`)}
               {commun ? tuile("Non calculés", nb(commun.sites - commun.calcules), commun.exclus.map((x) => `${nb(x.sites)} : ${x.motif}`).join(" · ") || undefined)
                 : tuile("Non calculables", d.compteurs.non_calculables.toLocaleString("fr-FR"), Object.entries(d.compteurs.motifs ?? {}).map(([m, n]) => `${n} : ${m}`).join(" · ") || undefined)}
@@ -107,7 +107,7 @@ export function ChainesPeriodePanel({ debut, fin, perimetre }: { debut?: string 
                         <td style={num}>{fr(x.entrees_l ?? null)}</td>
                         <td style={x.conso_l == null ? td : num}>{x.conso_l == null ? <><b>NON CALCULABLE</b><div style={{ fontSize: 11, color: FT.textSub }}>{x.motif ?? "motif n.d."}</div></> : fr(x.conso_l)}</td>
                         <td style={num}>{fr(x.conso_theorique_l ?? null)}</td>
-                        <td style={num}>{x.mesurable ? signe(x.ecart_l == null ? null : -x.ecart_l) : x.conso_l == null ? "n.d." : "non mesurable"}<div style={{ fontSize: 11, color: x.ecart_libelle === "hors seuil" ? FT.red : FT.textSub }}>{x.mesurable ? x.ecart_libelle : x.conso_estimee ? (x.cuve_vide ? "conso limitée au stock disponible (cuve vide probable)" : "conso estimée") : ""}</div></td>
+                        <td style={num}>{x.mesurable ? signe(x.ecart_l == null ? null : -x.ecart_l) : x.conso_l == null ? "n.d." : x.conso_estimee ? "n.d. — borne estimée" : "non mesurable"}<div style={{ fontSize: 11, color: x.ecart_libelle === "hors seuil" ? FT.red : FT.textSub }}>{x.mesurable ? x.ecart_libelle : x.conso_estimee ? (x.cuve_vide ? "conso limitée au stock disponible (cuve vide probable)" : "conso estimée") : ""}</div></td>
                         <td style={td}><button type="button" aria-expanded={site === x.site_id} onClick={() => setSite(site === x.site_id ? null : x.site_id)} style={petit()}>{site === x.site_id ? "Fermer" : "Mouvements"}</button></td>
                       </>
                     ) : <td style={{ ...td, color: FT.textSub }} colSpan={7}>{x.libelle ?? x.statut} : {x.motif ?? "n.d."}</td>}

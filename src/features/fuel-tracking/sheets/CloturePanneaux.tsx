@@ -199,7 +199,7 @@ export function MoisCloturePanel({ mois }: { mois: string }) {
   );
 }
 
-const FILTRES: Array<[FiltreSites, string]> = [["", "Tous"], ["mouvements", "Avec mouvements"], ["depart", "Écart au départ"], ["alertes", "Alertes"],
+const FILTRES: Array<[FiltreSites, string]> = [["", "Tous"], ["mouvements", "Avec mouvements retenus"], ["hors_ge", "Livrés sans GE ni cuve"], ["depart", "Écart au départ"], ["alertes", "Alertes"],
   ["non_confirmees", "Livraison non confirmée"], ["non_calculables", "Non calculables"]];
 
 /** Détail par site du mois : bilan, départ de la chaîne (CE, CK, CM) et chaque mouvement avec sa demande ENOC. */

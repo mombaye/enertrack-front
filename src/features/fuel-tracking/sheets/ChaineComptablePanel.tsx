@@ -34,6 +34,9 @@ function Controle({ label, c, detail }: { label: string; c: ChaineControle; deta
 
 const listeSites = (c: ChaineControle) => (c.nb ? `${c.nb.toLocaleString("fr-FR")} site(s) : ${(c.sites ?? []).slice(0, 12).join(", ")}${c.nb > 12 ? "…" : ""}` : "aucun site");
 
+/** A1 : ce que la conso déclarée contient en plus du mesuré et de l'estimé ; sans cette part, les trois chiffres ne s'additionnent pas. */
+const regulCumul = (c: { declare_l?: number; mesure_l?: number; estime_l?: number }) => (c.declare_l == null || c.mesure_l == null || c.estime_l == null ? null : c.declare_l - c.mesure_l - c.estime_l);
+
 /** `perimetre` : périmètre commun de la période (vue d'ensemble), pour afficher le même total de sites que les autres vues. */
 export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null; perimetre?: VueEnsembleData["perimetre"] }) {
   const qc = useQueryClient();
@@ -102,12 +105,12 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
             <Controle label="Bouclage de chaque ligne" c={k.bouclage_ligne} detail={`${k.bouclage_ligne.nb ?? 0} site(s) en écart`} />
             {k.bilan && <Controle label="Bouclage des totaux affichés" c={k.bilan} detail={`écart ${fr(k.bilan.ecart_l ?? null)}`} />}
             {k.negatifs && <Controle label="Aucun stock négatif, aucune conso déclarée négative" c={k.negatifs} detail={listeSites(k.negatifs)} />}
-            {k.conso_nulle && <Controle label="Aucune conso à 0 L sur un site ravitaillé" c={k.conso_nulle} detail={listeSites(k.conso_nulle)} />}
+            {k.conso_nulle && <Controle label="Aucun taux projeté à 0 L/j sur un site qui a du carburant" c={k.conso_nulle} detail={listeSites(k.conso_nulle)} />}
             <Controle label="Continuité avec le stock figé" c={k.continuite} detail={`${k.continuite.nb ?? 0} site(s) en écart`} />
             <Controle label="Cumul depuis le démarrage" c={k.cumul}
-              detail={`déclaré ${fr(k.cumul.declare_l ?? null)} · dont mesuré ${fr(k.cumul.mesure_l ?? null)}, estimé ${fr(k.cumul.estime_l ?? null)}`} />
+              detail={`déclaré ${fr(k.cumul.declare_l ?? null)} = mesuré ${fr(k.cumul.mesure_l ?? null)} + estimé ${fr(k.cumul.estime_l ?? null)}${d.conso_estimee ? ` + régularisations ${fr(regulCumul(k.cumul))}` : ""}`} />
             <Controle label="Commentaires de régularisation (> 50 L)" c={k.commentaires_manquants} detail={`${k.commentaires_manquants.nb ?? 0} manquant(s)`} />
-            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) non calculable(s), avec leur motif dans le détail par site{(d.releves_a_faire ?? 0) > 0 ? ` · ${entier(d.releves_a_faire)} relevé(s) à faire` : ""}{(d.sites_hors_ge?.sites ?? 0) > 0 ? ` · ${entier(d.sites_hors_ge!.sites)} site(s) livré(s) sans GE ni cuve (S5), ${fr(d.sites_hors_ge!.litres)}` : ""}.</div>
+            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) non calculable(s), avec leur motif dans le détail par site{(d.releves_a_faire ?? 0) > 0 ? ` · ${entier(d.releves_a_faire)} relevé(s) à faire` : ""}{(d.sites_hors_ge?.sites ?? 0) > 0 ? ` · livraisons sur sites sans GE ni cuve, hors conso ESCO : ${fr(d.sites_hors_ge!.litres)} sur ${entier(d.sites_hors_ge!.sites)} site(s)${d.sites_hors_ge!.litres_avec_stock ? `, dont ${fr(d.sites_hors_ge!.litres_avec_stock)} déjà dans les livraisons (sites avec un stock figé)` : ""}` : ""}.</div>
           </div>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
             <div style={{ background: FT.blueL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
@@ -115,12 +118,13 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
               <div style={{ color: FT.textMid, marginTop: 4 }}>{Object.entries(d.certification.bilans).map(([s, n]) => `${s.replace(/_/g, " ").toLowerCase()} : ${n}`).join(" · ") || "aucun bilan"}</div>
             </div>
             <div style={{ background: FT.orangeL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-              <b>Estimé, non certifié</b> : {d.periodes_ouvertes.sites.toLocaleString("fr-FR")} site(s) en période ouverte, {fr(d.periodes_ouvertes.conso_estimee_non_certifiee_l)} de conso estimée.
+              <b>Estimé, non certifié</b> : {d.periodes_ouvertes.sites.toLocaleString("fr-FR")} site(s) en période ouverte, {fr(d.periodes_ouvertes.conso_estimee_non_certifiee_l)} de conso estimée depuis leur dernier relevé.
+              {d.conso_estimee && <div style={{ marginTop: 4 }}>Conso estimée du mois : <b>{fr(d.conso_estimee.litres)}</b> sur {entier(d.conso_estimee.sites)} site(s), dont {fr(d.conso_estimee.dont_periode_ouverte_l)} en période ouverte.</div>}
               <div style={{ color: FT.textMid, marginTop: 4 }}>Non certifiable tant qu'aucun relevé réel ne ferme la période{d.periodes_ouvertes.alertes_45j ? ` · ${d.periodes_ouvertes.alertes_45j} au-delà de 45 jours` : ""}.</div>
             </div>
           </div>
           {(d.livraisons_non_confirmees?.sites ?? 0) > 0 && <div role="note" style={{ fontSize: 12.5, background: FT.orangeL, padding: 8, borderRadius: 8, color: FT.textMid }}>
-            <b>Livraisons non confirmées :</b> {d.livraisons_non_confirmees!.demandes != null ? `${entier(d.livraisons_non_confirmees!.demandes)} demande(s), ` : ""}{fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s). Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
+            <b>Livraisons non confirmées :</b> {d.livraisons_non_confirmees!.demandes != null ? `${entier(d.livraisons_non_confirmees!.demandes)} demande(s), ` : ""}{fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s){d.livraisons_non_confirmees!.net_l != null ? ` : ${fr(d.livraisons_non_confirmees!.livraisons_l ?? null)} de livraisons, ${fr(d.livraisons_non_confirmees!.rajouts_l ?? null)} de rajouts, ${fr(d.livraisons_non_confirmees!.retraits_l ?? null)} de retraits, soit ${fr(d.livraisons_non_confirmees!.net_l)} net` : ""}. Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
           {d.demarrage && <div style={{ fontSize: 12.5, background: FT.cardAlt, padding: 8, borderRadius: 8, color: FT.textMid }}>
             <b>Départ de la chaîne :</b> écart entre le stock terrain et le stock comptable au 1er jour {fr(d.demarrage.ecart_chaines_l)}, sur {d.demarrage.sites_avec_ecart.toLocaleString("fr-FR")} site(s).
             {" "}{d.demarrage.ck_anciennes.toLocaleString("fr-FR")} relevé(s) de départ de plus de 15 jours · {d.demarrage.ck_estimees.toLocaleString("fr-FR")} stock(s) de départ estimé(s), à fiabiliser.</div>}
@@ -236,6 +240,7 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
                   <td style={num}>{fr(b.conso_theorique_l)}</td>
                   <td style={num}>{signe(b.ecart_l == null ? null : -b.ecart_l)} / {fr(b.seuil_l)}</td>
                   <td style={td}>{b.libelle}{b.qualification ? <div style={{ fontSize: 11.5, color: FT.textMid }}>Qualifié : {b.qualification.libelle}{b.qualification.litres != null ? `, ${fr(b.qualification.litres)}` : ""}</div> : null}
+                    {b.motif ? <div style={{ fontSize: 11.5, color: FT.textSub, maxWidth: 260 }}>{b.motif}</div> : null}
                     {b.decision_motif ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{b.decision_motif} ({b.decision_par ?? "n.d."})</div> : null}</td>
                   <td style={td}>
                     {gele || !d.peut_valider || !b.actions.length ? <span style={{ color: FT.textSub }}>—</span> : (

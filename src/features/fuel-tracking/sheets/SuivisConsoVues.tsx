@@ -104,8 +104,9 @@ export function valeursSite(r: ConsoRow) {
   const nonMesurable = !!mu && mu.conso_l != null && !mu.mesurable;
   const ecart = mu ? (mu.mesurable && mu.ecart_l != null ? -mu.ecart_l : null)
     : av?.certification?.ecart_l ?? (theo != null && retenue != null ? theo - retenue : null);
+  const borneEstimee = !!mu && mu.conso_l != null && !!mu.borne_estimee;
   return {
-    theo, retenue, brute, regul, pertesQ, pertesP, ecart, nonMesurable, estimee: !!mu?.conso_estimee, estimeeLib: estimeeLib(mu, retenue, theo, regul), nonCertifiable: !!mu?.mesurable && !!mu.non_certifiable,
+    borneEstimee, theo, retenue, brute, regul, pertesQ, pertesP, ecart, nonMesurable, estimee: !!mu?.conso_estimee, estimeeLib: estimeeLib(mu, retenue, theo, regul), nonCertifiable: !!mu?.mesurable && !!mu.non_certifiable,
     seuil: av?.certification?.seuil_l ?? (mu ? seuilUnique(theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
     region: r.inventaire?.region ?? r.zone ?? null, typeGe: et?.type_ge ?? r.modele_ge ?? null, kw: et?.prp_kw?.[0] ?? null,
     heures: et?.tm_retenu_h ?? r.cph?.runtime_h ?? null, srcH: et?.tm_source ?? r.cph?.runtime_source ?? null, cph: et?.cph_l_h ?? r.cph?.cph_l_h ?? null,
@@ -647,7 +648,7 @@ export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total:
                 <td style={tdCompact}>{fr(v.cph, "", 2)}</td>
                 <Espace />
                 <td style={tdCompact}>{fr(v.theo, "", 1)}</td><td style={tdCompact}>{fr(v.retenue, "", 1)}{v.estimeeLib ? sous(v.estimeeLib) : Math.abs(v.regul) >= 1 ? sous(`dont régularisation ${signe(v.regul)}, hors de l'écart`) : null}</td>
-                <td style={{ ...tdCompact, fontWeight: v.nonMesurable ? 400 : 800, color: v.nonMesurable ? FT.textSub : v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
+                <td style={{ ...tdCompact, fontWeight: v.nonMesurable ? 400 : 800, color: v.nonMesurable ? FT.textSub : v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.borneEstimee ? "n.d. — borne estimée" : v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
                 <Espace />
                 <td style={tdCompact}><Badge statut={v.statut} libelle={v.statutLib} />{v.motif ? sous(`motif : ${v.motif}`) : null}</td>
                 <td style={{ ...tdCompact, color: FT.textSub }}>{v.statut === "CERTIFIE" ? "Aucune action · certifié" : r.stock?.action || "n.d."}</td>
@@ -662,6 +663,15 @@ export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total:
 }
 
 const MOTIFS = ["Compteur horaire figé ou faux", "Relevé de stock corrigé après vérification", "Livraison saisie en retard dans ENOC", "Site passé sur Grid pendant la période", "Autre (préciser)"];
+
+/** A10 : le calcul complet de la conso théorique, tel que le serveur l'a fait ; sans heures ou sans CPH, le motif. */
+export function calculTheorique(row: ConsoRow, v: { heures: number | null; cph: number | null; theo: number | null; srcH: string | null }) {
+  const t = row.moteur?.theorique_detail, h = t?.heures ?? v.heures, cph = t?.cph_l_h ?? v.cph;
+  if (v.theo == null) return `n.d. : ${t?.motif ?? row.analyse_variation?.conso_theorique_motif ?? "heures de marche ou CPH absents"}.`;
+  if (h == null || cph == null) return null;
+  const per = t?.du && t?.au ? `, du ${dateFr(t.du)} 0 h au ${dateFr(t.au)} 24 h` : "";
+  return `${fr(h, "h", 2)} × ${fr(cph, "L/h", 2)} = ${fr(v.theo, "L", 1)} (${t?.source ?? v.srcH ?? "source n.d."}${per})${t?.reserve ? `. Avec réserve : ${t.reserve}` : ""}.`;
+}
 
 export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }: {
   row: ConsoRow; droits: DroitsFuel | undefined; onClose: () => void; onFicheComplete: () => void;
@@ -728,10 +738,12 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
         {ligne("− pertes qualifiées (vol, vidange)", fr(v.pertesQ, "L", 1))}
         {ligne(v.estimeeLib ? `= Conso retenue (${v.estimeeLib})` : "= Conso retenue", fr(v.retenue, "L", 1), true)}
         {Math.abs(v.regul) >= 1 && ligne("dont régularisation d'un mois déjà envoyé, hors de l'écart", signe(v.regul, "L", 1))}
-        {ligne("Conso théorique", fr(v.theo, "L", 1))}
-        {surBilans && ligne("Écart (théorique − conso)", v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : signe(v.ecart, "L", 1))}
+        {ligne("Conso théorique (h × CPH)", fr(v.theo, "L", 1))}
+        {surBilans && <div style={{ fontSize: 12, color: FT.textMid, padding: "2px 0 4px" }}>{calculTheorique(row, v)}</div>}
+        {surBilans && ligne("Écart (théorique − conso)", v.borneEstimee ? "non mesurable — borne estimée" : v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : signe(v.ecart, "L", 1))}
         <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>
-          {v.nonMesurable && v.estimee ? "Écart non mesurable : aucun relevé réel ne ferme la période. Le site n'est pas « à qualifier »."
+          {v.borneEstimee ? `Écart non mesurable — borne estimée : ${row.moteur?.borne_estimee_motif ?? "aucun relevé réel ne ferme la période"}. Relevé réel à faire.`
+            : v.nonMesurable && v.estimee ? "Écart non mesurable : aucun relevé réel ne ferme la période. Le site n'est pas « à qualifier »."
             : v.nonMesurable ? `Écart n.d. : ${row.moteur?.motif ?? "conso théorique absente"}. Le site n'est pas « à qualifier ».`
             : v.nonCertifiable ? "Non certifiable : une borne ou une livraison n'est pas confirmée. Le site n'est pas « à qualifier »."
             : row.moteur && v.statut === "CERTIFIE" && v.ecart != null && v.seuil != null && Math.abs(v.ecart) > v.seuil ? "Écart du mois au-delà du seuil, mais le bilan terrain est certifié : rien à qualifier."
@@ -984,6 +996,7 @@ export const perimetreLib = (total: number, p: PerimetreSites | undefined) => {
   const n = (x: number) => x.toLocaleString("fr-FR");
   if (!p || p.hors_tableau <= 0) return `${n(total)} sites`;
   return `${n(p.sites)} sites, dont ${n(p.sites - p.hors_tableau)} dans ce tableau et ${n(p.hors_tableau)} ${p.hors_tableau_note}`
+    + (p.hors_chaine?.sites ? ` ; à part, ${n(p.hors_chaine.sites)} site(s) du tableau sans suivi de stock (${p.hors_chaine.motifs.map((x) => `${n(x.sites)} ${x.motif}`).join(", ")})` : "")
     + (p.sites_boostes > 0 ? ` ; à part, ${n(p.sites_boostes)} site(s) boosté(s) par GE mobile` : "");
 };
 
@@ -1481,7 +1494,7 @@ export function VueDirection({ d, liens = {}, filtre = false }: { d: ConsoRespon
     ["= Variation du périmètre commun", mpVa, "sub"], [`+ Variation des ${sansTh?.sites ?? "n.d."} sites sans théorique`, vaSansTh, "step"],
     ...(Math.abs(regulMp) >= 0.5 ? [["+ Régularisations d'un mois déjà envoyé, hors de l'écart", regulMp, "step"] as [string, number | null, "step"]] : []),
     ...(mu && Math.abs(mesureeSansEcart) >= 0.5 ? [["+ Conso mesurée des sites dont l'écart n'est pas calculable", mesureeSansEcart, "step"] as [string, number | null, "step"]] : []),
-    ...(mu ? [["+ Conso estimée des sites sans relevé de fin", estimee, "step"], ["= Consommation (mesurée + estimée)", vaTot, "base"]]
+    ...(mu ? [["+ Conso déclarée des sites sans relevé de fin (part mesurée et régularisations comprises)", estimee, "step"], ["= Consommation (mesurée + estimée)", vaTot, "base"]]
       : [["− Écart de rapprochement", rappro == null ? null : -rappro, "warn"], ["= Variation de stock (mesuré)", vaTot, "base"]]) as Array<[string, number | null, "base" | "step" | "warn"]>,
   ];
   const bases = cascade.filter((c) => c[2] !== "step" && c[2] !== "warn").map((c) => c[1]).filter((x): x is number => x != null);
@@ -1530,6 +1543,11 @@ export function VueDirection({ d, liens = {}, filtre = false }: { d: ConsoRespon
     [`Estimation Livraison Fuel ${M}`, livr, clotureImportee ? "clôture Excel, verrouillée" : ch("estimation_livraison_l") === "comptable" ? "livraisons ENOC datées du mois" : "livraisons ENOC", false, ch("estimation_livraison_l")],
     ...(nc?.livraisons_l ? [["dont livraisons des sites non calculables, hors de l'addition (L)", nc.livraisons_l, "livrées à des sites sans conso calculable", false, "comptable"] as [string, number, string, boolean, string]] : []),
   ];
+  // A7 : litres livrés hors bilan, sur leur propre ligne ; ceux des sites qui ont un stock figé sont déjà dans les livraisons
+  const sansCuve = k.livraisons_sans_cuve_l;
+  if (sansCuve && !clotureImportee && !filtre) finance.push([`${sansCuve.libelle} (L)`, sansCuve.valeur,
+    [`${(sansCuve.sites ?? 0).toLocaleString("fr-FR")} site(s), hors bilan et hors de l'addition`, sansCuve.deja_comptees_l ? `dont ${fr(sansCuve.deja_comptees_l)} déjà dans les livraisons (sites avec un stock figé)` : null].filter(Boolean).join(" · "),
+    false, "comptable"]);
   const lignesFinance = !enAnalyse ? finance : (["estimation_stock_fin_prec_l", "estimation_livraison_l", "estimation_conso_mois_l", "estimation_stock_fin_l", "vol_probable_l"]
     .filter((c) => k[c]).map((c) => [k[c]!.libelle, v(c), c === "vol_probable_l" ? "vols déclarés, pas encore validés" : "bilans d'analyse", false, ch(c)]) as typeof finance);
   return (

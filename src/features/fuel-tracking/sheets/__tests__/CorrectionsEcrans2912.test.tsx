@@ -267,7 +267,7 @@ describe("Vue Direction : filtre et sommes partielles", () => {
     const a = rendu(<VueDirection d={avec(0)} />);
     await screen.findByText(/dont écart d'inventaire des sites non calculables/);
     expect(ligneDe(/^\+ Régularisations d'un mois déjà envoyé/)).toContain("+391");
-    expect(ligneDe(/^\+ Conso estimée des sites sans relevé de fin/)).toMatch(/0$/);
+    expect(ligneDe(/^\+ Conso déclarée des sites sans relevé de fin/)).toMatch(/0$/);
     expect(a.container.textContent).not.toMatch(/de conso estimée : sans relevé/);                        // aucun site estimé : pas de note
     expect(a.container.textContent!.match(/connu seulement pour tout le parc/g)!.length).toBeGreaterThanOrEqual(2);      // carte et tableau Finance
     // « dont écart d'inventaire » reste sous l'écart d'inventaire, avant les vols
@@ -300,7 +300,7 @@ describe("Vue Direction : filtre et sommes partielles", () => {
     const a = rendu(<VueDirection d={cas("MOIS_MULTIPLES", { groupes: [grp("certifies", "c", -10)], total: { ...grp("t", "t", null, 3000), conso_theorique_l: 2900 },
       meme_perimetre: { ...grp("m", "m", -10, 1010), conso_theorique_l: 1000 }, hors_ecart: { estimee_l: 600, sites_estimes: 1, mesuree_l: 1390, sites_mesures: 1 } })} />);
     let l = lignesCascade(a.container);
-    expect(l.find(([n]) => n.startsWith("+ Conso estimée"))![1]).toBe(600);
+    expect(l.find(([n]) => n.startsWith("+ Conso déclarée des sites sans relevé"))![1]).toBe(600);
     expect(l.find(([n]) => n.startsWith("+ Conso mesurée des sites dont l'écart"))![1]).toBe(1390);
     expect(a.container.textContent).toContain("600 L de conso estimée");
     expect(a.container.textContent).toContain("Consommation de la période");

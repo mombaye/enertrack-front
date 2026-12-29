@@ -11,6 +11,9 @@ export type ColValue = { valeur: string; nb: number };
 
 const NUM = /^-?\d+(\.\d+)?$/;
 const ISO = /^\d{4}-\d{2}-\d{2}/;
+/** Plages des colonnes de chiffres, comprises par le serveur ; une case « n.d. » n'entre dans aucune plage. */
+const PLAGES: Array<[string, string, string, (x: number) => boolean]> = [["plage:0", "0", "exactement 0", (x) => x === 0], ["plage:1-100", "1 à 100", "plus de 0, jusqu'à 100 compris", (x) => x > 0 && x <= 100],
+  ["plage:>100", "Plus de 100", "au-dessus de 100", (x) => x > 100], ["plage:<0", "Négatif", "en dessous de 0", (x) => x < 0]];
 export const valueLabel = (v: string) => {
   if (v === "") return "(Vides)";
   if (NUM.test(v)) return Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
@@ -61,6 +64,8 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
   }, [onClose]);
 
   const shown = useMemo(() => (values ?? []).filter((v) => valueLabel(v.valeur).toLowerCase().includes(q.trim().toLowerCase())), [values, q]);
+  const pleines = (values ?? []).filter((v) => v.valeur !== "");
+  const chiffres = pleines.length > 0 && pleines.every((v) => NUM.test(v.valeur));
   const allShown = shown.length > 0 && shown.every((v) => checked.has(v.valeur));
   const toggle = (v: string) => setChecked((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; });
   const toggleAll = () => setChecked((s) => { const n = new Set(s); shown.forEach((v) => (allShown ? n.delete(v.valeur) : n.add(v.valeur))); return n; });
@@ -73,7 +78,7 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
 
   // Juste sous l'en-tête ; la liste raccourcit pour tenir dans l'écran. Seulement si l'en-tête touche le bas de l'écran
   // (moins de LIST_MIN px de liste possibles dessous) : ouverture collée au-dessus de l'en-tête, jamais au milieu de la page.
-  const W = 280, CHROME = 135, LIST_MAX = 220, LIST_MIN = 90, M = 8;
+  const W = 280, CHROME = chiffres ? 190 : 135, LIST_MAX = 220, LIST_MIN = 90, M = 8;
   const left = Math.max(M, Math.min(anchor.left, window.innerWidth - W - M));
   const below = window.innerHeight - anchor.bottom - 2 - M - CHROME;
   const up = below < LIST_MIN && anchor.top - M - CHROME > below;
@@ -85,6 +90,14 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
         boxShadow: "0 10px 30px rgba(15,30,60,.18)", padding: 10, display: "grid", gap: 8, fontSize: 12.5, color: "#1B2433", textAlign: "left",
         fontWeight: 500, textTransform: "none", whiteSpace: "normal" }}>
       <div style={{ fontWeight: 800, fontSize: 12 }}>{title}</div>
+      {chiffres && (
+        <div role="group" aria-label="Filtrer par plage" style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+          {PLAGES.map(([cle, lib, aide, dans]) => { const n = values!.reduce((s, v) => (v.valeur !== "" && dans(Number(v.valeur)) ? s + v.nb : s), 0); return (
+            <button key={cle} type="button" disabled={n === 0} title={`${aide} : ${n} site(s)`} onClick={() => onApply([cle])}
+              style={{ fontSize: 11.5, fontWeight: 700, padding: "3px 8px", borderRadius: 999, border: "1px solid #C9D3E3", background: "#fff", color: n ? "#1F3864" : "#94A0B4", cursor: n ? "pointer" : "default" }}>
+              {lib} ({n})</button>); })}
+        </div>
+      )}
       <input ref={search} aria-label="Rechercher une valeur" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)}
         style={{ fontSize: 12.5, padding: "6px 8px", border: "1px solid #C9D3E3", borderRadius: 7 }} />
       <div style={{ maxHeight: listH, overflow: "auto", overscrollBehavior: "contain", border: "1px solid #E3E8F0", borderRadius: 7, padding: "4px 6px" }}>
