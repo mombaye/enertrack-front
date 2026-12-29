@@ -18,7 +18,7 @@ vi.mock("@/services/fuelTracking", () => ({
 }));
 vi.mock("../SuivisConsoVues", () => ({ card: {}, moisLib: (m: string) => m, fr: (v: number | null) => (v == null ? "n.d." : `${v} L`) }));
 
-import { DeclarationsCloturePanel, Mouvements } from "../CloturePanneaux";
+import { DeclarationsCloturePanel, DetailSitesPanel, Mouvements } from "../CloturePanneaux";
 import { ControleEnocSection } from "../ControleEnocSection";
 import * as svc from "@/services/fuelTracking";
 
@@ -44,6 +44,18 @@ describe("Corrections de la clôture de décembre", () => {
     await waitFor(() => expect(svc.getControleEnoc).toHaveBeenLastCalledWith(expect.objectContaining({ region: "KAOLACK", page: 1 })));
     fireEvent.click(screen.getByRole("button", { name: "Exporter vers Excel" }));
     await waitFor(() => expect(svc.telechargerControleEnoc).toHaveBeenCalledWith(expect.objectContaining({ region: "KAOLACK" })));
+  });
+  it("détail par site du mois : la conso d'un site sans relevé de fin est dite estimée", async () => {
+    const l = (site_id: string, statut_stock: string, bilans: unknown[]) => ({ site_id, site_name: "", region: "", stock_debut_l: 1, livraisons_l: 0, pertes_l: 0, conso_courante_l: 9, regularisation_cloture_l: 0,
+      conso_declaree_l: 9, stock_fin_l: 1, libelle_statut: "x", confiance: null, statut_stock, passage: { bilans } });
+    vi.mocked(svc.getChaineSites).mockResolvedValue({ total: 3, page: 1, limite: 25, filtres: {}, lignes: [l("RELEVE", "RELEVE", [{}]), l("PROJETE", "ESTIME_PROJETE", []), l("PARTIEL", "ESTIME_PROJETE", [{}])] } as never);
+    avec(<DetailSitesPanel mois="2026-12" />);
+    if (!screen.queryByText("PROJETE")) for (const b of screen.queryAllByRole("button")) if (b.getAttribute("aria-expanded") === "false") fireEvent.click(b);
+    const tr = (s: string) => screen.getByText(s).closest("tr")!.textContent!;
+    await screen.findByText("PROJETE");
+    expect(tr("PROJETE")).toMatch(/9 Lestimée1 L/);
+    expect(tr("PARTIEL")).toContain("estimée en partie");
+    expect(tr("RELEVE")).not.toContain("estimée");
   });
   it("montre chaque mouvement avec son numéro ou « sans numéro »", () => {
     render(<Mouvements lignes={[{ ref: "FUEL-9", jour: "2026-12-09", nature: "RETRAIT", litres: -200, statut: "confirmé" }, { ref: null, jour: "2026-12-10", nature: "LIVRAISON", litres: 5, statut: "confirmé" }]} />);

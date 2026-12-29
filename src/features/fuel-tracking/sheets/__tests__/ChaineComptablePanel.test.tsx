@@ -28,7 +28,7 @@ vi.mock("@/services/fuelTracking", () => ({
   getChaineComptable: vi.fn(async () => chaine), getBilansTerrain: vi.fn(async () => bilans),
   recalculerChaineComptable: vi.fn(), commenterRegularisation: vi.fn(), deciderBilanTerrain: vi.fn(async () => ({})), telechargerRelance: vi.fn(), comparerClotureExcel: vi.fn(async () => comparaison), telechargerComparaison: vi.fn(),
 }));
-vi.mock("../SuivisConsoVues", () => ({ card: {}, fr: (v: number | null) => (v == null ? "n.d." : `${v} L`) }));
+vi.mock("../SuivisConsoVues", () => ({ card: {}, fr: (v: number | null) => (v == null ? "n.d." : `${v} L`), signe: (v: number | null) => (v == null ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)} L`) }));
 
 import { ChaineComptablePanel } from "../ChaineComptablePanel";
 import * as svc from "@/services/fuelTracking";
@@ -67,6 +67,18 @@ describe("Chaîne comptable (addendum v1.2.1)", () => {
     expect(screen.getByText(/hors ENOC/)).toBeTruthy();
     expect(screen.getByText(/Colonnes non trouvées dans le fichier : conso/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Télécharger le détail (Excel)" })).toBeTruthy();
+  });
+  it("commentaire obligatoire : chaque montant de plus de 50 L avec sa raison, jamais « 0 L, n.d. »", async () => {
+    const l = chaine.lignes![0];
+    vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, lignes: [
+      { ...l, site_id: "VOL_NOV", regularisation_cloture_l: 0, motif_regularisation: null, pertes_regularisees_l: 320, regularisation_livraisons_l: 0 },
+      { ...l, site_id: "LIV_NOV", regularisation_cloture_l: -80, motif_regularisation: "transition", pertes_regularisees_l: 0, regularisation_livraisons_l: 400 }] });
+    render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    const tr = (s: string) => screen.getByText(s).closest("tr")!.textContent!;
+    await screen.findByText("VOL_NOV");
+    expect(tr("VOL_NOV")).toMatch(/320 LPerte régularisée : vol, vidange ou fuite d'un mois déjà envoyé, validé depuis/);
+    expect(tr("VOL_NOV")).not.toMatch(/n\.d\.|0 L0 L/);
+    expect(tr("LIV_NOV")).toMatch(/-80 L400 LClôture précédente : transitionLivraison régularisée : livraison d'un mois déjà envoyé, corrigée depuis/);
   });
   it("C3, C4, C2 : postes du bilan dans l'ordre, CHECK, sites à part, régularisation par nature, liste des sites bloquants", async () => {
     vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, sites_calcules: 767,

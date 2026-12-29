@@ -4,13 +4,13 @@
 // valeurs. Une valeur absente s'affiche « n.d. », jamais 0. Ce que la maquette montre sans source dans EnerTrack (actions,
 // circuit des pertes, gel J+5, prix du litre…) est affiché avec la mention « non disponible ».
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import type { ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel, EcartM1, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
+import type { BilanTerrainCourt, ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel, EcartM1, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
 import { envoyerCloture, exporterClotureErp, getChaineComptable, getCloture, getDeclarationsCloture, telechargerClotureFinance } from "@/services/fuelTracking";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
 import { totalOuPartiel } from "../helpers";
 import { ChaineBadge, type Chaine } from "./ChaineBadge";
-import { EtapesCloture, Fleche } from "./VueEnsemble";
+import { EtapesCloture, Fleche, variationsNegatives } from "./VueEnsemble";
 import { telechargerExcel } from "../exportExcel";
 import { ChaineComptablePanel } from "./ChaineComptablePanel";
 import { ChainesPeriodePanel } from "./ChainesPeriodePanel";
@@ -23,7 +23,7 @@ type Alerte = "Conforme" | "En écart" | "Variation négative" | null | undefine
 export const fr = (v: number | null | undefined, unite = "L", dec = 0) =>
   v === null || v === undefined || !Number.isFinite(v) ? "n.d."
     : `${v.toLocaleString("fr-FR", { minimumFractionDigits: dec, maximumFractionDigits: dec })}${unite ? ` ${unite}` : ""}`;
-const signe = (v: number | null | undefined, unite = "L", dec = 0) => (v == null || !Number.isFinite(v) ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fr(Math.abs(v), unite, dec)}`);
+export const signe = (v: number | null | undefined, unite = "L", dec = 0) => (v == null || !Number.isFinite(v) ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fr(Math.abs(v), unite, dec)}`);
 const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)} %` : "n.d.");
 const pct1 = (n: number, d: number) => (d ? `${((100 * n) / d).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : "n.d.");
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -73,6 +73,21 @@ function Badge({ statut, libelle }: { statut: string | null | undefined; libelle
   return <span style={{ padding: "1px 8px", borderRadius: 999, background: s.b, color: s.c, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{s.t}</span>;
 }
 
+/** Seuil de la règle unique (§ 15.3) : max(50 L ; 5 % de la théorique), quel que soit le seuil choisi dans le tableau détaillé. */
+export const SEUIL_UNIQUE_LIB = "max(50 L ; 5 % de la conso théorique)";
+const seuilUnique = (theo: number | null | undefined) => (theo == null ? null : Math.max(50, 0.05 * Math.abs(theo)));
+/** Ce que vaut une conso estimée : « = théorique » seulement si les deux nombres sont les mêmes. */
+const estimeeLib = (mu: ConsoRow["moteur"], retenue: number | null, theo: number | null, regul: number) => (!mu?.conso_estimee ? null
+  : retenue != null && theo != null && Math.abs(retenue - theo) < 1 ? "estimée = théorique"
+  : [mu.type === "MOIS_MULTIPLES" ? "estimée en partie" : "estimée", mu.cuve_vide ? "limitée au stock disponible (cuve vide probable)" : null,
+     Math.abs(regul) >= 1 ? "régularisation comprise" : null].filter(Boolean).join(", "));
+/** Bilan terrain hors de son seuil alors que l'écart du mois est dans le sien : le bilan commence avant le mois. */
+const bilanHorsSeuil = (r: ConsoRow, ecart: number | null, seuil: number | null) => {
+  const b = r.moteur?.bilan_terrain;
+  return b && r.moteur!.type !== "ANALYSE" && !r.moteur!.certifie && !r.moteur!.non_certifiable && ecart != null && seuil != null && Math.abs(ecart) <= seuil && Math.abs(b.ecart_l) > b.seuil_l ? b : null;
+};
+const bilanDates = (b: BilanTerrainCourt) => `du ${dateFr(b.debut).slice(0, 5)} au ${dateFr(b.fin).slice(0, 5)}`;
+
 /** Valeurs d'un site lues dans la ligne de l'API (aucun calcul de règle). */
 export function valeursSite(r: ConsoRow) {
   const av = r.analyse_variation, rv = r.ravitaillement, et = r.estimation_theorique;
@@ -80,12 +95,41 @@ export function valeursSite(r: ConsoRow) {
   const retenue = av?.variation_l ?? null;                                        // conso retenue (pertes qualifiées déduites)
   const pertesQ = rv && (rv.vole_retenu_l != null || rv.vidange_retenu_l != null) ? (rv.vole_retenu_l ?? 0) + (rv.vidange_retenu_l ?? 0) : null;
   const brute = retenue == null ? null : retenue + (pertesQ ?? 0);                 // variation avant déduction des pertes
+  // Moteur unique : une régularisation d'un mois déjà envoyé est dans la conso déclarée, jamais dans l'écart ni dans « à qualifier »
+  const regul = r.moteur?.conso_l != null && r.moteur.conso_comparee_l != null ? r.moteur.conso_l - r.moteur.conso_comparee_l : 0;
   const pertesP = rv && (rv.vole_l != null || rv.fuite_l != null) ? (rv.vole_l ?? 0) + (rv.fuite_l ?? 0) : null;   // vols / fuites ENOC
+  // Moteur unique : un écart n'existe qu'entre deux relevés réels ; fin estimée → « non mesurable », jamais 0 (P1-14).
+  // Le moteur donne conso − théorique ; les écrans affichent théorique − conso.
+  const mu = r.moteur;
+  const nonMesurable = !!mu && mu.conso_l != null && !mu.mesurable;
+  const ecart = mu ? (mu.mesurable && mu.ecart_l != null ? -mu.ecart_l : null)
+    : av?.certification?.ecart_l ?? (theo != null && retenue != null ? theo - retenue : null);
   return {
-    theo, retenue, brute, pertesQ, pertesP, ecart: av?.certification?.ecart_l ?? (theo != null && retenue != null ? theo - retenue : null),
-    seuil: av?.certification?.seuil_l ?? av?.tolerance_l ?? null, statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? av?.alerte_motif ?? null,
+    theo, retenue, brute, regul, pertesQ, pertesP, ecart, nonMesurable, estimee: !!mu?.conso_estimee, estimeeLib: estimeeLib(mu, retenue, theo, regul), nonCertifiable: !!mu?.mesurable && !!mu.non_certifiable,
+    seuil: av?.certification?.seuil_l ?? (mu ? seuilUnique(theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
     region: r.inventaire?.region ?? r.zone ?? null, typeGe: et?.type_ge ?? r.modele_ge ?? null, kw: et?.prp_kw?.[0] ?? null,
     heures: et?.tm_retenu_h ?? r.cph?.runtime_h ?? null, srcH: et?.tm_source ?? r.cph?.runtime_source ?? null, cph: et?.cph_l_h ?? r.cph?.cph_l_h ?? null,
+  };
+}
+
+/** Lignes des exports « Anomalies Fuel » et « Priorités données » quand le moteur unique calcule la période (décembre 2026 et après) :
+ *  les valeurs de l'écran, site par site. L'ancien fichier du serveur lisait les bilans de relevés mensuels, qui n'existent plus. */
+export function lignesExportMoteur(kind: "anomalies_fuel" | "priorites_donnees", rows: ConsoRow[]): { entetes: string[]; lignes: Array<Array<string | number | null>> } {
+  const sites = rows.filter((r) => r.moteur && !r.boost).map((r) => ({ r, v: valeursSite(r) }));
+  const lecture = ({ r, v }: (typeof sites)[number]) => (r.moteur!.type !== "ANALYSE" ? v.statutLib ?? "n.d."
+    : v.ecart == null ? (v.retenue == null ? "Non calculable" : v.estimee ? "Non mesurable" : "Écart n.d.") : v.nonCertifiable ? "Non certifiable"
+    : Math.abs(v.ecart) <= (v.seuil ?? 0) ? "Écart dans le seuil" : "Écart hors seuil");
+  if (kind === "anomalies_fuel") return {
+    entetes: ["Site", "Nom", "Région", "Théorique (L)", "Conso (L)", "dont régularisation, hors de l'écart (L)", "Écart théorique − conso (L)", "Seuil (L)", "Statut", "Motif"],
+    lignes: sites.filter((x) => x.v.statut !== "CERTIFIE" && lecture(x) !== "Écart dans le seuil")
+      .sort((a, b) => Math.abs(b.v.ecart ?? 0) - Math.abs(a.v.ecart ?? 0))
+      .map((x) => [x.r.site_id, x.r.site_name ?? "", x.v.region ?? "", x.v.theo, x.v.retenue, x.v.regul || null, x.v.ecart, x.v.seuil, lecture(x), x.v.motif ?? x.r.moteur!.motif ?? ""]),
+  };
+  const manque = ({ v }: (typeof sites)[number]) => (v.retenue == null ? "Conso non calculable" : v.estimee ? "Relevé de stock réel de fin absent"
+    : v.theo == null ? "Conso théorique absente (heures de marche ou CPH)" : v.nonCertifiable ? "Relevé ou livraison à confirmer" : null);
+  return {
+    entetes: ["Site", "Nom", "Région", "Donnée à compléter", "Motif"],
+    lignes: sites.filter((x) => manque(x) != null).map((x) => [x.r.site_id, x.r.site_name ?? "", x.v.region ?? "", manque(x), x.r.moteur!.motif ?? x.r.moteur!.non_certifiable ?? x.v.motif ?? ""]),
   };
 }
 
@@ -124,6 +168,7 @@ export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onAct
   const actu = useActualisation();
   const mois = moisLib(d?.vue_ensemble?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
   const per = d?.periode;
+  const enChaine = !!d?.vue_ensemble?.certification.type;    // moteur unique : départ reporté, la période est celle choisie, pas deux dates de relevé
   const sites = d?.vue_ensemble?.certification.sites ?? d?.total;
   const action: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer" };
   return (
@@ -133,7 +178,7 @@ export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onAct
           <div style={{ flex: "1 1 320px" }}>
             <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: "-.01em" }}>ESCO SN · {TITRES[vue]} — {mois}</div>
             <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
-              {per?.personnalisee ? `Relevés du ${dateFr(per.personnalisee.releve_initial)} au ${dateFr(per.personnalisee.releve_final)}` : per ? `Du ${dateFr(per.debut)} au ${dateFr(per.fin)}` : "Période n.d."}
+              {per?.personnalisee && !enChaine ? `Relevés du ${dateFr(per.personnalisee.releve_initial)} au ${dateFr(per.personnalisee.releve_final)}` : per ? `Du ${dateFr(per.debut)} au ${dateFr(per.fin)}` : "Période n.d."}
               {sites != null ? ` · ${sites.toLocaleString("fr-FR")} sites` : ""}
             </div>
           </div>
@@ -145,7 +190,7 @@ export function EnteteMaquette({ d, vue, onVue, onglet, onOnglet, onglets, onAct
           </button>
           {actu.modal}
           <button type="button" onClick={onExport} disabled={exportBusy} style={{ ...action, border: "none", background: "#fff", color: FT.navy }}>
-            {exportBusy ? "Export en cours…" : vue === "direction" ? "Exporter le rapport" : "Exporter la clôture"}
+            {exportBusy ? "Export en cours…" : vue === "direction" ? "Exporter le rapport" : d?.vue_ensemble?.certification.type === "ANALYSE" ? "Exporter l'analyse" : "Exporter la clôture"}
           </button>
         </div>
         <nav aria-label="Vues Suivi Conso Fuel" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 4, borderTop: "1px solid rgba(255,255,255,.16)" }}>
@@ -191,17 +236,20 @@ export function EtatTousSites({ loading, error, rows, total }: { loading: boolea
 
 // ─────────────────────────────── « Sites qui composent le chiffre » (drill) ───────────────────────────────
 export type DrillKey = "cert" | "ecart" | "neg" | "ncalc" | "vole";
-const DRILL_TITRES: Record<DrillKey, string> = { cert: "Certifiés automatiquement", ecart: "Non certifiés · écart hors seuil", neg: "Non certifiés · variation négative",
+const DRILL_TITRES: Record<DrillKey, string> = { cert: "Certifiés automatiquement", ecart: "Non certifiés · écart hors seuil", neg: "Variation négative (livraison absente d'ENOC ?)",
   ncalc: "Non calculables", vole: "Quantité probablement volée" };
 
 export function drillSites(rows: ConsoRow[], key: DrillKey) {
   const out = rows.map((r) => ({ r, v: valeursSite(r) })).filter(({ v, r }) => {
     if (key === "cert") return v.statut === "CERTIFIE";
     if (key === "ncalc") return v.statut === "NON_CALCULABLE" || (!v.statut && (v.theo == null || v.retenue == null));
+    if (key === "neg" && r.moteur) return r.moteur.conso_negative_l != null;       // conso n.d. : la valeur négative est donnée à part
+    if (key === "vole" && r.moteur) return (r.moteur.vols_a_instruire_l ?? 0) > 0;  // déclarés, pas encore validés : le même total que la ligne
     if (key === "neg") return v.statut === "NON_CERTIFIE" && v.retenue != null && v.retenue < 0;
     if (key === "ecart") return v.statut === "NON_CERTIFIE" && !(v.retenue != null && v.retenue < 0);
     return (r.ravitaillement?.vole_l ?? 0) > 0;
-  }).map(({ r, v }) => ({ r, v, dernier: key === "vole" ? r.ravitaillement?.vole_l ?? null : v.ecart }));
+  }).map(({ r, v }) => ({ r, v, dernier: key === "vole" ? (r.moteur ? r.moteur.vols_a_instruire_l : r.ravitaillement?.vole_l) ?? null
+    : key === "neg" && r.moteur ? r.moteur.conso_negative_l ?? null : v.ecart }));
   return out.sort((a, b) => Math.abs(b.dernier ?? 0) - Math.abs(a.dernier ?? 0));
 }
 
@@ -211,7 +259,7 @@ export function DrillSites({ cle, rows, onClose, onSite }: { cle: DrillKey; rows
   const liste = useMemo(() => (rows ? drillSites(rows, cle) : []), [rows, cle]);
   const regions = [...new Set(liste.map((x) => x.v.region).filter(Boolean) as string[])].sort();
   const vis = liste.filter((x) => (!reg || x.v.region === reg) && (!q || `${x.r.site_id} ${x.r.site_name ?? ""}`.toLowerCase().includes(q.toLowerCase())));
-  const dern = cle === "vole" ? "Volé (L)" : "Écart (L)";
+  const dern = cle === "vole" ? (rows?.some((r) => r.moteur) ? "À instruire (L)" : "Volé (L)") : cle === "neg" && rows?.some((r) => r.moteur) ? "Conso calculée (L)" : "Écart (L)";
   return (
     <div role="dialog" aria-modal="true" aria-label={`Sites qui composent le chiffre : ${DRILL_TITRES[cle]}`} onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 60, display: "grid", placeItems: "center", padding: 16 }}>
@@ -252,11 +300,11 @@ type Params = { sF: number; sP: number; gOn: boolean; gMin: number; rMin: number
 const REGLE: Params = { sF: 50, sP: 5, gOn: true, gMin: 100, rMin: 0.5, rMax: 1.5 };
 
 /** Simulation d'affichage seulement : ne change aucun statut enregistré. */
-export function simuler(paires: Array<[number, number]>, p: Params) {
+export function simuler(paires: Array<[number, number]>, p: Params, negativesAPart = true) {
   let c = 0, e = 0, n = 0;
   for (const [L, d] of paires) {
-    if (d < 0) { n++; continue; }
-    let ok = L === 0 ? d === 0 : Math.abs(L - d) <= Math.max(p.sF, (p.sP / 100) * L);
+    if (d < 0 && negativesAPart) { n++; continue; }        // moteur unique : l'écart est mesuré, la règle s'applique
+    let ok = L === 0 && negativesAPart ? d === 0 : Math.abs(L - d) <= Math.max(p.sF, (p.sP / 100) * L);
     if (ok && p.gOn && L > 0 && L < p.gMin) { const ratio = d / L; ok = ratio >= p.rMin && ratio <= p.rMax; }
     if (ok) c++; else e++;
   }
@@ -265,6 +313,7 @@ export function simuler(paires: Array<[number, number]>, p: Params) {
 
 // Codes visuels de la Vue d'ensemble (22/12/2026) : cartes blanches, titres de section en capitales bleu marine, gros chiffres.
 const carte: CSSProperties = { border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "16px 18px" };
+const sousTexte = (t: string) => <div style={{ fontSize: 11, fontWeight: 400, color: FT.textSub }}>{t}</div>;
 const titreSection: CSSProperties = { fontSize: 12, fontWeight: 800, color: FT.navy, letterSpacing: ".02em", textTransform: "uppercase" };
 const etiquette: CSSProperties = { fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" };
 
@@ -285,17 +334,36 @@ const REGLES: Array<[string, string, string, string]> = [
   ["Non calculable", "Théorique ou variation absente : donnée manquante, pas un écart.", "#8C97A8", "donnée manquante"],
 ];
 
-export function OngletCertification({ d, rows, peutProposer }: { d: ConsoResponse | undefined; rows: ConsoRow[] | undefined; peutProposer: boolean }) {
-  const [p, setP] = useState<Params>(REGLE);
-  const paires = useMemo(() => (rows ?? []).map((r) => valeursSite(r)).filter((v) => v.theo != null && v.retenue != null).map((v) => [v.theo!, v.retenue!] as [number, number]), [rows]);
-  const nx = (rows?.length ?? 0) - paires.length;
-  const base = simuler(paires, REGLE), cur = simuler(paires, p);
+// § 15.3 (addendum v1.2.1) : la seule règle depuis décembre 2026, appliquée aux bilans terrain, sans garde-fou.
+const REGLES_TERRAIN: Array<[string, string, string, string]> = [
+  ["Certifié", "Bilan fermé par un relevé réel : l'écart entre la théorique et la conso mesurée reste sous max(50 L ; 5 % de la théorique).", FT.green, "contrôle de l'écart"],
+  ["À qualifier", "Écart hors seuil entre deux relevés réels. Le validateur traite le bilan dans la vue Direction, « Bilans terrain à traiter ».", FT.red, "à traiter"],
+  ["Période ouverte", "Aucun relevé réel ne ferme la période : conso estimée, écart non mesurable. Un relevé est à faire.", FT.orange, "relevé à faire"],
+  ["Non certifiable ou non calculable", "Borne ou livraison non confirmée, ou aucun stock utilisable : donnée à compléter, pas un écart.", "#8C97A8", "donnée à compléter"],
+];
+const REGLE_TERRAIN: Params = { ...REGLE, gOn: false };
+
+export function OngletCertification({ d, rows: toutes, peutProposer, perimetre }: { d: ConsoResponse | undefined; rows: ConsoRow[] | undefined; peutProposer: boolean; perimetre?: PerimetreSites }) {
+  const rows = useMemo(() => toutes && lignesPerimetre(toutes, perimetre), [toutes, perimetre]);
+  const [reglages, setP] = useState<Params | null>(null);
+  const moteur = !!d?.vue_ensemble?.certification.type;                     // moteur unique : règle du § 15.3, sur les seuls écarts mesurables
+  const REGLE_ACTIVE = moteur ? REGLE_TERRAIN : REGLE;
+  const p = reglages ?? REGLE_ACTIVE;
+  // Un site estimé (écart non mesurable) ou non certifiable n'entre jamais dans « dans le seuil » : il est compté à part, comme dans les indicateurs.
+  const { paires, nMes, nCertif } = useMemo(() => {
+    const vs = (rows ?? []).map((r) => ({ v: valeursSite(r), mu: r.moteur }));
+    const ok = vs.filter(({ v, mu }) => (mu ? v.theo != null && v.ecart != null && !v.nonCertifiable : v.theo != null && v.retenue != null));
+    return { paires: ok.map(({ v, mu }) => (mu ? [v.theo!, v.theo! - v.ecart!] : [v.theo!, v.retenue!]) as [number, number]),
+      nMes: vs.filter(({ v }) => v.nonMesurable && v.estimee).length, nCertif: vs.filter(({ v }) => v.nonCertifiable).length };
+  }, [rows]);
+  const nx = (rows?.length ?? 0) - paires.length - nMes - nCertif;
+  const base = simuler(paires, REGLE_ACTIVE, !moteur), cur = simuler(paires, p, !moteur);
   const total = Math.max(1, rows?.length ?? 0);
   const moved = Math.abs(cur.c - base.c);
-  const modifie = JSON.stringify(p) !== JSON.stringify(REGLE);
+  const modifie = JSON.stringify(p) !== JSON.stringify(REGLE_ACTIVE);
   const enAnalyse = d?.vue_ensemble?.certification.type === "ANALYSE";      // A1 : période d'analyse, le mot « certifié » n'apparaît jamais
-  const [LOK, LKO] = enAnalyse ? ["Écart dans le seuil", "Écart hors seuil"] : ["Certifiés", "Non certifiés · écart"];
-  const msg = enAnalyse ? `Avec ces paramètres : ${cur.c} écarts dans le seuil sur ${paires.length} mesurables (${base.c} avec la règle en vigueur).`
+  const [LOK, LKO] = moteur ? ["Écart dans le seuil", "Écart hors seuil"] : ["Certifiés", "Non certifiés · écart"];
+  const msg = moteur ? `Avec ces paramètres : ${cur.c} écarts dans le seuil sur ${paires.length} mesurables (${base.c} avec la règle en vigueur).`
     : moved === 0 ? `Avec ces paramètres, la règle donne le même résultat que la règle en vigueur : ${cur.c} sites certifiés sur ${rows?.length ?? 0}.`
     : `${moved} sites ${cur.c < base.c ? "perdent" : "gagnent"} le statut « certifié » par rapport à la règle en vigueur (${base.c} puis ${cur.c}). ${cur.c < base.c ? "Ils rejoindraient la liste des sites à traiter." : "Vérifier qu'on ne certifie pas des écarts réels."}`;
   const champ = (lib: string, k: keyof Params, unite: string, step: number, min: number, max: number) => {
@@ -306,7 +374,7 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
           {lib}<b style={{ color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{String(p[k]).replace(".", ",")}{unite ? ` ${unite}` : ""}</b>
         </span>
         <input type="range" min={min} max={max} step={step} value={Number(p[k])} disabled={off} style={{ width: "100%", accentColor: FT.blue }}
-          onChange={(e) => setP((o) => ({ ...o, [k]: Number(e.target.value) }))} />
+          onChange={(e) => setP({ ...p, [k]: Number(e.target.value) })} />
       </label>
     );
   };
@@ -318,7 +386,7 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
     ["Écart dans le seuil", ce.analyse.dans_seuil, FT.green, "période d'analyse, pour information"],
     ["Écart hors seuil", ce.analyse.hors_seuil, FT.red, pct(ce.analyse.hors_seuil, ce.sites) + " des sites"],
     ["Non certifiables", ce.analyse.non_certifiables ?? null, FT.textMid, "relevé estimé ou livraison non confirmée"],
-    ["Non mesurables", ce.analyse.non_mesurables, FT.orange, "fin estimée, conso = théorique"],
+    ["Non mesurables", ce.analyse.non_mesurables, FT.orange, "fin estimée, sans relevé réel"],
     ["Non calculables", ce.analyse.non_calculables, FT.textMid, pct(ce.analyse.non_calculables, ce.sites) + " des sites"],
   ] : ce ? [
     ["Certifiés", ce.certifies, FT.green, pct(ce.certifies ?? 0, ce.sites) + " des sites"],
@@ -333,8 +401,11 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
   ];
   const resultats: Array<[string, number, number, string]> = [
     [LOK, cur.c, base.c, FT.green], [LKO, cur.e, base.e, FT.red],
-    ["Variation négative", cur.n, base.n, FT.orange], ["Non calculables", nx, nx, "#C9D1DD"],
+    ...(moteur ? [["Non mesurables (fin estimée)", nMes, nMes, FT.orange], ["Non certifiables", nCertif, nCertif, "#93A8D6"]] as Array<[string, number, number, string]>
+      : [["Variation négative", cur.n, base.n, FT.orange]] as Array<[string, number, number, string]>),
+    ["Non calculables", nx, nx, "#C9D1DD"],
   ];
+  const regles = moteur ? REGLES_TERRAIN : REGLES;
   return (
     <section aria-label="Certification" style={{ display: "grid", gap: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
@@ -351,8 +422,8 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
       {enAnalyse ? <Note>Période d'analyse : les écarts sont donnés pour information, aucun site n'y reçoit de statut. La certification se fait sur un mois entier, bilan par bilan.</Note> : <div style={carte}>
         <EnTete titre="Règles de certification de la variation de stock" sub={regle ? `En vigueur : ${regle}` : undefined} />
         <ol aria-label="Règles de certification" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", alignItems: "stretch",
-                    gridTemplateColumns: REGLES.map((_, k) => (k ? "34px minmax(0,1fr)" : "minmax(0,1fr)")).join(" ") }}>
-          {REGLES.map(([t, x, c, badge], k) => (
+                    gridTemplateColumns: regles.map((_, k) => (k ? "34px minmax(0,1fr)" : "minmax(0,1fr)")).join(" ") }}>
+          {regles.map(([t, x, c, badge], k) => (
             <Fragment key={t}>
               {k > 0 && <li aria-hidden style={{ display: "flex" }}><Fleche actif couleur={c} /></li>}
               <li style={{ display: "grid", gap: 8, alignContent: "start", justifyItems: "center", textAlign: "center", padding: "16px 12px 14px",
@@ -371,19 +442,23 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
 
       <div style={carte}>
         <EnTete titre="Simulateur de seuils" sub="Simulation à l'écran : aucun statut n'est modifié." />
+        {rows && perimetre && perimetre.hors_tableau > 0 && <Note>Simulation sur les {rows.length.toLocaleString("fr-FR")} sites du tableau ; les {perimetre.hors_tableau.toLocaleString("fr-FR")} autres
+          sites du périmètre sont comptés dans les cartes ci-dessus.</Note>}
         {!rows ? <div role="status" style={{ color: FT.textSub, fontSize: 12.5 }}>Chargement des sites…</div> : (
           <div style={{ display: "grid", gap: 24, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
             <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
               {champ("Seuil fixe", "sF", "L", 10, 0, 300)}
               {champ("Seuil en % de la théorique", "sP", "%", 1, 0, 30)}
+              {!moteur && <>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: FT.text, paddingTop: 4, borderTop: `1px solid ${FT.border}` }}>
-                <input type="checkbox" checked={p.gOn} onChange={() => setP((o) => ({ ...o, gOn: !o.gOn }))} style={{ accentColor: FT.blue, width: 16, height: 16 }} /> Garde-fou petits sites
+                <input type="checkbox" checked={p.gOn} onChange={() => setP({ ...p, gOn: !p.gOn })} style={{ accentColor: FT.blue, width: 16, height: 16 }} /> Garde-fou petits sites
               </label>
               {champ("Théorique en dessous de", "gMin", "L", 10, 0, 500)}
               {champ("Ratio variation / théorique minimum", "rMin", "", 0.05, 0, 1)}
               {champ("Ratio variation / théorique maximum", "rMax", "", 0.05, 1, 3)}
+              </>}
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-                <button type="button" onClick={() => setP(REGLE)} disabled={!modifie}
+                <button type="button" onClick={() => setP(null)} disabled={!modifie}
                   style={{ height: 38, padding: "0 14px", borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: modifie ? "pointer" : "default",
                            border: `1px solid ${FT.border}`, background: FT.card, color: modifie ? FT.text : FT.textSub }}>Revenir à la règle en vigueur</button>
                 <button type="button" disabled title={peutProposer ? "Nouvelle version de la règle : à créer dans l'administration (regle_certification)" : "Réservé à l'Energy Desk"}
@@ -393,8 +468,8 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
             </div>
             <div style={{ display: "grid", gap: 12, alignContent: "start" }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span style={{ fontSize: 30, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{pct(cur.c, total)}</span>
-                <span style={{ fontSize: 13, color: FT.textSub }}>{enAnalyse ? "des sites dans le seuil avec ces réglages" : "certifiés avec ces seuils"}</span>
+                <span style={{ fontSize: 30, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{pct(cur.c, moteur ? paires.length : total)}</span>
+                <span style={{ fontSize: 13, color: FT.textSub }}>{moteur ? "des écarts mesurables dans le seuil avec ces réglages" : "certifiés avec ces seuils"}</span>
               </div>
               <div aria-hidden style={{ display: "flex", height: 10, borderRadius: 10, overflow: "hidden", background: FT.slateL }}>
                 {resultats.map(([l, n, , c]) => <div key={l} style={{ width: `${(100 * n) / total}%`, background: c }} />)}
@@ -409,7 +484,7 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
                 ))}
               </div>
               <div style={{ fontSize: 12.5, color: FT.text, lineHeight: 1.45, padding: "10px 12px", borderRadius: 10, background: moved ? "rgba(29,95,224,.07)" : FT.slateL }}>{msg}</div>
-              <div style={{ fontSize: 11.5, color: FT.textSub }}>Simulation sur les {paires.length.toLocaleString("fr-FR")} sites qui ont une théorique et une variation ({rows.length.toLocaleString("fr-FR")} sites au total).{enAnalyse ? "" : ` Statut enregistré par l'API : ${ce?.certifies ?? "n.d."} certifiés.`}</div>
+              <div style={{ fontSize: 11.5, color: FT.textSub }}>Simulation sur les {paires.length.toLocaleString("fr-FR")} sites {moteur ? "dont l'écart est mesurable et certifiable" : "qui ont une théorique et une variation"} ({rows.length.toLocaleString("fr-FR")} sites au total).{enAnalyse ? "" : moteur ? ` Le nombre de sites certifiés du mois (${ce?.certifies?.toLocaleString("fr-FR") ?? "n.d."}) vient des bilans terrain, pas de ce simulateur.` : ` Statut enregistré par l'API : ${ce?.certifies ?? "n.d."} certifiés.`}</div>
             </div>
           </div>
         )}
@@ -422,7 +497,7 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
             <thead><tr><th style={th}>Groupe de sites</th>{["Sites", "Théorique (L)", "Variation (L)", "Écart (L)"].map((h) => <th key={h} style={{ ...th, textAlign: "right" }}>{h}</th>)}</tr></thead>
             <tbody>
               {a.groupes.map((g) => (
-                <tr key={g.libelle}><td style={{ ...td, padding: "9px 8px" }}>{g.libelle}</td><td style={num}>{g.sites.toLocaleString("fr-FR")}</td><td style={num}>{fr(g.conso_theorique_l, "")}</td><td style={num}>{fr(g.variation_l, "")}</td>
+                <tr key={g.libelle}><td style={{ ...td, padding: "9px 8px" }}>{g.libelle}</td><td style={num}>{g.sites.toLocaleString("fr-FR")}</td><td style={num}>{fr(g.conso_theorique_l, "")}</td><td style={num}>{fr(g.variation_l, "")}{Math.abs(g.regularisation_l ?? 0) >= 0.5 ? sousTexte(`dont régularisation ${signe(g.regularisation_l!)}`) : null}</td>
                   <td style={{ ...num, color: g.delta_l != null && g.delta_l < 0 ? FT.red : FT.text }}>{signe(g.delta_l, "")}</td></tr>
               ))}
               {a.meme_perimetre && (
@@ -434,6 +509,8 @@ export function OngletCertification({ d, rows, peutProposer }: { d: ConsoRespons
             </tbody>
           </table>
         )}
+        {a?.groupes.some((g) => Math.abs(g.regularisation_l ?? 0) >= 0.5) && <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 8 }}>
+          L'écart ne contient pas les régularisations d'un mois déjà envoyé ; la ligne « Même périmètre » les retire aussi de la variation.</div>}
       </div>
     </section>
   );
@@ -465,25 +542,28 @@ export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFilt
   const [dim, setDim] = useState("region");
   const D = DIMS_REP.find((x) => x.id === dim) ?? DIMS_REP[0];
   const { lignes, tot } = useMemo(() => {
-    const m = new Map<string, { n: number; th: number; v: number; neg: number; thR: number; vR: number }>();
+    const m = new Map<string, { n: number; th: number; v: number; neg: number; thR: number; vR: number; nR: number }>();
     for (const r of rows) {
       const k = D.get(r) || "Non renseigné";
-      const e = m.get(k) ?? { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0 };
+      const e = m.get(k) ?? { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0, nR: 0 };
       const v = valeursSite(r);
       e.n++;
       if (v.retenue != null && v.retenue < 0) e.neg++;
       else {
         if (v.theo != null) e.th += v.theo;
         if (v.retenue != null) e.v += v.retenue;
-        if (v.theo != null && v.retenue != null) { e.thR += v.theo; e.vR += v.retenue; }
+        if (r.moteur) { if (v.theo != null && v.ecart != null) { e.thR += v.theo; e.vR += v.theo - v.ecart; e.nR++; } }     // P1-14 : une fin estimée n'entre dans aucun ratio
+        else if (v.theo != null && v.retenue != null) { e.thR += v.theo; e.vR += v.retenue; }
       }
       m.set(k, e);
     }
     const l = [...m.entries()].map(([k, e]) => ({ k, ...e })).sort((x, y) => y.th - x.th);
-    const t = l.reduce((s, e) => ({ n: s.n + e.n, th: s.th + e.th, v: s.v + e.v, neg: s.neg + e.neg, thR: s.thR + e.thR, vR: s.vR + e.vR }), { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0 });
+    const t = l.reduce((s, e) => ({ n: s.n + e.n, th: s.th + e.th, v: s.v + e.v, neg: s.neg + e.neg, thR: s.thR + e.thR, vR: s.vR + e.vR, nR: s.nR + e.nR }), { n: 0, th: 0, v: 0, neg: 0, thR: 0, vR: 0, nR: 0 });
     return { lignes: l, tot: t };
   }, [rows, D]);
   const ratio = (e: { thR: number; vR: number }) => (e.thR > 0 ? `${Math.round((100 * e.vR) / e.thR)} %` : "n.d.");
+  const moteur = rows.some((r) => r.moteur);          // écart et ratio sur la même base : sites mesurables, hors régularisations
+  const ecart = (e: { th: number; v: number; thR: number; vR: number; nR: number }) => (!moteur ? signe(e.th - e.v, "") : e.nR ? signe(e.thR - e.vR, "") : "n.d.");
   const maxTh = Math.max(1, ...lignes.map((e) => e.th));
   return (
     <section aria-label="Répartition" style={card}>
@@ -505,7 +585,7 @@ export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFilt
               <tr key={e.k} onClick={D.filtre && e.k !== "Non renseigné" ? () => onFiltre(D.filtre!, e.k) : undefined} style={{ cursor: D.filtre ? "pointer" : "default" }}
                 title={D.filtre ? "Filtrer la liste « Sites à traiter »" : undefined}>
                 <td style={{ ...td, fontWeight: 700 }}>{e.k}</td><td style={num}>{e.n.toLocaleString("fr-FR")}</td><td style={num}>{fr(e.th, "")}</td><td style={num}>{fr(e.v, "")}</td>
-                <td style={num}>{signe(e.th - e.v, "")}</td>
+                <td style={num}>{ecart(e)}</td>
                 <td style={{ ...num, color: e.thR > 0 && (e.vR / e.thR < 0.8 || e.vR / e.thR > 1.2) ? FT.red : FT.text }}>{ratio(e)}</td>
                 <td style={{ ...td, minWidth: 140 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -516,12 +596,13 @@ export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFilt
               </tr>
             ))}
             <tr style={{ background: FT.cardAlt, fontWeight: 800 }}>
-              <td style={td}>Total</td><td style={num}>{tot.n.toLocaleString("fr-FR")}</td><td style={num}>{fr(tot.th, "")}</td><td style={num}>{fr(tot.v, "")}</td><td style={num}>{signe(tot.th - tot.v, "")}</td><td style={num}>{ratio(tot)}</td><td style={td} />
+              <td style={td}>Total</td><td style={num}>{tot.n.toLocaleString("fr-FR")}</td><td style={num}>{fr(tot.th, "")}</td><td style={num}>{fr(tot.v, "")}</td><td style={num}>{ecart(tot)}</td><td style={num}>{ratio(tot)}</td><td style={td} />
             </tr>
           </tbody>
         </table>
       </div>
       <div style={{ fontSize: 12, color: FT.textSub, marginTop: 8 }}>
+        {moteur && <>Écart et ratio : sur les {tot.nR.toLocaleString("fr-FR")} sites dont l'écart est mesurable, hors régularisations d'un mois déjà envoyé. </>}
         {tot.neg.toLocaleString("fr-FR")} variations négatives exclues des sommes.{D.filtre ? " Cliquer sur une ligne pour filtrer les sites à traiter." : ""}
       </div>
     </section>
@@ -543,8 +624,8 @@ const ESPACE: CSSProperties = { width: 14, minWidth: 14, maxWidth: 14, padding: 
 const Espace = ({ th = false }: { th?: boolean }) => (th ? <th aria-hidden style={ESPACE} /> : <td aria-hidden style={ESPACE} />);
 
 export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total: number; onSite: (r: ConsoRow) => void }) {
-  // Triés par |écart| ; les variations négatives (écart non comparable) puis les non calculables viennent après.
-  const rang = (r: ConsoRow) => { const v = valeursSite(r); return v.retenue != null && v.retenue < 0 ? 1 : v.ecart == null ? 2 : 0; };
+  // Triés par |écart| ; les variations négatives (écart non comparable), les fins estimées (écart non mesurable) puis les non calculables viennent après.
+  const rang = (r: ConsoRow) => { const v = valeursSite(r); return v.retenue != null && v.retenue < 0 ? 1 : v.ecart != null ? 0 : v.nonMesurable ? 2 : 3; };
   const tries = [...rows].sort((a, b) => rang(a) - rang(b) || Math.abs(valeursSite(b).ecart ?? 0) - Math.abs(valeursSite(a).ecart ?? 0));
   const sous = (x: ReactNode) => <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 2 }}>{x}</div>;
   return (
@@ -565,8 +646,8 @@ export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total:
                 <td style={tdCompact}>{fr(v.heures, "h", 1)}{v.srcH ? sous(v.srcH) : null}</td>
                 <td style={tdCompact}>{fr(v.cph, "", 2)}</td>
                 <Espace />
-                <td style={tdCompact}>{fr(v.theo, "", 1)}</td><td style={tdCompact}>{fr(v.retenue, "", 1)}</td>
-                <td style={{ ...tdCompact, fontWeight: 800, color: v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
+                <td style={tdCompact}>{fr(v.theo, "", 1)}</td><td style={tdCompact}>{fr(v.retenue, "", 1)}{v.estimeeLib ? sous(v.estimeeLib) : Math.abs(v.regul) >= 1 ? sous(`dont régularisation ${signe(v.regul)}, hors de l'écart`) : null}</td>
+                <td style={{ ...tdCompact, fontWeight: v.nonMesurable ? 400 : 800, color: v.nonMesurable ? FT.textSub : v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
                 <Espace />
                 <td style={tdCompact}><Badge statut={v.statut} libelle={v.statutLib} />{v.motif ? sous(`motif : ${v.motif}`) : null}</td>
                 <td style={{ ...tdCompact, color: FT.textSub }}>{v.statut === "CERTIFIE" ? "Aucune action · certifié" : r.stock?.action || "n.d."}</td>
@@ -597,7 +678,9 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
-  const peutCertifier = !!droits?.actions?.certifier && row.stock?.bilan_id != null;
+  // Depuis décembre 2026, la certification se fait sur les bilans terrain (§ 15.3) : le serveur refuse l'ancienne certification par site.
+  const surBilans = !!row.moteur;
+  const peutCertifier = !!droits?.actions?.certifier && row.stock?.bilan_id != null && !surBilans;
   const ok = !!motif && just.trim().length >= 15;
   const sources: Array<[string, number | null | undefined]> = [["Index compteur FMS", et?.tm_index_fms_h], ["Compteur contrôleur", et?.tm_controleur_h], ["Relevé de terrain", et?.tm_terrain_h],
     ["Alarme day_dg_on", et?.tm_dg_on_h], ["Redresseur (day_rectifier_on)", et?.tm_rectifier_h]];
@@ -624,7 +707,7 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
         </div>
         <button type="button" onClick={onClose} aria-label="Fermer" style={{ ...lien, fontSize: 20, color: FT.textSub }}>✕</button>
       </div>
-      <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><Badge statut={v.statut} /><span style={{ fontSize: 12, color: FT.textMid }}>{row.analyse_variation?.alerte_detail ?? v.motif ?? ""}</span></div>
+      <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}><Badge statut={v.statut} libelle={v.statutLib} /><span style={{ fontSize: 12, color: FT.textMid }}>{(row.moteur ? detailStock(row) : row.analyse_variation?.alerte_detail) ?? v.motif ?? ""}</span></div>
 
       <div style={card}>
         <Titre>Temps de marche — 5 sources</Titre>
@@ -643,10 +726,17 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
         {ligne(`${dateFr(sf?.date)} · stock final (${sf?.source ?? "source n.d."})`, fr(sf?.retenue_l, "L", 1))}
         {ligne("Variation brute", fr(v.brute, "L", 1), true)}
         {ligne("− pertes qualifiées (vol, vidange)", fr(v.pertesQ, "L", 1))}
-        {ligne("= Conso retenue", fr(v.retenue, "L", 1), true)}
+        {ligne(v.estimeeLib ? `= Conso retenue (${v.estimeeLib})` : "= Conso retenue", fr(v.retenue, "L", 1), true)}
+        {Math.abs(v.regul) >= 1 && ligne("dont régularisation d'un mois déjà envoyé, hors de l'écart", signe(v.regul, "L", 1))}
         {ligne("Conso théorique", fr(v.theo, "L", 1))}
+        {surBilans && ligne("Écart (théorique − conso)", v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : signe(v.ecart, "L", 1))}
         <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>
-          {v.brute != null && v.theo != null && v.seuil != null && v.brute - v.theo > v.seuil ? "« À qualifier » : la cuve s'est vidée plus que le théorique." : "Pas « à qualifier » : la cuve ne s'est pas vidée plus que le théorique au-delà du seuil."}
+          {v.nonMesurable && v.estimee ? "Écart non mesurable : aucun relevé réel ne ferme la période. Le site n'est pas « à qualifier »."
+            : v.nonMesurable ? `Écart n.d. : ${row.moteur?.motif ?? "conso théorique absente"}. Le site n'est pas « à qualifier ».`
+            : v.nonCertifiable ? "Non certifiable : une borne ou une livraison n'est pas confirmée. Le site n'est pas « à qualifier »."
+            : row.moteur && v.statut === "CERTIFIE" && v.ecart != null && v.seuil != null && Math.abs(v.ecart) > v.seuil ? "Écart du mois au-delà du seuil, mais le bilan terrain est certifié : rien à qualifier."
+            : bilanHorsSeuil(row, v.ecart, v.seuil) ? `Bilan terrain ${bilanDates(row.moteur!.bilan_terrain!)} hors de son seuil (écart ${signe(-row.moteur!.bilan_terrain!.ecart_l)}, seuil ${fr(row.moteur!.bilan_terrain!.seuil_l)}) : à traiter, même si l'écart du mois est dans le sien.`
+            : aQualifier([row]).length > 0 ? "« À qualifier » : la cuve s'est vidée plus que le théorique." : "Pas « à qualifier » : la cuve ne s'est pas vidée plus que le théorique au-delà du seuil."}
         </div>
       </div>
       <div style={card}>
@@ -657,9 +747,10 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" style={bouton(false)} disabled title="Demande de relevé : circuit non disponible dans EnerTrack">Demander un relevé</button>
         <button type="button" style={bouton(peutCertifier)} disabled={!peutCertifier} aria-expanded={manuel} onClick={() => setManuel((m) => !m)}
-          title={peutCertifier ? undefined : row.stock?.bilan_id == null ? "Aucun bilan de stock à certifier pour ce site" : "Réservé aux rôles Fuel qui certifient"}>Certifier manuellement…</button>
+          title={peutCertifier ? undefined : surBilans ? "La certification se fait sur les bilans terrain : vue Direction, « Bilans terrain à traiter »" : row.stock?.bilan_id == null ? "Aucun bilan de stock à certifier pour ce site" : "Réservé aux rôles Fuel qui certifient"}>Certifier manuellement…</button>
         <button type="button" style={bouton(true)} onClick={onFicheComplete}>Fiche complète</button>
       </div>
+      {surBilans && <div style={{ fontSize: 12, color: FT.textSub }}>Certification : elle se fait sur les bilans terrain, dans la vue Direction (« Bilans terrain à traiter »).</div>}
       {manuel && (
         <div style={{ ...card, display: "grid", gap: 8 }}>
           <Titre right={<button type="button" onClick={() => setManuel(false)} aria-label="Fermer" style={{ ...lien, color: FT.textSub }}>×</button>}>Certification manuelle</Titre>
@@ -695,14 +786,20 @@ const ROLE_NOTE: Record<string, string> = {
 
 export function aQualifier(rows: ConsoRow[]) {
   return rows.map((r) => ({ r, v: valeursSite(r) }))
-    .filter(({ v }) => v.brute != null && v.theo != null && v.seuil != null && v.brute - v.theo > v.seuil)
-    .map(({ r, v }) => ({ r, v, plafond: v.brute! - v.theo! }))
+    // fin estimée ou site non certifiable : l'écart n'est pas une perte à qualifier (P1-14, A2)
+    // moteur unique : un bilan certifié n'a rien à qualifier ; le reste à qualifier est l'écart lui-même, pertes déjà validées et
+    // régularisations d'un mois déjà envoyé déduites
+    .filter(({ r, v }) => !v.nonMesurable && !v.nonCertifiable && !(r.moteur && v.statut === "CERTIFIE")
+      && v.brute != null && v.theo != null && v.seuil != null && (!r.moteur || v.ecart != null))
+    // un bilan terrain qui commence avant le mois peut dépasser son seuil alors que la part du mois tient dans le sien : le bilan décide
+    .map(({ r, v }) => { const bt = bilanHorsSeuil(r, v.ecart, v.seuil); return { r, v, bt, plafond: bt ? bt.ecart_l : r.moteur ? -v.ecart! : v.brute! - v.theo! }; })
+    .filter(({ v, bt, plafond }) => plafond > (bt ? bt.seuil_l : v.seuil!))
     .sort((a, b) => b.plafond - a.plafond);
 }
 
 type DeclSite = { vol: number; vidange: number; ecart: number; valVol: number; valVidange: number };
 
-export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, onSite }: { rows: ConsoRow[]; droits: DroitsFuel | undefined; mois?: string | null; isAdmin?: boolean; onSite: (r: ConsoRow) => void }) {
+export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, perimetre, onSite }: { rows: ConsoRow[]; droits: DroitsFuel | undefined; mois?: string | null; isAdmin?: boolean; perimetre?: PerimetreSites; onSite: (r: ConsoRow) => void }) {
   const liste = useMemo(() => aQualifier(rows), [rows]);
   // A3 : les trois natures viennent des déclarations ENOC du mois, la même liste (et les mêmes totaux) que la vue Direction
   const decl = useQuery({ queryKey: ["fuel-declarations-cloture", mois], queryFn: () => getDeclarationsCloture(mois as string), enabled: !!mois, staleTime: 30_000, retry: false });
@@ -723,17 +820,15 @@ export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, o
   const typeDe = (id: string) => { const e = parSite.get(id); return !decl.data ? "n.d." : [e?.vol ? "Vol" : null, e?.vidange ? "Vidange / fuite" : null, e?.ecart ? "Écart d'inventaire" : null].filter(Boolean).join(" · ") || "—"; };
   const famVol = decl.data?.familles.find((f) => f.famille === "VOL");
   const [sel, setSel] = useState<string | null>(null);
-  const [demande, setDemande] = useState(false);
   const somme = (f: (x: (typeof liste)[number]) => number | null) => liste.reduce((s, x) => s + (f(x) ?? 0), 0);
   const avecPertes = liste.filter((x) => (pertesDe(x.r.site_id) ?? 0) > 0);
   const role = droits?.role_fuel ?? null;
   const libRole = role ? ROLES_LIB[role] ?? role : isAdmin ? "Tous les droits Fuel (admin ou mode transition)" : "Aucun rôle Fuel";
   const note = role ? ROLE_NOTE[role] ?? "Lecture." : isAdmin ? "Sans rôle Fuel attribué, le serveur accorde tous les droits Fuel (admin, ou tant qu'aucun Energy Desk local n'est actif)." : "Lecture seule.";
-  const peutDemander = role !== "SUPPORT_REGIONAL" && (!!droits?.actions?.envoyer_demande || isAdmin);
   const s = liste.find((x) => x.r.site_id === sel) ?? null;
   useEffect(() => {
     if (!sel) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setSel(null); setDemande(false); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [sel]);
@@ -747,12 +842,14 @@ export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, o
   return (
     <section aria-label="À qualifier" style={{ display: "grid", gap: 10 }}>
       <div style={card}>
-        <Titre sub="Variation brute = stock début + livré + ajouts/retraits − stock fin, sans aucune perte déduite. Un site est « à qualifier » quand sa variation brute dépasse le théorique de plus que le seuil.">
+        <Titre sub="Variation brute = stock début + livré + ajouts/retraits − stock fin, sans aucune perte déduite. Un site est « à qualifier » quand sa variation, pertes déjà validées et régularisations d'un mois déjà envoyé déduites, dépasse le théorique de plus que le seuil.">
           Sites à qualifier — la cuve s'est vidée plus que ce que le GE aurait dû brûler
         </Titre>
+        {perimetre && perimetre.hors_tableau > 0 && <div role="note" style={{ fontSize: 12.5, color: FT.textMid, marginBottom: 8 }}>Liste établie sur les sites du tableau ; les {perimetre.hors_tableau.toLocaleString("fr-FR")} autres
+          sites du périmètre sont suivis par leurs bilans terrain, dans la vue Direction.</div>}
         <div style={grid(190)}>
-          <Kpi label="Sites à qualifier" value={liste.length.toLocaleString("fr-FR")} sub="variation brute − théorique > seuil" />
-          <Kpi label="Plafond qualifiable" value={fr(liste.length ? somme((x) => x.plafond) : null)} sub="Σ (variation brute − théorique)" tone={FT.red} />
+          <Kpi label="Sites à qualifier" value={liste.length.toLocaleString("fr-FR")} sub="variation − pertes validées − régularisation − théorique > seuil" />
+          <Kpi label="Plafond qualifiable" value={fr(liste.length ? somme((x) => x.plafond) : null)} sub="Σ (variation − pertes validées − régularisation − théorique)" tone={FT.red} />
           {(decl.data?.natures ?? []).map((n) => (
             <Kpi key={n.nature} label={n.libelle} value={n.declarations ? fr(n.litres) : "aucune déclaration"} tone={n.nature === "ECART" ? FT.navy : FT.orange}
               sub={`${n.declarations.toLocaleString("fr-FR")} déclaration(s), ${n.sites.toLocaleString("fr-FR")} site(s)${n.nature === "ECART" ? " · ni conso, ni perte" : ` · validés ${fr(n.valides_l)}`}`} />))}
@@ -779,8 +876,8 @@ export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, o
                 <td style={{ ...tdCompact, minWidth: 120 }}><button type="button" style={lien} onClick={() => setSel(x.r.site_id)}>{x.r.site_id}</button></td>
                 <td style={tdCompact}>{x.v.region ?? "—"}</td>
                 <Espace />
-                <td style={tdCompact}>{fr(x.v.brute, "", 0)}</td><td style={tdCompact}>{fr(x.v.theo, "", 0)}</td>
-                <td style={{ ...tdCompact, color: FT.red, fontWeight: 700 }}>{fr(x.plafond, "", 0)}</td>
+                <td style={tdCompact}>{fr(x.v.brute, "", 0)}{Math.abs(x.v.regul) >= 1 ? sousTexte(`dont régularisation ${signe(x.v.regul)}`) : null}</td><td style={tdCompact}>{fr(x.v.theo, "", 0)}</td>
+                <td style={{ ...tdCompact, color: FT.red, fontWeight: 700 }}>{fr(x.plafond, "", 0)}{x.bt ? sousTexte(`bilan terrain ${bilanDates(x.bt)}`) : null}</td>
                 <Espace />
                 <td style={tdCompact}>{fr(pertesDe(x.r.site_id), "", 0)}</td><td style={tdCompact}>{typeDe(x.r.site_id)}</td>
               </tr>
@@ -790,47 +887,39 @@ export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, o
       </div>
       <div style={{ fontSize: 11.5, color: FT.textSub }}>Triés par plafond{liste.length > 300 ? " · 300 premiers affichés" : ""}. Vols, vidanges et écarts d'inventaire : déclarations ENOC du mois. Cliquer sur un site ouvre sa fiche de qualification.</div>
       {s && (
-        <div onClick={() => { setSel(null); setDemande(false); }} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 55, display: "grid", placeItems: "center", padding: 16 }}>
+        <div onClick={() => setSel(null)} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 55, display: "grid", placeItems: "center", padding: 16 }}>
         <div role="dialog" aria-modal="true" aria-label={`Qualification des pertes ${s.r.site_id}`} onClick={(e) => e.stopPropagation()}
           style={{ width: "min(1000px, 100%)", maxHeight: "88vh", overflow: "auto", background: FT.pageBg, borderRadius: FT.radius, boxShadow: "0 24px 60px rgba(15,23,42,.25)", padding: 16, display: "grid", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: FT.navy }}>Qualification des pertes — {s.r.site_id}</div>
-          <button type="button" aria-label="Fermer" onClick={() => { setSel(null); setDemande(false); }} style={{ ...lien, fontSize: 20, color: FT.textSub }}>×</button>
+          <button type="button" aria-label="Fermer" onClick={() => setSel(null)} style={{ ...lien, fontSize: 20, color: FT.textSub }}>×</button>
         </div>
         <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
           <div style={card}>
             <div style={{ fontSize: 11, fontWeight: 800, color: FT.textSub }}>FICHE SITE · QUALIFICATION DES PERTES</div>
             <div style={{ fontSize: 16, fontWeight: 800 }}>{s.r.site_id}</div>
-            <div style={{ fontSize: 12, color: FT.textSub, marginBottom: 8 }}>{s.v.region ?? "—"} · statut avant qualification : {s.v.statut === "NON_CERTIFIE" ? "Non certifié" : s.v.statut === "CERTIFIE" ? "Certifié" : "Non calculable"}</div>
+            <div style={{ fontSize: 12, color: FT.textSub, marginBottom: 8 }}>{s.v.region ?? "—"} · statut avant qualification : {s.v.statut === "NON_CERTIFIE" ? "Non certifié" : s.v.statut === "CERTIFIE" ? "Certifié" : s.v.statutLib ?? "Non calculable"}</div>
             <Titre>Bilan de la cuve</Titre>
             {([["stock initial", s.r.stock_initial_sources?.retenue_l], ["+ livré (EYDON, carte TOTAL)", s.r.ravitaillement ? (s.r.ravitaillement.eydon_l ?? 0) + (s.r.ravitaillement.carte_total_l ?? 0) : null],
               ["+ ajouts − retraits", s.r.ravitaillement ? (s.r.ravitaillement.ajout_l ?? 0) - (s.r.ravitaillement.retrait_l ?? 0) : null], ["− stock final", s.r.stock_final_sources?.retenue_l],
-              ["= Variation brute", s.v.brute], ["− vol validé", decl.data ? parSite.get(s.r.site_id)?.valVol ?? 0 : null], ["− vidange validée", decl.data ? parSite.get(s.r.site_id)?.valVidange ?? 0 : null], ["= Conso retenue", s.v.retenue], ["Théorique", s.v.theo],
-              ["Écart résiduel (théorique − conso retenue)", s.v.ecart], ["Plafond qualifiable restant", s.plafond]] as Array<[string, number | null | undefined]>).map(([l, val]) => (
+              ["= Variation brute", s.v.brute], ["− vol validé", decl.data ? parSite.get(s.r.site_id)?.valVol ?? 0 : null], ["− vidange validée", decl.data ? parSite.get(s.r.site_id)?.valVidange ?? 0 : null], ["= Conso retenue", s.v.retenue],
+              ...(Math.abs(s.v.regul) >= 1 ? [["dont régularisation d'un mois déjà envoyé, hors de l'écart", s.v.regul]] : []), ["Théorique", s.v.theo],
+              ["Écart résiduel du mois (théorique − conso, hors régularisation)", s.v.ecart],
+              ...(s.bt ? [[`Écart du bilan terrain ${bilanDates(s.bt)} (seuil ${fr(s.bt.seuil_l)})`, -s.bt.ecart_l]] : []), ["Plafond qualifiable restant", s.plafond]] as Array<[string, number | null | undefined]>).map(([l, val]) => (
               <div key={l} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, padding: "3px 0", borderBottom: `1px solid ${FT.border}`, fontWeight: l.startsWith("=") ? 800 : 400 }}>
                 <span>{l}</span><span style={{ fontVariantNumeric: "tabular-nums" }}>{fr(val, "L")}</span>
               </div>
             ))}
-            <div style={{ fontSize: 12.5, color: FT.textMid, marginTop: 6 }}>Non certifié : la cuve a perdu {fr(s.plafond)} de plus que ce que le GE aurait dû brûler.{(pertesDe(s.r.site_id) ?? 0) > 0 ? " Une perte est déclarée dans ENOC." : ""}</div>
+            <div style={{ fontSize: 12.5, color: FT.textMid, marginTop: 6 }}>{s.r.moteur?.type === "ANALYSE" ? "Écart hors seuil" : "Non certifié"} : la cuve a perdu {fr(s.plafond)} de plus que ce que le GE aurait dû brûler.{(pertesDe(s.r.site_id) ?? 0) > 0 ? " Une perte est déclarée dans ENOC." : ""}</div>
             <button type="button" style={{ ...lien, marginTop: 6 }} onClick={() => onSite(s.r)}>Ouvrir la fiche site complète</button>
           </div>
           <div style={{ ...card, display: "grid", gap: 8, alignContent: "start" }}>
             <Titre>Pertes du site</Titre>
             {mois ? <div style={{ overflowX: "auto" }}><DeclarationsCloturePanel mois={mois} site={s.r.site_id} /></div> : <div style={{ fontSize: 12.5, color: FT.textSub }}>Déclarations ENOC : choisir une période.</div>}
             {profil}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" style={bouton(peutDemander)} disabled={!peutDemander} aria-expanded={demande} onClick={() => setDemande((x) => !x)}>Demander la qualification…</button>
-              <button type="button" style={bouton(false)} disabled title="Commentaires : non disponibles">Commenter</button>
-            </div>
-            {demande && (
-              <div style={{ border: `1px solid ${FT.border}`, borderRadius: 10, padding: 10, display: "grid", gap: 6, fontSize: 12.5 }}>
-                <b>Demande de qualification au Fuel Manager</b>
-                <label style={{ display: "grid", gap: 3 }}>Type présumé <select style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }}><option>Vol</option><option>Vidange / fuite</option><option>Autre perte</option></select></label>
-                <label style={{ display: "grid", gap: 3 }}>Quantité indicative (L) — plafond {fr(s.plafond)} <input type="number" min={0} max={Math.round(s.plafond)} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text , width: 140 }} /></label>
-                <label style={{ display: "grid", gap: 3 }}>Commentaire <textarea rows={2} style={{ fontSize: 12.5, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text }} /></label>
-                <button type="button" style={bouton(false, true)} disabled title="Envoi des demandes : circuit non disponible">Envoyer la demande au Fuel Manager</button>
-              </div>
-            )}
+            <div style={{ fontSize: 12.5, color: FT.textMid }}>
+              {parSite.has(s.r.site_id) ? (decl.data?.peut_valider ? "La validation ou le rejet se fait ici, déclaration par déclaration." : "La validation ou le rejet se fait dans cette liste, par le Fuel Manager ou l'Energy Desk Manager local.")
+                : "Un vol ou une vidange se déclare dans ENOC ; la déclaration apparaît ensuite ici, à valider ou à rejeter."}</div>
           </div>
         </div>
         </div>
@@ -843,11 +932,30 @@ export function OngletAQualifier({ rows, droits, mois = null, isAdmin = false, o
 // ─────────────────────────────── Vue « Synthèse analyses » ───────────────────────────────
 type Col = [string, (r: ConsoRow) => string];
 const f1 = (v: number | null | undefined, dec = 1) => fr(v, "", dec);
+/** Verdict de l'analyse 1. Moteur unique : sur un mois entier, le statut du bilan terrain (le même que partout) ; sur une période
+ *  d'analyse, seuls les écarts mesurables ont une lecture dans / hors seuil. Avant décembre 2026 : l'alerte de la ligne. */
+const verdictStock = (r: ConsoRow): Alerte => {
+  const av = r.analyse_variation, mu = r.moteur;
+  if (!mu) return av?.alerte;
+  if (mu.type === "ANALYSE") {                    // règle § 15.3, jamais le seuil choisi dans le tableau détaillé
+    const s = seuilUnique(av?.conso_theorique_retenue_l ?? mu.conso_theorique_l);
+    return mu.mesurable && !mu.non_certifiable && mu.ecart_l != null && s != null ? (Math.abs(mu.ecart_l) <= s ? "Conforme" : "En écart") : null;
+  }
+  return av?.certification?.statut === "CERTIFIE" ? "Conforme" : av?.certification?.statut === "NON_CERTIFIE" ? "En écart" : null;
+};
+const detailStock = (r: ConsoRow) => {
+  const av = r.analyse_variation, c = av?.certification;
+  if (!r.moteur || !c) return av?.alerte_detail ?? av?.alerte_motif;
+  const lu = r.moteur.type === "ANALYSE" ? verdictStock(r) : null;
+  if (lu) return `${lu === "Conforme" ? "Écart dans le seuil" : "Écart hors seuil"} · écart ${signe(-r.moteur.ecart_l!)} · seuil ${fr(seuilUnique(av?.conso_theorique_retenue_l ?? r.moteur.conso_theorique_l))}`;
+  return [c.libelle, c.motif && c.motif !== c.libelle ? c.motif : null, r.moteur.mesurable && r.moteur.ecart_l != null ? `écart ${signe(-r.moteur.ecart_l)}` : null].filter(Boolean).join(" · ");
+};
 const ANALYSES: Array<{ num: number; id: string; titre: string; q: string; get: (r: ConsoRow) => Alerte; detail: (r: ConsoRow) => string | null | undefined; cols: Col[] }> = [
-  { num: 1, id: "a1", titre: "Stock vs théorique", q: "La variation de stock est-elle dans le seuil de la conso théorique ?", get: (r) => r.analyse_variation?.alerte,
-    detail: (r) => r.analyse_variation?.alerte_detail ?? r.analyse_variation?.alerte_motif,
+  { num: 1, id: "a1", titre: "Stock vs théorique", q: "La variation de stock est-elle dans le seuil de la conso théorique ?", get: verdictStock,
+    detail: detailStock,
     cols: [["Théorique retenue (L)", (r) => f1(r.analyse_variation?.conso_theorique_retenue_l)], ["Variation de stock (L)", (r) => f1(r.analyse_variation?.variation_l)],
-      ["Grande différence ?", (r) => r.analyse_variation?.grande_difference ?? "n.d."], ["Delta théo − observée (L)", (r) => f1(r.analyse_variation?.delta_l)], ["Seuil (L)", (r) => f1(r.analyse_variation?.tolerance_l)]] },
+      ["Grande différence ?", (r) => r.analyse_variation?.grande_difference ?? "n.d."], ["Delta théo − observée (L)", (r) => f1(r.analyse_variation?.delta_l)],
+      ["Seuil (L)", (r) => f1(r.moteur ? valeursSite(r).seuil : r.analyse_variation?.tolerance_l)]] },
   { num: 2, id: "a2", titre: "Mois vs mois précédent (information)", q: "La conso du mois est-elle proche de celle du mois précédent ?", get: (r) => r.analyse_mensuelle?.alerte,
     detail: (r) => r.analyse_mensuelle?.alerte_detail ?? r.analyse_mensuelle?.alerte_motif,
     cols: [["Jours", (r) => f1(r.analyse_mensuelle?.nb_jours, 0)], ["Conso moyenne (L/j)", (r) => f1(r.analyse_mensuelle?.conso_moyenne_l_j, 2)], ["Estimation du mois (L)", (r) => f1(r.analyse_mensuelle?.estimation_mois_l)],
@@ -857,7 +965,12 @@ const ANALYSES: Array<{ num: number; id: string; titre: string; q: string; get: 
     cols: [["Target du mois (L)", (r) => f1(r.analyse_target?.target_mois_l)], ["Estimation du mois (L)", (r) => f1(r.analyse_target?.estimation_mois_l)],
       ["Delta target − estimation (L)", (r) => f1(r.analyse_target?.delta_l)], ["Seuil (L)", (r) => f1(r.analyse_target?.tolerance_l ?? r.analyse_target?.seuil_alerte_l)]] },
 ];
-const PRIO = [{ n: 3, p: "P1", lib: "P1 · visite terrain", q: "les 3 analyses" }, { n: 2, p: "P2", lib: "P2 · relevé à refaire", q: "2 analyses sur 3" }, { n: 1, p: "P3", lib: "P3 · contrôle bureau", q: "1 seule analyse" }];
+// § 15.3 : seul l'écart de stock (analyse 1) rend un site prioritaire ; les analyses 2 et 3, données pour information, ne font que le classer.
+const PRIO = [{ n: 3, p: "P1", lib: "P1 · visite terrain", q: "l'écart de stock et les 2 analyses d'information" }, { n: 2, p: "P2", lib: "P2 · relevé à refaire", q: "l'écart de stock et 1 analyse d'information" },
+  { n: 1, p: "P3", lib: "P3 · contrôle bureau", q: "l'écart de stock seul" }];
+// Période d'analyse : pas de projection au mois, donc pas d'analyses 2 et 3 pour classer les sites ; une seule liste, l'écart hors seuil.
+const PRIO_ANALYSE = [{ n: 1, p: "P1", lib: "Écart hors seuil", q: "l'écart de stock (les analyses 2 et 3 demandent un mois entier)" }];
+const enAlerte = (a: Alerte) => a === "En écart" || a === "Variation négative";
 const pastille = (a: Alerte) => a === "Conforme" ? { t: "Conforme", c: FT.green, b: FT.greenL } : a === "En écart" ? { t: "En écart", c: FT.red, b: FT.redL }
   : a === "Variation négative" ? { t: "⊖ Var. négative", c: FT.orange, b: FT.orangeL } : { t: "n.d.", c: FT.textSub, b: FT.cardAlt };
 function Pastille({ a }: { a: Alerte }) { const p = pastille(a); return <span style={{ padding: "1px 8px", borderRadius: 999, background: p.b, color: p.c, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{p.t}</span>; }
@@ -874,7 +987,18 @@ export const perimetreLib = (total: number, p: PerimetreSites | undefined) => {
     + (p.sites_boostes > 0 ? ` ; à part, ${n(p.sites_boostes)} site(s) boosté(s) par GE mobile` : "");
 };
 
-export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perimetre }: { rows: ConsoRow[]; seuils: Array<string | null | undefined>; onSite: (r: ConsoRow) => void; analyse?: boolean; perimetre?: PerimetreSites }) {
+/** Sites d'une synthèse : ceux du périmètre commun présents dans le tableau (les sites boostés ont leur onglet, ils sont comptés à part). */
+export const lignesPerimetre = (rows: ConsoRow[], p: PerimetreSites | undefined) => (p ? rows.filter((r) => !r.boost) : rows);
+/** Rappel affiché quand des sites du périmètre ne sont pas dans le tableau : les totaux d'une synthèse ne les contiennent pas. */
+const noteTotaux = (nb: number, p: PerimetreSites | undefined) => (p && p.hors_tableau > 0
+  ? `Totaux et pourcentages de cette page : ${nb.toLocaleString("fr-FR")} sites du tableau. Les ${p.hors_tableau.toLocaleString("fr-FR")} autres sites du périmètre sont comptés dans les vues Direction et Analyste.` : null);
+
+export function SyntheseAnalyses({ rows: toutes, seuils, onSite, analyse = false, perimetre, compteur }: { rows: ConsoRow[]; seuils: Array<string | null | undefined>; onSite: (r: ConsoRow) => void; analyse?: boolean; perimetre?: PerimetreSites;
+  /** Compteur unique du mois (bilans terrain), pour le rappeler à côté du compte du tableau. */
+  compteur?: { sites: number; certifies: number | null } | null }) {
+  const rows = useMemo(() => lignesPerimetre(toutes, perimetre), [toutes, perimetre]);
+  const moteur = rows.some((r) => r.moteur);
+  const PRIOS = analyse ? PRIO_ANALYSE : PRIO;
   const [OK, ok] = analyse ? ["Dans le seuil", "dans le seuil"] : ["Certifiés", "certifiés"];      // A1 : jamais « certifié » sur une période d'analyse
   const [filtre, setFiltre] = useState<string>("P1");
   const [q, setQ] = useState("");
@@ -896,28 +1020,33 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
   });
   const parSite = rows.map((r) => {
     const v = ANALYSES.map((a) => a.get(r));
-    const n = v.filter((x) => x === "En écart" || x === "Variation négative").length;
-    return { r, v, n, p: PRIO.find((x) => x.n === n)?.p ?? null };
+    const n = v.filter(enAlerte).length;
+    return { r, v, n, p: enAlerte(v[0]) ? (analyse ? "P1" : PRIO.find((x) => x.n === n)?.p ?? null) : null };
   });
   const negPartout = parSite.filter((s) => s.v.every((x) => x === "Variation négative")).length;
-  const varNulleNeg = rows.filter((r) => r.analyse_variation?.alerte === "Variation négative" && r.analyse_variation?.variation_l === 0).length;
+  const varNulleNeg = rows.filter((r) => verdictStock(r) === "Variation négative" && r.analyse_variation?.variation_l === 0).length;
+  // Analyses 2 et 3 sur une période qui n'est pas un mois entier : aucune projection au mois, n.d. avec son motif
+  // (motif commun à toute la période, jamais celui d'un seul site ; rien ne change avant décembre 2026)
+  const motifNd = (i: number) => (i === 0 || !moteur || stats[i].per > 0 ? null : rows.map((r) => r.analyse_mensuelle?.estimation_mois_motif).find(Boolean) ?? null);
   const visibles = parSite.filter((s) => (filtre === "TOUS" || s.p === filtre) && (!q || s.r.site_id.toLowerCase().includes(q.toLowerCase())));
   const A = stats.find((s) => s.id === selA)!;
   const iA = ANALYSES.findIndex((x) => x.id === selA);
   const detail = rows.filter((r) => (filtA === "all" || A.get(r) === filtA) && (!qA || r.site_id.toLowerCase().includes(qA.toLowerCase())));
   // Analyse 1 : sommes des valeurs de l'API (théorique retenue, variation, delta) ; le delta est pris sur les sites qui ont les deux.
   const a1 = useMemo(() => {
-    let theo = 0, nTheo = 0, varia = 0, nVaria = 0, theoC = 0, variaC = 0, nC = 0, deltaApi = 0, nDeltaApi = 0, grande = 0;
+    let theo = 0, nTheo = 0, varia = 0, nVaria = 0, theoC = 0, variaC = 0, nC = 0, deltaApi = 0, nDeltaApi = 0, grande = 0, regul = 0;
     for (const r of rows) {
       const av = r.analyse_variation; const t = av?.conso_theorique_retenue_l ?? null, v = av?.variation_l ?? null;
       if (t != null) { theo += t; nTheo++; }
       if (v != null) { varia += v; nVaria++; }
-      if (t != null && v != null) { theoC += t; variaC += v; nC++; }
+      // moteur unique : périmètre commun = sites dont l'écart est mesurable, conso hors régularisations d'un mois déjà envoyé
+      if (r.moteur) { if (t != null && av?.delta_l != null) { theoC += t; variaC += t - av.delta_l; nC++; if (v != null) regul += v - (t - av.delta_l); } }
+      else if (t != null && v != null) { theoC += t; variaC += v; nC++; }
       if (av?.delta_l != null) { deltaApi += av.delta_l; nDeltaApi++; }
       if (av?.grande_difference === "Oui") grande++;
     }
     return { theo: nTheo ? theo : null, nTheo, varia: nVaria ? varia : null, nVaria, theoCommun: nC ? theoC : null, variaCommun: nC ? variaC : null, nCommun: nC,
-      delta: nC ? theoC - variaC : null, ecartPct: nC && theoC ? Math.round((100 * (variaC - theoC)) / theoC) : null, deltaApi: nDeltaApi ? deltaApi : null, nDeltaApi, grande };
+      delta: nC ? theoC - variaC : null, ecartPct: nC && theoC ? Math.round((100 * (variaC - theoC)) / theoC) : null, deltaApi: nDeltaApi ? deltaApi : null, nDeltaApi, grande, regul };
   }, [rows]);
   // Analyse 2 : sommes des valeurs de l'API du bloc mensuel (estimation N, équivalent N-1, delta, conso moyenne).
   const a2 = useMemo(() => {
@@ -953,8 +1082,8 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
   const nf0 = (n: number) => n.toLocaleString("fr-FR");
   const entete: { kpis: Array<[string, number | null, string, boolean]>; phrase: string } | null = iA === 0 ? {
     kpis: [["Conso théorique retenue", a1.theo, `${nf0(a1.nTheo)} sites`, false], ["Variation de stock considérée", a1.varia, `${nf0(a1.nVaria)} sites`, false],
-           ["Delta théorique − observée", a1.delta, `${nf0(a1.nCommun)} sites avec les deux valeurs`, true]],
-    phrase: `Delta calculé sur les ${nf0(a1.nCommun)} sites où les deux valeurs existent : ${fr(a1.theoCommun)} théoriques contre ${fr(a1.variaCommun)} mesurés${a1.ecartPct != null ? ` (${a1.ecartPct > 0 ? "+" : "−"}${Math.abs(a1.ecartPct)} %)` : ""}.`,
+           ["Delta théorique − observée", a1.delta, `${nf0(a1.nCommun)} sites ${moteur ? "dont l'écart est mesurable" : "avec les deux valeurs"}`, true]],
+    phrase: `Delta calculé sur les ${nf0(a1.nCommun)} sites ${moteur ? "dont l'écart est mesurable" : "où les deux valeurs existent"} : ${fr(a1.theoCommun)} théoriques contre ${fr(a1.variaCommun)} mesurés${a1.ecartPct != null ? ` (${a1.ecartPct > 0 ? "+" : "−"}${Math.abs(a1.ecartPct)} %)` : ""}.${Math.abs(a1.regul) >= 1 ? ` La variation contient en plus ${signe(a1.regul)} de régularisations d'un mois déjà envoyé, hors du delta.` : ""}`,
   } : iA === 1 ? {
     kpis: [[`Estimation ${a2.moisN ?? "du mois"}`, a2.est, `${nf0(a2.nEst)} sites`, false],
            [`Équivalent ${a2.moisN1 ?? "mois précédent"}${a2.jours ? ` sur ${a2.jours} j` : ""}`, a2.eq, `${nf0(a2.nEq)} sites`, false],
@@ -983,7 +1112,9 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
     a1.delta != null && a1.deltaApi != null && Math.abs(a1.delta - a1.deltaApi) < 1 && a1.nDeltaApi === a1.nCommun
       ? [true, `Le delta (${signe(a1.delta)}) est cohérent avec le périmètre commun de ${a1.nCommun.toLocaleString("fr-FR")} sites.`]
       : [false, `Le delta du périmètre commun (${signe(a1.delta)}, ${a1.nCommun.toLocaleString("fr-FR")} sites) diffère de la somme des deltas par site (${signe(a1.deltaApi)}, ${a1.nDeltaApi.toLocaleString("fr-FR")} sites).`],
-    a1.grande === A.ec
+    moteur && !analyse ? [true, `${nf0(A.conf)} sites certifiés dans ce tableau : statut des bilans terrain${compteur?.certifies != null ? `, sur ${nf0(compteur.certifies)} certifiés dans tout le périmètre (${nf0(compteur.sites)} sites), le même compteur que les vues Direction et Analyste` : ""}.`]
+      : moteur ? [true, `${nf0(A.conf)} écarts dans le seuil et ${nf0(A.ec)} hors seuil : règle unique ${SEUIL_UNIQUE_LIB}, la même que les vues Direction et Analyste.`]
+      : a1.grande === A.ec
       ? [true, `${a1.grande.toLocaleString("fr-FR")} sites marqués « grande différence » et ${A.ec.toLocaleString("fr-FR")} en écart : les deux règles sont alignées.`]
       : [false, `${a1.grande.toLocaleString("fr-FR")} sites marqués « grande différence » mais ${A.ec.toLocaleString("fr-FR")} en écart : les deux règles ne sont pas alignées.`],
     ...(varNulleNeg ? [[false, `${varNulleNeg} site(s) à 0 L classé(s) « Variation négative » : une variation nulle n'est pas négative.`] as [boolean, string]] : []),
@@ -1002,22 +1133,26 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
     ...(A.hors ? [`Compléter les données des ${A.hors.toLocaleString("fr-FR")} sites hors périmètre.`] : []),
   ];
   // Seule l'analyse 1 (règle § 15.3) certifie ; les deux autres sont données pour information (28/12/2026)
-  const certLib = (a: Alerte) => iA > 0 ? "information, sans effet sur la certification" : analyse ? (a === "Conforme" ? "Écart dans le seuil" : a === "Variation négative" ? "Variation négative" : a === "En écart" ? "Écart hors seuil" : "Non mesurable ou non certifiable") : (a === "Conforme" ? "Certifié automatiquement" : a === "Variation négative" ? "Non certifié · var. négative" : a === "En écart" ? "Non certifié · écart hors seuil" : "Non calculable");
+  const certLib = (a: Alerte, r?: ConsoRow) => iA === 0 && !analyse && r?.moteur ? r.analyse_variation?.certification?.libelle ?? "Non calculable" : iA > 0 ? "information, sans effet sur la certification" : analyse ? (a === "Conforme" ? "Écart dans le seuil" : a === "Variation négative" ? "Variation négative" : a === "En écart" ? "Écart hors seuil" : "Non mesurable ou non certifiable") : (a === "Conforme" ? "Certifié automatiquement" : a === "Variation négative" ? "Non certifié · var. négative" : a === "En écart" ? "Non certifié · écart hors seuil" : "Non calculable");
   return (
     <section aria-label="Synthèse des analyses" style={{ display: "grid", gap: 10 }}>
       <div style={{ fontSize: 12.5, color: FT.textSub }}>{perimetreLib(rows.length, perimetre)} · chaque analyse a son propre périmètre de sites calculables</div>
+      {noteTotaux(rows.length, perimetre) && <div role="note" style={{ fontSize: 12.5, color: FT.textMid }}>{noteTotaux(rows.length, perimetre)}</div>}
       <div style={grid(260)}>
         {stats.map((s, i) => (
           <button key={s.num} type="button" aria-haspopup="dialog" onClick={() => { setSelA(s.id); setOuverte(true); }}
             style={{ border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "20px 22px", textAlign: "left", cursor: "pointer" }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{s.num} · {s.titre} · seuil {seuils[i] ?? "n.d."}</div>
             <div style={{ fontSize: 38, fontWeight: 800, color: FT.navy, margin: "8px 0 2px", fontVariantNumeric: "tabular-nums" }}>{pct(s.conf, s.per)}</div>
-            <div style={{ fontSize: 13, color: FT.textSub }}>{ok} sur {s.per.toLocaleString("fr-FR")} sites calculables</div>
+            <div style={{ fontSize: 13, color: FT.textSub }}>{i === 0 ? ok : "dans le seuil"} sur {s.per.toLocaleString("fr-FR")} sites calculables</div>
+            {i === 0 && moteur && !analyse && compteur?.certifies != null && <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>
+              {compteur.certifies.toLocaleString("fr-FR")} certifiés sur {compteur.sites.toLocaleString("fr-FR")} sites du périmètre</div>}
+            {motifNd(i) && <div style={{ fontSize: 12, color: FT.orange, marginTop: 4 }}>n.d. : {motifNd(i)}</div>}
             <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 8, overflow: "hidden", background: FT.slateL, marginTop: 12 }}>
               {([[s.conf, FT.green], [s.ec, FT.red], [s.neg, FT.orange], [s.hors, "#C9D1DD"]] as Array<[number, string]>).map(([n, c], k) => <div key={k} style={{ width: `${rows.length ? (100 * n) / rows.length : 0}%`, background: c }} />)}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 10, fontSize: 13 }}>
-              <span style={{ color: FT.green }}><b>{s.conf}</b> {ok}</span><span style={{ color: FT.red }}><b>{s.ec}</b> en écart</span>
+              <span style={{ color: FT.green }}><b>{s.conf}</b> {i === 0 ? ok : "dans le seuil"}</span><span style={{ color: FT.red }}><b>{s.ec}</b> en écart</span>
               <span style={{ color: FT.orange }}><b>{s.neg}</b> var. négative</span><span style={{ color: FT.textSub }}><b>{s.hors}</b> hors périmètre</span>
             </div>
           </button>
@@ -1042,16 +1177,16 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
         <div style={card}>
           <Titre>Priorisation des sites</Titre>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr><th style={thCompact}>Sites en écart dans…</th><th style={thCompact}>Sites</th><th style={thCompact}>Priorité</th></tr></thead>
-            <tbody>{PRIO.map((x, k) => <tr key={x.p} style={{ background: k % 2 ? FT.cardAlt : FT.card }}><td style={tdCompact}>{x.q}</td><td style={tdCompact}>{parSite.filter((s) => s.p === x.p).length.toLocaleString("fr-FR")}</td><td style={{ ...tdCompact, fontWeight: 800 }}>{x.lib}</td></tr>)}</tbody>
+            <thead><tr><th style={thCompact}>Sites en écart sur…</th><th style={thCompact}>Sites</th><th style={thCompact}>Priorité</th></tr></thead>
+            <tbody>{PRIOS.map((x, k) => <tr key={x.p} style={{ background: k % 2 ? FT.cardAlt : FT.card }}><td style={tdCompact}>{x.q}</td><td style={tdCompact}>{parSite.filter((s) => s.p === x.p).length.toLocaleString("fr-FR")}</td><td style={{ ...tdCompact, fontWeight: 800 }}>{x.lib}</td></tr>)}</tbody>
           </table>
-          <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Calculé par jointure sur l'ID du site · {parSite.filter((s) => s.v.every((x) => x === "Conforme")).length} site(s) conforme(s) partout.</div>
+          <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>Un site sans écart de stock (analyse 1) n'est pas prioritaire : les analyses 2 et 3 sont données pour information · {parSite.filter((s) => s.v.every((x) => x === "Conforme")).length} site(s) conforme(s) partout.</div>
         </div>
       </div>
       <div style={card}>
         <Titre sub="Pour la clôture, seule l'analyse 1 compte (max(50 L ; 5 %)). Les analyses 2 et 3 sont données pour information.">Vue croisée par site</Titre>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8, alignItems: "center" }}>
-          {[...PRIO.map((x) => [x.p, x.lib]), ["TOUS", "Tous les sites"]].map(([k, lib]) => (
+          {[...PRIOS.map((x) => [x.p, x.lib]), ["TOUS", "Tous les sites"]].map(([k, lib]) => (
             <button key={k} type="button" aria-pressed={filtre === k} onClick={() => setFiltre(k)} style={pill(filtre === k)}>
               {lib} ({(k === "TOUS" ? parSite.length : parSite.filter((s) => s.p === k).length).toLocaleString("fr-FR")})
             </button>
@@ -1068,8 +1203,8 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
                 <tr key={s.r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
                   <td style={tdCompact}><button type="button" onClick={() => onSite(s.r)} style={lien}>{s.r.site_id}</button></td>
                   {s.v.map((a, i) => <td key={i} style={tdCompact}><Pastille a={a} /></td>)}
-                  <td style={{ ...tdCompact, fontWeight: 800 }}>{s.p ? PRIO.find((x) => x.p === s.p)!.lib : s.v.every((x) => x === "Conforme") ? "Conforme partout" : "—"}</td>
-                  <td style={{ ...tdCompact, color: FT.textSub }}>{s.r.analyse_variation?.alerte === "Variation négative" && s.r.analyse_variation.variation_l === 0 ? "variation 0 L classée négative : à vérifier" : ""}</td>
+                  <td style={{ ...tdCompact, fontWeight: 800 }}>{s.p ? PRIOS.find((x) => x.p === s.p)!.lib : s.v.every((x) => x === "Conforme") ? "Conforme partout" : "—"}</td>
+                  <td style={{ ...tdCompact, color: FT.textSub }}>{s.v[0] === "Variation négative" && s.r.analyse_variation?.variation_l === 0 ? "variation 0 L classée négative : à vérifier" : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -1105,13 +1240,13 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
                     </div>
                   ))}
                 </div>
-                <div style={{ fontSize: 12.5, color: FT.textMid, padding: "10px 12px", borderRadius: 10, background: FT.slateL }}>{entete.phrase}</div>
+                <div style={{ fontSize: 12.5, color: FT.textMid, padding: "10px 12px", borderRadius: 10, background: FT.slateL }}>{motifNd(iA) ? `n.d. : ${motifNd(iA)}.` : entete.phrase}</div>
               </>
             )}
             <div style={{ display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
               <div>
-                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Statut des {rows.length.toLocaleString("fr-FR")} sites</div>
-                {([[OK, A.conf, FT.green], ["En écart", A.ec, FT.red], ["Variation négative", A.neg, FT.orange], ["Hors périmètre", A.hors, "#9AA5B6"]] as const).map(([l, n, c]) => (
+                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Statut des {rows.length.toLocaleString("fr-FR")} sites{perimetre && perimetre.hors_tableau > 0 ? " du tableau" : ""}</div>
+                {([[iA === 0 ? OK : "Dans le seuil", A.conf, FT.green], ["En écart", A.ec, FT.red], ["Variation négative", A.neg, FT.orange], ["Hors périmètre", A.hors, "#9AA5B6"]] as const).map(([l, n, c]) => (
                   <div key={l} style={{ marginBottom: 8 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 3 }}><span>{l}</span><b style={{ fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString("fr-FR")} · {pct1(n, rows.length)}</b></div>
                     <div style={{ height: 8, background: FT.slateL, borderRadius: 8 }}><div style={{ width: `${rows.length ? (100 * n) / rows.length : 0}%`, height: 8, borderRadius: 8, background: c }} /></div>
@@ -1153,7 +1288,7 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
               ))}
               <input aria-label="Rechercher un site dans l'analyse" placeholder="⌕ Rechercher un site…" value={qA} onChange={(e) => setQA(e.target.value)} style={{ fontSize: 12, padding: "5px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
               <button type="button" style={pill(false)} onClick={() => csv(`analyse_${A.num}.xlsx`, ["Site", ...A.cols.map((c) => c[0]), "Alerte", analyse ? "Lecture de l'écart" : "Certification", "Détail de l'alerte"],
-                detail.map((r) => [r.site_id, ...A.cols.map((c) => c[1](r)), A.get(r) ?? "n.d.", certLib(A.get(r)), A.detail(r) ?? ""]))}>⤓ Exporter le détail</button>
+                detail.map((r) => [r.site_id, ...A.cols.map((c) => c[1](r)), A.get(r) ?? "n.d.", certLib(A.get(r), r), A.detail(r) ?? ""]))}>⤓ Exporter le détail</button>
             </div>
             <div style={{ overflow: "auto", maxHeight: 460 }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -1163,7 +1298,7 @@ export function SyntheseAnalyses({ rows, seuils, onSite, analyse = false, perime
                     <tr key={r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
                       <td style={tdCompact}><button type="button" style={lien} onClick={() => onSite(r)}>{r.site_id}</button></td>
                       {A.cols.map((c) => <td key={c[0]} style={tdCompact}>{c[1](r)}</td>)}
-                      <td style={tdCompact}><Pastille a={A.get(r)} /><div style={{ fontSize: 11.5, color: FT.textSub }}>{certLib(A.get(r))}</div></td>
+                      <td style={tdCompact}><Pastille a={A.get(r)} /><div style={{ fontSize: 11.5, color: FT.textSub }}>{certLib(A.get(r), r)}</div></td>
                       <td style={{ ...tdCompact, color: FT.textMid, minWidth: 260 }}>{A.detail(r) ?? "—"}</td>
                     </tr>
                   ))}
@@ -1198,7 +1333,8 @@ const MESURES: Array<{ k: string; lib: string; unite: string; get: (r: ConsoRow)
   { k: "ta", lib: "Target du mois", unite: "L", get: (r) => r.analyse_target?.target_mois_l },
 ];
 
-export function SyntheseInventaire({ rows, perimetre }: { rows: ConsoRow[]; perimetre?: PerimetreSites }) {
+export function SyntheseInventaire({ rows: toutes, perimetre }: { rows: ConsoRow[]; perimetre?: PerimetreSites }) {
+  const rows = useMemo(() => lignesPerimetre(toutes, perimetre), [toutes, perimetre]);
   const [dim, setDim] = useState<Dim>("typologie_energie");
   const [moyenne, setMoyenne] = useState(false);
   const [tri, setTri] = useState<{ k: string; desc: boolean }>({ k: "sites", desc: true });
@@ -1233,6 +1369,7 @@ export function SyntheseInventaire({ rows, perimetre }: { rows: ConsoRow[]; peri
     <section aria-label="Synthèse par rubrique d'inventaire" style={{ display: "grid", gap: 10 }}>
       <div style={{ ...card, display: "grid", gap: 10 }}>
         <Titre sub={`${perimetreLib(rows.length, perimetre)} · période du tableau Suivis Consommations`}>Synthèse heures & consommations par rubrique d'inventaire</Titre>
+        {noteTotaux(rows.length, perimetre) && <div role="note" style={{ fontSize: 12.5, color: FT.textMid }}>{noteTotaux(rows.length, perimetre)}</div>}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "10px 12px", borderRadius: 12, background: FT.slateL }}>
           <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: FT.textMid }}>Regrouper les sites par
             <select aria-label="Regrouper les sites par" value={dim} onChange={(e) => setDim(e.target.value as Dim)}
@@ -1265,7 +1402,7 @@ export function SyntheseInventaire({ rows, perimetre }: { rows: ConsoRow[]; peri
                 );
               })}
               <tr style={{ fontWeight: 800 }}>
-                <td style={{ ...tdCompact, background: "#FFF2CC", position: "sticky", left: 0 }}>Total</td><td style={{ ...tdCompact, background: "#FFF2CC" }}>{rows.length.toLocaleString("fr-FR")}</td>
+                <td style={{ ...tdCompact, background: "#FFF2CC", position: "sticky", left: 0 }}>{perimetre && perimetre.hors_tableau > 0 ? "Total du tableau" : "Total"}</td><td style={{ ...tdCompact, background: "#FFF2CC" }}>{rows.length.toLocaleString("fr-FR")}</td>
                 {MESURES.map((x) => { const t = total.v[x.k]; return <td key={x.k} style={{ ...tdCompact, background: "#FFF2CC" }}>{fr(t.n === 0 ? null : moyenne ? t.s / t.n : t.s, "")}</td>; })}
                 <td style={{ ...tdCompact, background: "#FFF2CC" }}>{signe(delta(total), "")}</td>
               </tr>
@@ -1294,7 +1431,9 @@ export function moisEntier(debut?: string, fin?: string): string | null {
   return Number(fin.slice(8)) === new Date(y, m, 0).getDate() ? fin.slice(0, 7) : null;
 }
 
-export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; liens?: DirectionLiens }) {
+export function VueDirection({ d, liens = {}, filtre = false }: { d: ConsoResponse | undefined; liens?: DirectionLiens;
+  /** Un filtre de l'écran est actif : les chiffres du mois portent sur les sites filtrés, la chaîne comptable sur tout le parc. */
+  filtre?: boolean }) {
   const moisCloture = moisEntier(d?.periode?.debut, d?.periode?.fin);
   const cloture = useQuery({ queryKey: ["fuel-cloture", moisCloture], queryFn: () => getCloture(moisCloture as string), enabled: !!moisCloture, staleTime: 30_000 });
   const chaine = useQuery({ queryKey: ["fuel-chaine", moisCloture], queryFn: () => getChaineComptable(moisCloture as string), enabled: !!moisCloture, staleTime: 30_000, retry: false });
@@ -1311,28 +1450,38 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
   const stockFin = v("estimation_stock_fin_l") ?? (stockC.note ? null : ind("stock_fin_l"));
   const livr = v("estimation_livraison_l") ?? ind("livraisons_l");
   const vol = v("vol_probable_l") ?? ind("vol_probable_l");
-  const mois = moisLib(vue?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
+  const plusieurs = vue?.certification?.type === "MOIS_MULTIPLES";      // décembre et janvier ensemble : la période est nommée, pas le dernier mois
+  const mois = (plusieurs ? d?.periode?.libelle : null) ?? moisLib(vue?.mois ?? d?.kpis_closing?.mois) ?? d?.periode?.libelle ?? "n.d.";
   const a = d?.kpis_closing?.analyse;
-  const grp = (cle: string) => a?.groupes.find((g) => `${g.cle ?? ""} ${g.libelle}`.toLowerCase().includes(cle));
-  const certG = grp("certifi"), ncG = grp("alerte"), sansTh = grp("sans conso"), mp = a?.meme_perimetre, tot = a?.total;
+  // par clé : le libellé « Sites certifiés (Alerte App Fuel = Conforme) » contient aussi le mot « alerte »
+  const grp = (cle: string, lib: string) => a?.groupes.find((g) => g.cle === cle) ?? a?.groupes.find((g) => !g.cle && g.libelle.toLowerCase().includes(lib));
+  const certG = grp("certifies", "certifi"), ncG = grp("alerte", "alerte"), sansTh = grp("sans_theorique", "sans conso"), mp = a?.meme_perimetre, tot = a?.total;
   const thTot = tot?.conso_theorique_l ?? null, vaTot = tot?.variation_l ?? null;
-  const thSansVar = thTot != null && mp?.conso_theorique_l != null ? thTot - mp.conso_theorique_l : null;
+  const rienMesure = !!cert?.type && mp?.sites === 0;          // aucun écart mesurable : le périmètre commun est vide, sa somme vaut 0
+  const mpTh = mp?.conso_theorique_l ?? (rienMesure ? 0 : null), mpVa = mp?.variation_l ?? (rienMesure ? 0 : null);
+  const thSansVar = thTot != null && mpTh != null ? thTot - mpTh : null;
   const vaSansTh = sansTh?.variation_l ?? null;
-  const rappro = vaTot != null && mp?.variation_l != null ? vaTot - mp.variation_l - (vaSansTh ?? 0) : null;
-  // Moteur unique : les sites sans écart mesurable et les régularisations font le reste de la différence (jamais caché)
-  const autres = cert?.type && mp?.variation_l != null && mp.conso_theorique_l != null
-    ? mp.variation_l - mp.conso_theorique_l + (certG?.delta_l ?? 0) + (ncG?.delta_l ?? 0) : null;
+  const regulMp = mp?.regularisation_l ?? 0;          // régularisations des sites mesurés : ni écart, ni conso estimée
+  const rappro = vaTot != null && mpVa != null ? vaTot - mpVa - (vaSansTh ?? 0) - regulMp : null;
+  // le reste est séparé : conso estimée, et conso mesurée dont l'écart n'est pas calculable (théorique ou régularisation inconnue)
+  const estimee = rappro == null ? null : a?.hors_ecart?.estimee_l ?? rappro, mesureeSansEcart = rappro == null || estimee == null ? 0 : rappro - estimee;
+  // Moteur unique : les sites sans écart mesurable font le reste de la différence (jamais caché)
+  const autres = cert?.type && mpVa != null && mpTh != null
+    ? mpVa - mpTh + (certG?.delta_l ?? 0) + (ncG?.delta_l ?? 0) : null;
   const ecartTheo = mp?.delta_l != null ? Math.abs(mp.delta_l) : null;
   const enAnalyse = cert?.type === "ANALYSE";         // période intermédiaire : libellés de l'API, jamais « transmis à la Finance » ni « certifié »
+  const surPeriode = enAnalyse || plusieurs;
   const mu = !!cert?.type;                            // moteur unique : le périmètre commun = les sites dont l'écart est mesurable
   const cascade: Array<[string, number | null, "base" | "step" | "sub" | "warn"]> = [
     [`Conso théorique (${tot?.sites ?? "n.d."} sites)`, thTot, "base"], [mu ? "− Théorique des sites sans écart mesurable" : "− Théorique des sites sans variation", thSansVar == null ? null : -thSansVar, "step"],
-    [`= Théorique du périmètre commun (${mp?.sites ?? "n.d."})`, mp?.conso_theorique_l ?? null, "sub"],
+    [`= Théorique du périmètre commun (${mp?.sites ?? "n.d."})`, mpTh, "sub"],
     [`+ Écart des sites ${enAnalyse ? "dans le seuil" : "certifiés"} (${certG?.sites ?? "n.d."})`, certG?.delta_l == null ? null : -certG.delta_l, "step"],
     [`+ Écart des sites ${enAnalyse ? "hors seuil" : "non certifiés"} (${ncG?.sites ?? "n.d."})`, ncG?.delta_l == null ? null : -ncG.delta_l, "step"],
-    ...(autres != null && Math.abs(autres) >= 0.5 ? [["+ Autres sites (non certifiables, régularisations)", autres, "step"] as [string, number | null, "step"]] : []),
-    ["= Variation du périmètre commun", mp?.variation_l ?? null, "sub"], [`+ Variation des ${sansTh?.sites ?? "n.d."} sites sans théorique`, vaSansTh, "step"],
-    ...(mu ? [["+ Conso estimée des sites sans relevé de fin", rappro, "step"], ["= Consommation (mesurée + estimée)", vaTot, "base"]]
+    ...(autres != null && Math.abs(autres) >= 0.5 ? [["+ Autres sites (non certifiables)", autres, "step"] as [string, number | null, "step"]] : []),
+    ["= Variation du périmètre commun", mpVa, "sub"], [`+ Variation des ${sansTh?.sites ?? "n.d."} sites sans théorique`, vaSansTh, "step"],
+    ...(Math.abs(regulMp) >= 0.5 ? [["+ Régularisations d'un mois déjà envoyé, hors de l'écart", regulMp, "step"] as [string, number | null, "step"]] : []),
+    ...(mu && Math.abs(mesureeSansEcart) >= 0.5 ? [["+ Conso mesurée des sites dont l'écart n'est pas calculable", mesureeSansEcart, "step"] as [string, number | null, "step"]] : []),
+    ...(mu ? [["+ Conso estimée des sites sans relevé de fin", estimee, "step"], ["= Consommation (mesurée + estimée)", vaTot, "base"]]
       : [["− Écart de rapprochement", rappro == null ? null : -rappro, "warn"], ["= Variation de stock (mesuré)", vaTot, "base"]]) as Array<[string, number | null, "base" | "step" | "warn"]>,
   ];
   const bases = cascade.filter((c) => c[2] !== "step" && c[2] !== "warn").map((c) => c[1]).filter((x): x is number => x != null);
@@ -1351,20 +1500,24 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
   const jourFin = d?.periode?.fin ? dateFr(d.periode.fin).slice(0, 5) : "";
   const clotureImportee = !!k._calcul_enertrack;      // mois de démarrage : clôture Excel verrouillée (P1-1)
   const partiel = (c: string) => (k[c]?.valeur == null && k[c]?.motif_nd ? `${k[c]!.motif_nd}${k[c]!.partiel_l != null ? ` : ${fr(k[c]!.partiel_l)}` : ""}` : null);
-  const rg = chaine.data?.regularisations;            // C4 : la transition et le relevé reporté (R6) ne se mélangent pas
+  const parc = filtre ? undefined : chaine.data;       // jamais une ligne « tout le parc » au milieu des sites filtrés
+  const rg = parc?.regularisations;            // C4 : la transition et le relevé reporté (R6) ne se mélangent pas
   const motifPrec = partiel("estimation_conso_prec_l");   // A4 : clôture du mois précédent non importée → n.d., jamais une estimation
+  const nc = parc && !clotureImportee && parc.sites ? parc.non_calculables : undefined;    // sites hors bilan, dits à part
   const finance: Array<[string, number | null, string, boolean?, string?]> = [
     // P1-2 : plus de ligne « base de projection » ; P1-8 : écart d'inventaire et vols sur deux lignes, jamais mélangés
     [clotureImportee ? "Ecart Conso Théorique Vs Conso Variation de Stock" : k.ecart_theorique_l?.libelle ?? "Écart d'inventaire", v("ecart_theorique_l"),
       clotureImportee ? "clôture Excel · stock absent des cuves" : ch("ecart_theorique_l") === "comptable" ? "stock qui n'existait que dans les comptes, ni conso ni perte" : "voir l'analyse", false, ch("ecart_theorique_l")],
-    ["Probable Quantité volée (Investigations à mener)", vol, clotureImportee ? "clôture Excel" : "vols déclarés, pas encore validés", false, ch("vol_probable_l")],
-    ...(chaine.data && !clotureImportee && chaine.data.sites ? [
-      ["Pertes qualifiées du mois (L)", chaine.data.totaux.pertes_l, "vols, vidanges et fuites validés", false, "comptable"],
-      ["Pertes validées après le gel, régularisées (L)", chaine.data.totaux.pertes_regularisees_l, "déclarées sur un mois déjà envoyé", false, "comptable"],
-      ["Régularisation de la clôture précédente (L)", chaine.data.totaux.regularisation_cloture_l, "comprise dans la conso déclarée", false, "comptable"],
+    ...(nc?.ecart_inventaire_l ? [["dont écart d'inventaire des sites non calculables, hors de l'addition (L)", nc.ecart_inventaire_l, "déclaré sur des sites sans conso calculable", false, "comptable"] as [string, number, string, boolean, string]] : []),
+    ["Probable Quantité volée (Investigations à mener)", vol, partiel("vol_probable_l") ?? (clotureImportee ? "clôture Excel" : "vols déclarés, pas encore validés"), false, ch("vol_probable_l")],
+    ...(parc && !clotureImportee && parc.sites ? [
+      ["Pertes qualifiées du mois (L)", parc.totaux.pertes_l, "vols, vidanges et fuites validés", false, "comptable"],
+      ["Pertes validées après le gel, régularisées (L)", parc.totaux.pertes_regularisees_l, "déclarées sur un mois déjà envoyé", false, "comptable"],
+      ["Régularisation de la clôture précédente (L)", parc.totaux.regularisation_cloture_l, "comprise dans la conso déclarée", false, "comptable"],
       ...(rg ? [["dont transition, relevé après le 1er (L)", rg.TRANSITION.litres, `${rg.TRANSITION.sites.toLocaleString("fr-FR")} site(s)`, false, "comptable"],
         ["dont relevé reporté, R6 (L)", rg.R6.litres, `${rg.R6.sites.toLocaleString("fr-FR")} site(s)`, false, "comptable"]] : []),
-      ["Régularisation de livraisons (L)", chaine.data.totaux.regularisation_livraisons_l ?? null, "livraisons d'un mois envoyé, corrigées depuis", false, "comptable"],
+      ["Régularisation de livraisons (L)", parc.totaux.regularisation_livraisons_l ?? null, "livraisons d'un mois envoyé, corrigées depuis", false, "comptable"],
+      ["Rajouts − retraits du mois (L)", parc.totaux.rajouts_retraits_l, "ponctions entre sites et GE mobiles, hors livraisons", false, "comptable"],
     ] as Array<[string, number | null, string, boolean?, string?]> : []),
     [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, partiel("estimation_conso_mois_l") ?? (clotureImportee ? "clôture Excel, verrouillée"
       : ch("estimation_conso_mois_l") === "comptable" ? "stock au 1er + entrées − pertes − stock au dernier jour" : "conso ESCO = conso retenue"), false, ch("estimation_conso_mois_l")],
@@ -1373,7 +1526,9 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
     ["Savings (Projeté sur le mois)", ch("savings_l") ? v("savings_l") : conso != null && prec != null ? prec - conso : null, partiel("savings_l") ?? motifPrec ?? "= mois précédent − mois", false, ch("savings_l")],
     [`Estimation Stock fin ${M}`, stockFin, partiel("estimation_stock_fin_l") ?? (clotureImportee ? "clôture Excel, verrouillée" : comptable ? "stock comptable au dernier jour du mois" : ""), false, ch("estimation_stock_fin_l")],
     ["Estimation Stock fin du mois précédent", v("estimation_stock_fin_prec_l"), clotureImportee ? "clôture Excel, verrouillée" : ch("estimation_stock_fin_prec_l") === "comptable" ? "figé à l'envoi du mois précédent" : "à comparer au chiffre envoyé le mois précédent", false, ch("estimation_stock_fin_prec_l")],
+    ...(nc?.stock_debut_l ? [["dont sites non calculables, hors de l'addition (L)", nc.stock_debut_l, `${nc.sites.toLocaleString("fr-FR")} site(s) sans conso calculable`, false, "comptable"] as [string, number, string, boolean, string]] : []),
     [`Estimation Livraison Fuel ${M}`, livr, clotureImportee ? "clôture Excel, verrouillée" : ch("estimation_livraison_l") === "comptable" ? "livraisons ENOC datées du mois" : "livraisons ENOC", false, ch("estimation_livraison_l")],
+    ...(nc?.livraisons_l ? [["dont livraisons des sites non calculables, hors de l'addition (L)", nc.livraisons_l, "livrées à des sites sans conso calculable", false, "comptable"] as [string, number, string, boolean, string]] : []),
   ];
   const lignesFinance = !enAnalyse ? finance : (["estimation_stock_fin_prec_l", "estimation_livraison_l", "estimation_conso_mois_l", "estimation_stock_fin_l", "vol_probable_l"]
     .filter((c) => k[c]).map((c) => [k[c]!.libelle, v(c), c === "vol_probable_l" ? "vols déclarés, pas encore validés" : "bilans d'analyse", false, ch(c)]) as typeof finance);
@@ -1387,10 +1542,10 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
         <button type="button" onClick={() => window.print()} style={pill(false)}>Rapport PDF</button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12 }}>
-        {([[enAnalyse ? "Consommation de la période" : "Consommation du mois", consoC.valeur, consoC.note ?? (conso != null && prec != null ? `Savings : ${fr(prec - conso)} vs mois précédent` : motifPrec ? `Savings : n.d. · ${motifPrec}` : null), FT.navy],
-           [enAnalyse ? `Stock au ${jourFin}` : clotureImportee ? "Stock fin de mois" : "Stock fin de mois (estimé)", stockC.note ? stockC.valeur : stockFin, stockC.note ?? `valeur : ${p ? F(stockFin) : "saisir le prix du litre ci-dessous"}`, FT.navy],
-           [enAnalyse ? "Livraisons de la période" : "Livraisons du mois", livr, "EYDON, cartes TOTAL et ajouts", FT.navy],
-           ["Pertes à instruire", vol, "vols déclarés, pas encore validés", FT.red]] as Array<[string, number | null, string | null, string]>).map(([l, val, sub, c]) => (
+        {([[surPeriode ? "Consommation de la période" : "Consommation du mois", consoC.valeur, consoC.note ?? (conso != null && prec != null ? `Savings : ${fr(prec - conso)} vs mois précédent` : motifPrec ? `Savings : n.d. · ${motifPrec}` : null), FT.navy],
+           [surPeriode ? `Stock au ${jourFin}` : clotureImportee ? "Stock fin de mois" : "Stock fin de mois (estimé)", stockC.note ? stockC.valeur : stockFin, stockC.note ?? `valeur : ${p ? F(stockFin) : "saisir le prix du litre ci-dessous"}`, FT.navy],
+           [surPeriode ? "Livraisons de la période" : "Livraisons du mois", livr, "EYDON, cartes TOTAL et ajouts", FT.navy],
+           ["Pertes à instruire", vol, partiel("vol_probable_l") ?? "vols déclarés, pas encore validés", FT.red]] as Array<[string, number | null, string | null, string]>).map(([l, val, sub, c]) => (
           <div key={l} style={{ border: `1px solid ${FT.border}`, background: FT.card, borderRadius: FT.radius, boxShadow: FT.shadow, padding: "20px 22px" }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{l}</div>
             <div style={{ fontSize: 36, fontWeight: 800, color: val == null ? FT.textSub : c, margin: "8px 0 4px", fontVariantNumeric: "tabular-nums" }}>{fr(val)}</div>
@@ -1408,7 +1563,7 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th style={th}>Poste</th><th style={{ ...th, textAlign: "right" }}>Litres</th><th style={{ ...th, textAlign: "right" }}>FCFA</th></tr></thead>
             <tbody>
-              {([[enAnalyse ? "Consommation de la période" : "Consommation du mois", conso], [enAnalyse ? `Stock au ${jourFin}` : "Stock fin de mois", stockFin], [enAnalyse ? "Livraisons de la période" : "Livraisons du mois", livr], ["Quantité probablement volée", vol, 1], [`Écart théorique / variation (${mp?.sites ?? "n.d."} sites)`, ecartTheo, 1]] as Array<[string, number | null, number?]>).map(([l, L, warn]) => (
+              {([[surPeriode ? "Consommation de la période" : "Consommation du mois", conso], [surPeriode ? `Stock au ${jourFin}` : "Stock fin de mois", stockFin], [surPeriode ? "Livraisons de la période" : "Livraisons du mois", livr], ["Quantité probablement volée", vol, 1], [`Écart théorique / variation (${mp?.sites ?? "n.d."} sites)`, ecartTheo, 1]] as Array<[string, number | null, number?]>).map(([l, L, warn]) => (
                 <tr key={l}><td style={td}>{l}</td><td style={{ ...num, color: warn ? FT.red : FT.text, fontWeight: 700 }}>{fr(L, "")}</td><td style={num}>{F(L)}</td></tr>
               ))}
             </tbody>
@@ -1429,8 +1584,8 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
                 </div>
               ))}
               <div style={{ fontSize: 11.5, color: FT.textSub }}>Axe à partir de {Math.round(MIN).toLocaleString("fr-FR")} L.</div>
-              {rappro != null && Math.abs(rappro) >= 0.5 && (
-                <Note tone={FT.orangeL}>{mu ? <><b>{fr(rappro)} de conso estimée</b> : sans relevé de fin, la conso reprend la théorique et l'écart n'est pas mesurable.</>
+              {rappro != null && Math.abs(mu ? estimee ?? 0 : rappro) >= 0.5 && (
+                <Note tone={FT.orangeL}>{mu ? <><b>{fr(estimee)} de conso estimée</b> : sans relevé de fin, elle n'est pas mesurée et l'écart n'est pas mesurable.</>
                   : <><b>Écart de rapprochement : {signe(-rappro)} à expliquer</b> avant l'envoi à la Finance.</>}</Note>
               )}
             </div>
@@ -1456,6 +1611,15 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
               ))}
             </tbody>
           </table>
+          {filtre && !!chaine.data?.sites && !clotureImportee && !enAnalyse && (
+            <div role="note" style={{ fontSize: 12, color: FT.textMid, marginTop: 8 }}>Filtre actif : ces lignes portent sur les seuls sites filtrés. Les pertes, régularisations et rajouts du mois,
+              connus pour tout le parc, sont dans « Chaîne comptable du mois » plus bas ; retirer le filtre pour les voir ici et refaire l'addition.</div>
+          )}
+          {!!parc?.sites && !clotureImportee && !enAnalyse && (
+            <div style={{ fontSize: 12, color: FT.textSub, marginTop: 8 }}>Pour refaire l'addition : stock fin du mois précédent + livraisons + rajouts − retraits + régularisation de livraisons − pertes qualifiées − pertes régularisées
+              − écart d'inventaire − stock de fin = conso du mois, au litre près{nc?.sites ? <>. {nc.sites.toLocaleString("fr-FR")} site(s) non calculable(s) : prendre les sommes partielles écrites dans la colonne « Contrôle avant envoi »
+                (sites calculés) et retirer les lignes « dont … hors de l'addition »</> : null}.</div>
+          )}
           {clotureImportee && (
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 12.5, fontWeight: 800 }}>{k._calcul_enertrack!.libelle}</div>
@@ -1496,13 +1660,13 @@ export function VueDirection({ d, liens = {} }: { d: ConsoResponse | undefined; 
       </div>
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(360px, 1fr))" }}>
         <EcartsAExpliquer ecart={cert?.type ? ecartTheo : v("ecart_theorique_l") ?? ecartTheo} vol={vol}
-          negatifs={cert?.non_certifies.variation_negative ?? null}
+          negatifs={variationsNegatives(vue)}
           bouclage={vue?.bilan?.lignes.find((l) => l.cle === "check_l")?.valeur ?? null} liens={liens} />
-        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={cert?.non_certifies.total ?? null} mois={moisCloture}
+        <CalendrierCloture etapes={vue?.cloture ?? []} aTraiter={enAnalyse ? null : cert?.non_certifies.total ?? null} mois={moisCloture}
           importee={clotureImportee} etat={cloture.data} chargement={cloture.isLoading} erreur={cloture.isError} />
       </div>
-      {clotureImportee && moisCloture ? <MoisCloturePanel mois={moisCloture} /> : <ChaineComptablePanel mois={moisCloture} />}
-      {!moisCloture && <ChainesPeriodePanel debut={d?.periode?.debut} fin={d?.periode?.fin} />}
+      {clotureImportee && moisCloture ? <MoisCloturePanel mois={moisCloture} /> : <ChaineComptablePanel mois={moisCloture} perimetre={vue?.perimetre} />}
+      {!moisCloture && <ChainesPeriodePanel debut={d?.periode?.debut} fin={d?.periode?.fin} perimetre={vue?.perimetre} />}
     </section>
   );
 }

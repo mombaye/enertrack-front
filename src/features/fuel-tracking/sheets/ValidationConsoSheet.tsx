@@ -185,7 +185,10 @@ export function ValidationConsoSheet() {
             {STATUTS.slice(0, 4).map((s) => (
               <KpiCard key={s.v} label={s.label} tone={s.tone} value={String(res.statuts?.[s.v] ?? 0)} sub="sites" />
             ))}
-            {res.certification && (
+            {run.certification_unique ? (
+              <KpiCard label="Sites certifiés du mois" tone="green" value={run.certification_unique.sites_certifies.toLocaleString("fr-FR")}
+                sub={`bilans terrain, le même compteur que Suivi Conso Fuel · ${run.certification_unique.sites.toLocaleString("fr-FR")} sites avec un bilan terrain`} />
+            ) : res.certification && (
               <KpiCard label="Règle unique : certifiés" tone="green" value={String(res.certification.CERTIFIE)}
                 sub={`${res.certification.NON_CERTIFIE} non certifiés · ${res.certification.NON_CALCULABLE} non calculables · ${res.certification.changent_de_statut} changent vs v1.2`} />
             )}

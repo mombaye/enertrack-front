@@ -3,7 +3,7 @@
 // Aucun calcul ici : tout vient de l'API ; une valeur absente s'affiche « n.d. ».
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { decideStockMovement, getCalculTest, getChaineSites, getDeclarationsCloture, type ChaineMouvement, type FiltreSites, type NatureDeclaration } from "@/services/fuelTracking";
+import { decideStockMovement, getCalculTest, getChaineSites, getDeclarationsCloture, type ChaineLigne, type ChaineMouvement, type FiltreSites, type NatureDeclaration } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr } from "./SuivisConsoVues";
 
@@ -19,6 +19,8 @@ export const jj = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).sp
 const signe = (v: number | null | undefined) => (v == null ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fr(Math.abs(v))}`);
 const nb = (n: number) => n.toLocaleString("fr-FR");
 const erreurDe = (e: unknown) => (e as { response?: { data?: { detail?: string } } }).response?.data?.detail ?? "Erreur serveur.";
+/** Conso d'un mois sans relevé de fin : estimée, en tout ou en partie quand un relevé a fermé un bilan pendant le mois. */
+const consoEstimee = (x: ChaineLigne) => (x.conso_declaree_l == null || x.statut_stock !== "ESTIME_PROJETE" ? null : x.passage?.bilans?.length ? "estimée en partie" : "estimée");
 const NATURE: Record<string, string> = { LIVRAISON: "Livraison", RAJOUT: "Ponction ajout", RETRAIT: "Ponction retrait", VOL: "Vol", VIDANGE: "Vidange", ECART_INVENTAIRE: "Écart d'inventaire" };
 
 export function Tuile({ l, v, sub, ton = FT.navy }: { l: string; v: string; sub?: ReactNode; ton?: string }) {
@@ -237,7 +239,7 @@ export function DetailSitesPanel({ mois }: { mois: string }) {
                       <tr>
                         <td style={td}><b>{x.site_id}</b><div style={{ fontSize: 11.5, color: FT.textSub }}>{x.site_name}</div></td>
                         <td style={num}>{fr(x.stock_debut_l)}</td><td style={num}>{fr(x.livraisons_l)}{x.livraison_non_confirmee && <div style={{ fontSize: 11, color: FT.orange }}>non confirmée</div>}</td>
-                        <td style={num}>{signe(x.rajouts_retraits_l)}</td><td style={num}>{fr(x.pertes_l)}</td><td style={num}>{fr(x.conso_declaree_l)}</td><td style={num}>{fr(x.stock_fin_l)}</td>
+                        <td style={num}>{signe(x.rajouts_retraits_l)}</td><td style={num}>{fr(x.pertes_l)}</td><td style={num}>{fr(x.conso_declaree_l)}{consoEstimee(x) && <div style={{ fontSize: 11, color: FT.orange }}>{consoEstimee(x)}</div>}</td><td style={num}>{fr(x.stock_fin_l)}</td>
                         <td style={td}>{x.libelle_statut}{x.confiance && <div style={{ fontSize: 11.5, color: FT.textSub }}>confiance {x.confiance.toLowerCase().replace("_", " ")}</div>}</td>
                         <td style={td}><button type="button" aria-expanded={o} onClick={() => setSite(o ? null : x.site_id)} style={petit()}>{o ? "Fermer" : "Détail"}</button></td>
                       </tr>

@@ -7,6 +7,7 @@ import {
   certifyPeriodBalance, downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes, getDroitsFuel,
   type ConsoFilters, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut, telechargerAnalyseFinance, telechargerClotureFinance,
 } from "@/services/fuelTracking";
+import { telechargerExcel } from "../exportExcel";
 import { Modal, Skeleton } from "../ui";
 import { FT, type Tone } from "../theme";
 import { HelpTip } from "./cphBadges";
@@ -16,10 +17,10 @@ import { SectionTitle } from "./ConsoOverview";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
-import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, OngletAQualifier, OngletCertification, OngletRepartition, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
+import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, lignesExportMoteur, OngletAQualifier, OngletCertification, OngletRepartition, SEUIL_UNIQUE_LIB, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
-import { SiteDetailModal } from "./ControleCphSheet";
+import { RegleCph, SiteDetailModal } from "./ControleCphSheet";
 
 const nf = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const signed = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : `${v > 0 ? "+" : ""}${nf(v, d)}`);
@@ -303,6 +304,24 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
     } finally { setBusy(null); }
   };
 
+  // Moteur unique : « Anomalies Fuel » et « Priorités données » sont faits des valeurs de l'écran, sur les mêmes sites filtrés
+  const exporterListe = async (kind: "anomalies_fuel" | "priorites_donnees", nom: string) => {
+    setBusy(kind); setMsg(null);
+    try {
+      const r = await qc.fetchQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), staleTime: 60_000 });
+      const rows = [...r.rows];
+      for (let page = 2; rows.length < r.total; page++) {        // le serveur rend 1 000 lignes au plus par page
+        const s = await getConsommations({ ...tousParams, page });
+        if (!s.rows.length) break;
+        rows.push(...s.rows);
+      }
+      const x = lignesExportMoteur(kind, rows);
+      telechargerExcel(`${kind}_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, nom);      // la période exportée, pas celle encore à l'écran
+      const autres = r.vue_ensemble?.perimetre?.hors_tableau ?? 0;
+      setMsg(`${nom} : ${x.lignes.length.toLocaleString("fr-FR")} ligne(s) téléchargée(s), sites du tableau${autres ? ` (les ${autres.toLocaleString("fr-FR")} autres sites du périmètre sont dans ${r.vue_ensemble?.certification.type === "ANALYSE" ? "l'export « Analyse de la période »" : "l'export Finance"})` : ""}.`);
+    } catch { setMsg("Export impossible pour cette période."); } finally { setBusy(null); }
+  };
+
   // C5 : l'export du bandeau est l'export Finance (mois entier) ou celui des bilans d'analyse ; avant la chaîne : l'ancien export
   const exporterFinance = async () => {
     const deb = d?.periode?.debut?.slice(0, 10), fin = d?.periode?.fin?.slice(0, 10);
@@ -332,6 +351,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   // A1 : un seul périmètre, celui du serveur, compté et annoncé de la même façon dans chaque vue
   const perimetre = d?.vue_ensemble?.perimetre;
   const enAnalyse = d?.vue_ensemble?.certification.type === "ANALYSE";
+  // Moteur unique (décembre 2026) : l'analyse 1 suit la règle du § 15.3, jamais le seuil choisi dans le tableau détaillé
+  const mu = !!d?.vue_ensemble?.certification.type;
+  // Même définition que le serveur : les seuils et le tri ne sont pas des filtres
+  const filtreActif = !!site || Object.entries(f).some(([k, v]) => v != null && v !== "" && !["tri", "seuil", "seuil_target", "seuil_mensuel"].includes(k));
 
   if (q.isLoading) return <Skeleton h={420} />;
   // Période de plus de 92 jours : le serveur la calcule en tâche de fond ; on garde le sélecteur pour pouvoir changer de période.
@@ -390,7 +413,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       {per && d?.vue_ensemble?.certification.type === "ANALYSE" && (
         <div role="status" style={{ padding: 12, borderRadius: FT.radius, background: FT.blueL, color: FT.text, fontSize: 13, lineHeight: 1.5 }}>
           <b>Période d'analyse.</b> Stock de départ reporté au {fmtDay(per.debut)}, entrées ENOC à leur date, stock au {fmtDay(per.fin)}. Tous les chiffres de la page
-          viennent de ce seul calcul. Une période d'analyse n'est jamais certifiée, ni envoyée à la Finance.
+          viennent de ce seul calcul. Une période d'analyse n'a pas de certification et n'est jamais envoyée à la Finance.
         </div>
       )}
       {per?.personnalisee && !d?.vue_ensemble?.perimetre && !d?.kpis_closing?.kpis._calcul_enertrack && (
@@ -421,14 +444,14 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       {msg && <div role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</div>}
 
       {vue !== "analyste" && vue !== "direction" && <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />}
-      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} analyse={enAnalyse} perimetre={perimetre} seuils={[seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
+      {vue === "analyses" && tous.data && <SyntheseAnalyses rows={tous.data.rows} analyse={enAnalyse} perimetre={perimetre} compteur={d?.vue_ensemble?.certification} seuils={[mu ? SEUIL_UNIQUE_LIB : seuilLib(d?.seuil_alerte), seuilLib(d?.seuil_alerte_mensuel), seuilLib(d?.seuil_alerte_target)]} onSite={setFiche} />}
       {vue === "inventaire" && tous.data && <SyntheseInventaire rows={tous.data.rows} perimetre={perimetre} />}
       {/* Direction : le bloc « Synthèse conso fuel » (KpiSynthese) est retiré de cette vue à la demande du 22/12/2026. */}
-      {vue === "direction" && <VueDirection d={d} liens={{ onAnalyse: () => setVue("analyses"), onDrill: setDrill,
+      {vue === "direction" && <VueDirection d={d} filtre={filtreActif} liens={{ onAnalyse: () => setVue("analyses"), onDrill: setDrill,
                                                            onBilan: () => { setVue("analyste"); setOnglet("ensemble"); } }} />}
       {vue === "analyste" && onglet === "certification" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
-        <OngletCertification d={d} rows={tous.data?.rows} peutProposer={droits?.role_fuel === "ENERGY_DESK_LOCAL" || tousDroits} />
+        <OngletCertification d={d} rows={tous.data?.rows} perimetre={perimetre} peutProposer={droits?.role_fuel === "ENERGY_DESK_LOCAL" || tousDroits} />
       </>}
       {vue === "analyste" && onglet === "repartition" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
@@ -436,7 +459,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       </>}
       {vue === "analyste" && onglet === "qualifier" && <>
         <EtatTousSites loading={tous.isLoading} error={tous.isError} rows={tous.data?.rows} total={tous.data?.total} />
-        {tous.data && <OngletAQualifier rows={tous.data.rows} mois={per?.fin?.slice(0, 7) ?? null} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
+        {tous.data && <OngletAQualifier rows={tous.data.rows} perimetre={perimetre} mois={per?.fin?.slice(0, 7) ?? null} droits={droits} isAdmin={tousDroits} onSite={setFiche} />}
       </>}
 
       {vue === "analyste" && onglet === "ensemble" && <>
@@ -502,10 +525,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
             {exportOuvert && (
               <div role="menu" style={{ position: "absolute", right: 0, top: 44, zIndex: 20, minWidth: 220, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12,
                                         boxShadow: "0 12px 28px rgba(15,23,42,.14)", padding: 6 }}>
-                {([["controle_complet", "Contrôle complet"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
-                  const off = noBilan && kind !== "rapport_imports";
+                {([["controle_complet", mu ? (enAnalyse ? "Analyse de la période (Excel)" : "Fichier Finance (Excel)") : "Contrôle complet"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
+                  const off = noBilan && !mu && kind !== "rapport_imports";
                   return (
-                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void exportCsv(kind); }}
+                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void (kind === "controle_complet" ? exporterFinance() : mu && kind !== "rapport_imports" ? exporterListe(kind, label) : exportCsv(kind)); }}
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 13,
                                fontWeight: 600, color: off ? FT.textSub : FT.text, cursor: off ? "not-allowed" : "pointer" }}
                       onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = FT.slateL; }} onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}>
@@ -598,7 +621,9 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
         <BalanceDetailModal id={detail.row.stock.bilan_id} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
       )}
       {detail && per && detail.tab === "cph" && (
-        <SiteDetailModal siteId={detail.row.site_id} start={per.debut} end={per.fin} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
+        <RegleCph.Provider value={{ unique: d?.vue_ensemble?.certification.type === "MOIS", analyse: mu && d?.vue_ensemble?.certification.type !== "MOIS" }}>
+          <SiteDetailModal siteId={detail.row.site_id} start={per.debut} end={per.fin} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
+        </RegleCph.Provider>
       )}
     </section>
   );
@@ -618,7 +643,7 @@ function DetailHub({ row: r, periode, A, onClose, onPick }: { row: ConsoRow; per
       {line("Variation de stock (L)", s.variation_l === null ? "— (non calculable)" : `${nf(s.variation_l)} L`, A.variation)}
       {line("Statut du bilan", STATUT_META[s.statut].label)}
       {s.raison_non_calcul && <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: s.statut === "VARIATION_CALCULEE" ? FT.redL : FT.orangeL, fontSize: 12.5 }}><strong>Pourquoi non calculé : </strong>{s.raison_non_calcul}</div>}
-      {line("Consommation réelle certifiée (L)", r.certification.valeur_l === null ? "— (non certifiée)" : `${nf(r.certification.valeur_l)} L`, A.certifiee)}
+      {r.moteur?.type !== "ANALYSE" && line("Consommation réelle certifiée (L)", r.certification.valeur_l === null ? "— (non certifiée)" : `${nf(r.certification.valeur_l)} L`, A.certifiee)}
       {line("Consommation Closing (L)", r.closing.conso_l === null ? "—" : `${nf(r.closing.conso_l)} L`, A.closing)}
       {line("Écart variation vs Closing", g(r.closing.ecart_l, r.closing.ecart_pct, r.closing.pct_na), A.ecart_closing)}
       {r.correspondance && !r.correspondance.utilise && <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: FT.orangeL, fontSize: 12.5 }}>{r.correspondance.motif}</div>}

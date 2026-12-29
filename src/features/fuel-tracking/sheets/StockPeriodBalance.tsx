@@ -197,8 +197,8 @@ export function StockPeriodBalance() {
           </div>
           {d.certification_unique && (
             <div role="note" style={{ background: FT.blueL, borderRadius: 10, padding: "8px 12px", fontSize: 12.5, marginBottom: 8 }}>
-              <b>Certification (compteur unique, {d.certification_unique.mois})</b> : {d.certification_unique.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s)
-              {" "}sur {d.certification_unique.sites.toLocaleString("fr-FR")} — le même chiffre que Suivi Conso Fuel.
+              <b>Certification (compteur unique, {d.certification_unique.mois})</b> : {d.certification_unique.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s),
+              {" "}le même nombre que Suivi Conso Fuel. {d.certification_unique.sites.toLocaleString("fr-FR")} sites ont un bilan terrain ce mois-ci.
               <div style={{ color: FT.textMid, marginTop: 3 }}>{Object.entries(d.certification_unique.bilans)
                 .map(([s, n]) => `${d.certification_unique?.libelles[s] ?? s} : ${n}`).join(" · ") || "aucun bilan terrain"}</div>
               <div style={{ color: FT.textSub, marginTop: 3 }}>{d.certification_unique.regle} Les actions se font dans Suivi Conso Fuel, vue Direction.</div>

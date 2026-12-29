@@ -16,6 +16,8 @@ export type ValidationRun = {
   param_version: string;
   data_snapshot_id: string;
   duree_s: number | null;
+  /** Compteur unique du mois (bilans terrain, § 15.3) ; absent avant décembre 2026. */
+  certification_unique?: import("./fuelTracking").CompteurUnique | null;
   resume: {
     nb_sites?: number;
     /** Lot R2 : « N calculés sur M sites avec GE », figé dans le run. */

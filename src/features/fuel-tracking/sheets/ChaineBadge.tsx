@@ -7,7 +7,7 @@ export type Chaine = "terrain" | "comptable" | "ecran" | "analyse";
 const TEXTE: Record<"terrain" | "comptable" | "analyse", [string, string, string, string]> = {
   comptable: ["Comptable", "Chaîne comptable : stock au 1er et au dernier jour du mois civil, même chiffre que l'export Finance", FT.blue, FT.blueL],
   terrain: ["Terrain", "Chaîne terrain : stocks aux dates des relevés réels (certification)", FT.green, FT.greenL],
-  analyse: ["Analyse", "Bilan d'analyse sur une période intermédiaire : jamais certifié, jamais envoyé à la Finance", FT.orange, FT.orangeL],
+  analyse: ["Analyse", "Bilan d'analyse sur une période intermédiaire : sans certification, jamais envoyé à la Finance", FT.orange, FT.orangeL],
 };
 
 export function ChaineBadge({ chaine }: { chaine?: Chaine | null }) {

@@ -4,7 +4,7 @@
 // backend (fuel_tracking/services/cph_engine.py) : cet écran n'affiche que des
 // valeurs traçables, une valeur absente reste « — » avec son motif.
 
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, CalendarRange, CheckCircle2, ChevronRight, Columns3, Download, FileUp, Fuel, Gauge, HelpCircle, Info, ListChecks, Scale, Search, SlidersHorizontal, XCircle } from "lucide-react";
 
@@ -104,7 +104,9 @@ const HELP: Record<string, string> = {
   livraisons: "Livraisons ENOC (L). Tant que la source ENOC réelle n'est pas raccordée, elles restent « à contrôler » et bloquent le rapprochement.",
   consoStock: "Consommation stock (L) = stock initial + livraisons + rajouts − retraits − vols − vidanges − stock final.",
   ecart: "Écart (L) = consommation stock − consommation théorique ; écart (%) = 100 × écart ÷ consommation théorique.",
-  statut: "OK si |écart| ≤ max(100 L, 10 %) ; À justifier jusqu'à max(200 L, 20 %) ; À investiguer au-delà. Données incomplètes / CPH non calculé si un élément manque.",
+  statut: "Certifié si |écart| ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, si stock / théorique est entre 0,5 et 1,5 ; Non certifié sinon. Données incomplètes / CPH non calculé si un élément manque.",
+  statutUnique: "Statut des bilans terrain du mois, le même que Suivi Conso Fuel : certifié si |écart| ≤ max(50 L ; 5 % de la théorique) entre deux relevés réels, sans autre condition. Données incomplètes : relevé de fin absent, borne ou livraison estimée.",
+  statutAnalyse: "Période libre, pour information : écart dans le seuil si |écart| ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, si stock / théorique est entre 0,5 et 1,5. La certification se fait sur un mois entier.",
 };
 
 // ─── Petits composants ───────────────────────────────────────────────────────
@@ -123,11 +125,17 @@ function Num({ value, digits = 1, suffix = "", reason }: { value: number | null 
   return <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 600 }}>{txt}</span>;
 }
 
+/** Règle de la période affichée. `unique` : mois entier à partir de décembre 2026, statut des bilans terrain (§ 15.3).
+ *  `analyse` : période libre à partir de décembre 2026, l'écart est lu « dans / hors seuil », jamais « certifié ». */
+export const RegleCph = createContext<{ unique: boolean; analyse: boolean }>({ unique: false, analyse: false });
+const libelleStatut = (s: CphReconciliationStatus, analyse: boolean) => (analyse && s === "CERTIFIE" ? "Écart dans le seuil" : analyse && s === "NON_CERTIFIE" ? "Écart hors seuil" : STATUT_LABELS[s]);
+
 function StatutBadge({ statut }: { statut: CphReconciliationStatus }) {
+  const { analyse } = useContext(RegleCph);
   const color = STATUT_COLORS[statut];
   return (
     <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800, color, background: `${color}1f`, border: `1px solid ${color}44`, whiteSpace: "nowrap" }}>
-      {STATUT_LABELS[statut]}
+      {libelleStatut(statut, analyse)}
     </span>
   );
 }
@@ -233,6 +241,7 @@ function ReconciliationBlock({ r }: { r: CphReconciliation }) {
 // ─── Chaîne de calcul d'un site (résumé lisible en tête du détail) ──────────
 
 function CalculationChain({ d }: { d: CphSiteDetail }) {
+  const { analyse } = useContext(RegleCph);
   const rec = d.rapprochement;
   const steps: Array<{ label: string; value: string | null; sub: string; reason: string | null }> = [
     {
@@ -252,7 +261,7 @@ function CalculationChain({ d }: { d: CphSiteDetail }) {
       reason: d.conso_partielle_l !== null ? "Période incomplète" : "Non calculée",
     },
     { label: "Conso stock", value: nf(rec?.conso_stock_l, 0, " L"), sub: rec ? `relevé ${fmtDate(rec.observation_start)} → ${fmtDate(rec.observation_end)}` : "aucun relevé", reason: rec ? "Non calculée — voir le verdict" : "Aucun relevé" },
-    { label: "Écart", value: nf(rec?.ecart_l, 0, " L"), sub: rec?.ecart_pct !== null && rec?.ecart_pct !== undefined ? nf(rec.ecart_pct, 1, " %") ?? "" : STATUT_LABELS[d.rapprochement_statut], reason: "Pas de comparaison" },
+    { label: "Écart", value: nf(rec?.ecart_l, 0, " L"), sub: rec?.ecart_pct !== null && rec?.ecart_pct !== undefined ? nf(rec.ecart_pct, 1, " %") ?? "" : libelleStatut(d.rapprochement_statut, analyse), reason: "Pas de comparaison" },
   ];
   return (
     <section aria-label="Chaîne de calcul du site">
@@ -541,6 +550,7 @@ function FBox({ title, sub, tone }: { title: string; sub: string; tone: string }
 const op: CSSProperties = { fontSize: 18, fontWeight: 800, color: FT.textSub, padding: "0 2px" };
 
 function HowItWorksModal({ onClose, ruleVersion }: { onClose: () => void; ruleVersion?: string }) {
+  const { unique, analyse } = useContext(RegleCph);
   return (
     <Modal title="Comment le contrôle est-il calculé ?" onClose={onClose} maxWidth={860}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -559,7 +569,9 @@ function HowItWorksModal({ onClose, ruleVersion }: { onClose: () => void; ruleVe
           <FBox title="Écart (L)" sub="positif : plus de gasoil sorti du stock que prévu" tone={FT.orange} />
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textMid }}>
-          Verdict (règle unique du module Fuel) : <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, stock / théorique entre 0,5 et 1,5 · <StatutBadge statut="NON_CERTIFIE" /> sinon. L'ancien verdict (max(100 L ; 10 %) / max(200 L ; 20 %)) reste affiché dans le détail pendant un mois.
+          {unique ? <>Verdict : statut des bilans terrain du mois, le même que Suivi Conso Fuel · <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) entre deux relevés réels · <StatutBadge statut="NON_CERTIFIE" /> au-delà · sans relevé de fin, ou avec une borne ou une livraison estimée : données incomplètes.</>
+            : <>{analyse ? "Lecture de l'écart, pour information" : "Verdict (règle unique du module Fuel)"} : <StatutBadge statut="CERTIFIE" /> écart ≤ max(50 L ; 5 % de la théorique) et, sous 100 L de théorique, stock / théorique entre 0,5 et 1,5 · <StatutBadge statut="NON_CERTIFIE" /> sinon.
+              {analyse ? " La certification se fait sur un mois entier." : " L'ancien verdict (max(100 L ; 10 %) / max(200 L ; 20 %)) reste affiché dans le détail pendant un mois."}</>}
         </div>
         <div style={{ fontSize: 11.5, color: FT.textMid }}>
           Une donnée absente reste « — » : elle n'est jamais remplacée par 0 ni estimée. La consommation théorique n'est affichée que si <strong>tous</strong> les jours de la période sont calculés.
@@ -578,6 +590,7 @@ const BLOCAGE_ACTIONS: Record<string, { label: string; target: "referentiel" | "
   COURBE_CPH_MANQUANTE: { label: "Compléter l'abaque", target: "abaque" },
   OBSERVATION_ABSENTE: { label: "Importer les relevés", target: "observations" },
   OBSERVATION_INCOMPLETE: { label: "Corriger les relevés", target: "observations" },
+  NON_CERTIFIABLE: { label: "Compléter les relevés", target: "observations" },
 };
 
 function BlocagesModal({ s, active, onSelect, onAction, onClose, activeDiag, onDiag }: {
@@ -1046,6 +1059,7 @@ function SimpleTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
 }
 
 function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId: string) => void }) {
+  const regle = useContext(RegleCph);
   const setDetailSite = onDetail;
   return (
     <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 2050 }}>
@@ -1065,7 +1079,7 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
           <th scope="col" style={th}>Stock final (L)</th>
           <th scope="col" style={th}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
           <th scope="col" style={th}>Écart (L / %)<HelpTip label="écart" text={HELP.ecart} /></th>
-          <th scope="col" style={th}>Statut<HelpTip label="statut" text={HELP.statut} /></th>
+          <th scope="col" style={th}>Statut<HelpTip label="statut" text={regle.unique ? HELP.statutUnique : regle.analyse ? HELP.statutAnalyse : HELP.statut} /></th>
           <th scope="col" style={{ ...th, textAlign: "left" }}>Motifs</th>
         </tr>
       </thead>
@@ -1170,8 +1184,8 @@ function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: s
   const n = (v: number | undefined) => (v === undefined ? "" : ` (${v.toLocaleString("fr-FR")})`);
   const options: Array<{ key: string; label: string }> = [
     { key: "", label: `Tous${n(s?.sites)}` },
-    { key: "CERTIFIE", label: `Certifiés${n(s?.certifies)}` },
-    { key: "NON_CERTIFIE", label: `Non certifiés${n(s?.non_certifies)}` },
+    { key: "CERTIFIE", label: `${s?.analyse ? "Écart dans le seuil" : s?.certification_unique ? "Certifiés parmi les sites comparés" : "Certifiés"}${n(s?.certifies)}` },
+    { key: "NON_CERTIFIE", label: `${s?.analyse ? "Écart hors seuil" : s?.certification_unique ? "Non certifiés parmi les sites comparés" : "Non certifiés"}${n(s?.non_certifies)}` },
     { key: "DONNEES_INCOMPLETES", label: `Données incomplètes${n(s?.donnees_incompletes)}` },
     { key: "CPH_NON_CALCULE", label: `CPH non calculé${n(s?.rapprochement_cph_non_calcule)}` },
   ];
@@ -1221,7 +1235,7 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: Cp
         {([
           { c: FT.blue, label: "Sites avec GE", value: s.sites.toLocaleString("fr-FR"), sub: "inventaire Snowflake (DG_COUNT > 0)" },
           { c: FT.violet, label: "CPH calculé", value: s.cph_calcules.toLocaleString("fr-FR"), sub: `${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période` },
-          { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}` },
+          { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}` : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}` },
           { c: FT.slate, label: "Sans verdict", value: sansVerdict.toLocaleString("fr-FR"), sub: `${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé` },
           ...(cible ? [{
             c: cible.atteinte ? FT.green : FT.orange, label: "Sites avec GE ayant un verdict",
@@ -1317,7 +1331,10 @@ export function ControleCphSheet() {
   const blocages = s?.blocages ?? [];
   const sansVerdict = s ? s.donnees_incompletes + s.rapprochement_cph_non_calcule : undefined;
 
+  const regle = useMemo(() => ({ unique: !!s?.certification_unique, analyse: !!s?.analyse }), [s?.certification_unique, s?.analyse]);
+
   return (
+    <RegleCph.Provider value={regle}>
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
       {data?.comparaison && (
@@ -1493,5 +1510,6 @@ export function ControleCphSheet() {
       )}
       {modal === "referentiel" && <ReferentielModal onClose={() => setModal(null)} />}
     </div>
+    </RegleCph.Provider>
   );
 }

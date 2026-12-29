@@ -480,7 +480,31 @@ export interface Certification {
   regle_version: string;
   regle: string;
   drapeaux?: string[];
+  /** Mois calculé par le moteur unique : statut du bilan terrain (CERTIFIE, A_QUALIFIER, PERIODE_OUVERTE…). */
+  statut_terrain?: string | null;
 }
+/** Compteur unique d'un mois entier (§ 15.3) : bilans terrain, le même chiffre sur tous les écrans. null hors mois entier. */
+export type CompteurUnique = { mois: string; bilans: Record<string, number>; sites: number; sites_certifies: number };
+/** Résultat du moteur unique pour la ligne (périodes qui finissent après novembre 2026) ; absent avant. */
+export type MoteurLigne = {
+  type: "MOIS" | "MOIS_MULTIPLES" | "ANALYSE"; statut?: string | null; motif?: string | null;
+  conso_l: number | null; conso_theorique_l: number | null; conso_estimee?: boolean | null; mesurable?: boolean | null;
+  /** conso comparée − théorique, sur les seuls écarts mesurables (les écrans affichent théorique − conso). */
+  ecart_l?: number | null;
+  /** Conso du mois hors régularisations d'un mois déjà envoyé : la base de l'écart. `conso_l` reste la conso déclarée. */
+  conso_comparee_l?: number | null;
+  regularisation_cloture_l?: number | null; regularisation_livraisons_l?: number | null; pertes_regularisees_l?: number | null;
+  certification?: string | null; certification_libelle?: string | null; certifie?: boolean | null; non_certifiable?: string | null;
+  /** Conso limitée au stock disponible : la cuve est probablement vide, relevé à faire. */
+  cuve_vide?: boolean | null;
+  /** Bilan terrain qui porte le statut (mois entier) : il peut commencer avant le mois. Écart = conso − théorique. */
+  bilan_terrain?: BilanTerrainCourt | null;
+  /** Conso calculée négative (livraison manquante ou relevé faux) : la conso est n.d., cette valeur dit de combien. */
+  conso_negative_l?: number | null;
+  /** Vols et vidanges déclarés dans ENOC sur la période, pas encore validés. */
+  vols_a_instruire_l?: number | null;
+};
+export type BilanTerrainCourt = { debut: string; fin: string; ecart_l: number; seuil_l: number };
 /** GE = calculé (DG_COUNT Snowflake > 0) ; SANS_GE = affiché hors calcul carburant, avec motif. */
 export type CphPerimetre = "GE" | "SANS_GE";
 export type CphDayStatus =
@@ -698,6 +722,11 @@ export type CphSynthesis = {
   conso_theorique_complete: number;
   cph_non_calcule: number;
   rapprochements_calcules: number;
+  certification_unique?: CompteurUnique | null;
+  /** Période libre à partir de décembre 2026 : dans / hors seuil, jamais « certifié ». */
+  analyse?: boolean;
+  /** Écart calculé mais non certifiable (borne ou livraison estimée) : compté dans les données incomplètes. */
+  non_certifiables?: number;
   certifies: number;
   non_certifies: number;
   ancien_statut?: Record<CphAncienStatus, number>;
@@ -2285,6 +2314,8 @@ export type ConsoRow = {
   /** Bloc « ANALYSE VARIATION DE STOCK Vs ESTIMATION THÉORIQUE » (règles du fichier Output App Fuel d'Ops) :
    *  variation = stock initial retenu + EYDON + CARTE TOTAL + Ajout − Retrait − Volé − Vidangé − stock final retenu ;
    *  DELTA = conso théorique retenue − variation ; grande différence « Oui » si |DELTA| > seuil (100 L). null = n.d., jamais 0. */
+  /** Moteur unique (P1-11) : présent sur toute période qui finit après novembre 2026. */
+  moteur?: MoteurLigne | null;
   analyse_variation?: {
     conso_theorique_retenue_l: number | null; conso_theorique_motif: string | null; variation_l: number | null; variation_motif: string | null;
     delta_l: number | null; grande_difference: "Oui" | "Non" | null; motif: string | null; seuil_l: number | null;
@@ -2307,7 +2338,7 @@ export type ConsoRow = {
    *  équivalent N-1 = Qtité cons considérée du closing N-1 ÷ ses jours × jours du mois N ; delta = estimation − équivalent. null = n.d. */
   analyse_mensuelle?: {
     nb_jours: number | null; conso_moyenne_l_j: number | null; conso_moyenne_motif: string | null;
-    mois_n: string | null; mois_n_libelle: string | null; jours_mois_n: number | null; estimation_mois_l: number | null;
+    mois_n: string | null; mois_n_libelle: string | null; jours_mois_n: number | null; estimation_mois_l: number | null; estimation_mois_motif?: string | null;
     mois_n1: string | null; mois_n1_libelle: string | null; conso_n1_l: number | null; jours_n1: number | null;
     periode_n1: [string | null, string | null] | null; fichier_n1?: string | null; formule_n1_coherente?: boolean | null;
     equivalent_n1_l: number | null; equivalent_n1_motif: string | null; delta_l: number | null; delta_motif: string | null;
@@ -2416,6 +2447,8 @@ export type ClosingKpis = {
              conso_estimee?: ConsoEstimeeSynthese;
              /** 16/12/2026 : sites qui ont conso théorique ET variation (le Total mélange deux périmètres différents). */
              meme_perimetre?: AnalyseGroupe & { variation_pct_theorique?: number | null };
+             /** Moteur unique : conso des sites sans écart mesurable, estimée (sans relevé de fin) ou mesurée (écart non calculable). */
+             hors_ecart?: { estimee_l: number; sites_estimes: number; mesuree_l: number; sites_mesures: number } | null;
              comparaison?: AnalyseComparaison } | null;
 };
 /** Variation Vs théorique sur les sites cohérents (variation ≥ 0) ; variations négatives comptées à part (14/12/2026). */
@@ -2427,6 +2460,8 @@ export type AnalyseComparaison = {
 export type AnalyseGroupe = {
   cle?: string; libelle: string; sites: number; conso_theorique_l: number | null; sites_theorique: number; variation_l: number | null;
   sites_variation: number; delta_l: number | null; sites_delta: number; dont?: Record<string, number>;
+  /** Régularisations d'un mois déjà envoyé : dans la variation (sauf « même périmètre »), jamais dans l'écart. */
+  regularisation_l?: number;
 };
 
 export type ConsoInventaire = { region: string | null; latitude: number | null; longitude: number | null; sla: string | null;
@@ -2711,7 +2746,9 @@ export interface VueIndicateur {
   cle: string; libelle: string; valeur: number | null; unite: string; sites?: number | null; ecart_mois_precedent?: number | null;
   ecart_l?: number | null; precedent?: number | null; drill?: string; definition: string; chaine?: "terrain" | "comptable" | "ecran" | "analyse";
   motif_nd?: string | null; sites_nd?: number | null;
-  historique: Array<{ mois: string; valeur: number | null }>;
+  /** Mois de démarrage (novembre) : chiffre de la clôture reçue par la Finance, et à part le « Calcul EnerTrack (test) ». */
+  origine?: "cloture" | "calcul_test"; calcul_test_l?: number | null; calcul_test_libelle?: string | null;
+  historique: Array<{ mois: string; valeur: number | null; origine?: "calcul_test"; libelle?: string }>;
 }
 export interface VueEnsembleData {
   mois: string; periode: [string, string];
@@ -2725,7 +2762,7 @@ export interface VueEnsembleData {
     analyse?: { mesurables: number; dans_seuil: number; hors_seuil: number; non_mesurables: number; non_calculables: number; non_certifiables?: number };
     non_certifies: { total: number; ecart: number; variation_negative: number };
     non_calculables: { total: number; sans_theorique: number; sans_variation: number }; certifies_manuellement: number | null };
-  bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string; chaine?: "terrain" | "comptable" | "analyse";
+  bilan: { sites_factures: number | null; sites_ge: number | null; conso_moyenne_jour_l: number | null; note: string; calcul_test_libelle?: string | null; chaine?: "terrain" | "comptable" | "analyse";
     lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number | null; total?: boolean; controle?: boolean }>;
     sites_calcules?: number | null; a_part?: { sites: number; stock_initial_l: number; livree_l: number; autre_l: number; libelle: string } };
   qualite: Array<{ libelle: string; sites: number; total: number; pct: number | null; drill?: string }>;
@@ -2757,12 +2794,17 @@ export type BilanMoisLigne = {
   pertes_qualifiees_l: number | null; conso_retenue_l: number | null; conso_theorique_l: number | null; dans_bilan: boolean;
   sorties_cuve_l: number | null; ecart_non_explique_l: number | null; statut?: string | null; seuil_l?: number | null;
   motif: string | null; ticket?: boolean;
+  /** Écart du mois sous le seuil, mais le bilan terrain (plus long que le mois) dépasse le sien : c'est lui qu'il faut lire. */
+  bilan_terrain?: BilanTerrainCourt | null;
 };
 export type BilanMois = {
   calcule: boolean; detail?: string;
+  /** Période d'analyse : écarts hors seuil, sans certification. */
+  analyse?: boolean;
   periode?: { debut: string; fin: string; par_defaut: boolean };
   perimetre?: { sites: number; dans_bilan: number; hors_bilan: number; avec_conso_theorique: number; regle: string; motifs_hors_bilan: Record<string, number> };
-  totaux?: Record<"stock_debut_l" | "livre_l" | "transferts_l" | "stock_fin_l" | "sorties_cuve_l" | "conso_retenue_l" | "pertes_qualifiees_l" | "conso_theorique_l" | "ecart_non_explique_l", number>;
+  totaux?: Record<"stock_debut_l" | "livre_l" | "transferts_l" | "stock_fin_l" | "sorties_cuve_l" | "conso_retenue_l" | "pertes_qualifiees_l" | "conso_theorique_l" | "ecart_non_explique_l", number>
+    & Partial<Record<"regularisations_l", number>>;
   check?: { valeur_l: number; boucle: boolean; sorties_l: number; ventilation_l: number; ecart_l: number };
   tickets?: { total: number; lignes: BilanMoisLigne[] };
 };
@@ -2883,9 +2925,9 @@ export type ReglesFuel = {
 export type SourcesFuel = {
   regles?: ReglesFuel;
   genere_le: string; alerte_jours: number; sources: SourceFuel[]; nb_alertes: number;
-  journal: Array<{ id: number; type: string; type_libelle: string; fichier: string; recu_le: string; par: string | null; statut: string;
+  journal: Array<{ id: number | null; type: string; type_libelle: string; fichier: string; recu_le: string; par: string | null; statut: string;
     statut_libelle: string; lignes: number; acceptees: number; rejetees: number; en_attente: number; sites_inconnus: number; message: string | null }>;
-  closing: { mois: Record<string, { fichier: string; recu_le: string; id: number } | null>; manquants: string[];
+  closing: { mois: Record<string, { fichier: string; recu_le: string; id: number | null } | null>; manquants: string[];
     couverture_enoc: { sites_avec_ge: number; sites_releve_enoc_recent: number; pct: number | null; seuil_pct: number; releve_max_j: number; closing_reference: boolean; regle: string } };
 };
 export async function getSourcesFuel() {
@@ -3038,7 +3080,9 @@ export type ChaineLigne = {
   commentaire_regularisation?: string; fige?: boolean; rajouts_retraits_l?: number | null; pertes_regularisees_l?: number | null;
   regularisation_livraisons_l?: number | null; ecart_inventaire_l?: number | null; mouvements?: ChaineMouvement[]; alertes?: string[];
   livraison_non_confirmee?: boolean; phrase?: string; nature_regularisation?: "TRANSITION" | "R6" | null; cuve_vide?: boolean;
-  releve_a_faire?: boolean; hors_ge?: boolean; conso_negative_l?: number | null;
+  releve_a_faire?: boolean; hors_ge?: boolean; conso_negative_l?: number | null; statut_stock?: string | null;
+  /** Bilans fermés par un relevé réel pendant le mois. */
+  passage?: { bilans?: unknown[] } | null;
   /** P1-12 : départ de la chaîne, CE/CK (terrain) et CM (comptable). */
   demarrage?: { ce: string; ck_l: number; cm_l: number; stock_terrain_l: number | null; ecart_chaines_l: number | null; age_ck_j: number;
     confiance: string; ck_estimee: boolean; alerte: string | null };
@@ -3057,7 +3101,7 @@ export type ChaineComptable = {
     negatifs?: ChaineControle; conso_nulle?: ChaineControle; bilan?: ChaineControle };
   /** C3 : `totaux` et `bilan` portent sur les sites calculés ; les autres sont hors des deux bornes, dits à part. */
   sites_calcules?: number; bilan?: { lignes: Array<{ cle: string; libelle: string; signe: string; valeur: number }>; somme_l: number; conso_declaree_l: number; check_l: number };
-  non_calculables?: { sites: number; stock_debut_l: number; livraisons_l: number; rajouts_retraits_l: number };
+  non_calculables?: { sites: number; stock_debut_l: number; livraisons_l: number; rajouts_retraits_l: number; ecart_inventaire_l?: number };
   /** C4 : régularisation de la clôture précédente, par nature. */
   regularisations?: Record<"TRANSITION" | "R6", { sites: number; litres: number }>;
   releves_a_faire?: number; cuves_vides?: number; sites_hors_ge?: { sites: number; litres: number };
@@ -3187,11 +3231,11 @@ export async function telechargerComparaison(mois: string, fichier: File) {
 // § 5 (S6) : toute période — mois plein, plusieurs mois pleins (agrégés, PROVISOIRE), autre période (analyse)
 export type AnalyseSite = {
   site_id: string; site_name: string; region: string; statut: string; libelle?: string; motif?: string; certifiable: false; exporte: false;
-  debut?: { jour: string; stock_l: number | null; borne: string; statut: string; libelle: string; phrase: string };
-  fin?: { jour: string; stock_l: number | null; statut: string; libelle: string; phrase: string };
+  debut?: { jour: string; stock_l: number | null; borne: string; statut: string; libelle: string; phrase: string; confiance?: string | null };
+  fin?: { jour: string; stock_l: number | null; statut: string; libelle: string; phrase: string; confiance?: string | null };
   entrees_l?: number | null; pertes_l?: number | null; conso_l?: number | null; conso_theorique_l?: number | null;
   /** P1-14 : fin estimée → conso = théorique, écart non mesurable (jamais 0). */
-  conso_estimee?: boolean; mesurable?: boolean; ecart_l?: number | null; ecart_libelle?: string; mouvements?: ChaineMouvement[];
+  conso_estimee?: boolean; mesurable?: boolean; ecart_l?: number | null; ecart_libelle?: string; mouvements?: ChaineMouvement[]; cuve_vide?: boolean;
   reserves?: string[]; alertes?: string[];
 };
 export type ChainesPeriode = {

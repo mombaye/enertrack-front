@@ -591,7 +591,11 @@ const ANALYSE_VARIATION: Col[] = [
         style={{ fontWeight: 800, color: oui ? "#B42318" : "#1E7B3C" }}>{a.grande_difference}</span>;
     } },
   { h: "DELTA (Conso Théorique Vs Conso Observée)", w: 120, f: "analyse_variation.delta_l", tot: ["analyse_variation", "delta_l"],
-    render: (r) => litres(r.analyse_variation?.delta_l, r.analyse_variation?.motif ?? "Estimation Conso Fuel Théorique retenue − Variation de stock Fuel considérée", true, NEG_DELTA) },
+    render: (r) => {
+      const mu = r.moteur, reg = mu?.conso_l != null && mu.conso_comparee_l != null ? mu.conso_l - mu.conso_comparee_l : 0;
+      return litres(r.analyse_variation?.delta_l, r.analyse_variation?.motif ?? ("Estimation Conso Fuel Théorique retenue − Variation de stock Fuel considérée"
+        + (Math.abs(reg) >= 1 ? `, sans la régularisation d'un mois déjà envoyé (${reg > 0 ? "+" : "−"}${Math.round(Math.abs(reg)).toLocaleString("fr-FR")} L)` : "")), true, NEG_DELTA);
+    } },
   // Seuil de tolérance de l'alerte : formule choisie dans la liste déroulante de l'en-tête (par défaut max(50 L ; 5 % × conso théorique))
   { h: "Seuil de tolérance Alerte (L)", w: 150, f: "analyse_variation.tolerance_l", render: (r) => {
     const a = r.analyse_variation;
@@ -614,7 +618,7 @@ function certificationBadge(c: Certification | null | undefined) {
   if (!c) return <span style={{ color: "#94A0B4" }}>n.d.</span>;
   const tip = [c.motif, c.ecart_l != null && c.seuil_l != null ? `écart ${Math.round(c.ecart_l)} L, seuil ${Math.round(c.seuil_l)} L` : null,
     c.ratio != null ? `ratio retenue / théorique ${c.ratio}` : null, `${c.regle} (version ${c.regle_version})`].filter(Boolean).join(" · ");
-  if (c.statut === "NON_CALCULABLE") return <span style={{ color: "#6B7A90", fontWeight: 700 }} title={tip}>Non calculable</span>;
+  if (c.statut === "NON_CALCULABLE") return <span style={{ color: "#6B7A90", fontWeight: 700 }} title={tip}>{c.libelle || "Non calculable"}</span>;
   const ok = c.statut === "CERTIFIE";
   return <span title={tip} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
     background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓ Certifié" : "✕ Non certifié"}</span>;
@@ -662,7 +666,8 @@ const analyseMensuelle = (m?: MoisAnalyse): Col[] => {
         ?? "Variation de stock Fuel considérée ÷ Nbre Jour cons", false, NEG_VAR) },
     { h: `Estimation Consommation Mois de ${n}`, w: 130, f: "analyse_mensuelle.estimation_mois_l", tot: ["analyse_mensuelle", "estimation_mois_l"],
       render: (r) => litres(r.analyse_mensuelle?.estimation_mois_l, r.analyse_mensuelle?.conso_moyenne_motif
-        ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}` : `Conso Moyenne sur la période × ${jtxt} (${n})`, true, NEG_VAR) },
+        ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}` : r.analyse_mensuelle?.estimation_mois_motif ? `n.d. : ${r.analyse_mensuelle.estimation_mois_motif}`
+        : r.moteur?.type === "MOIS" ? `Conso déclarée du mois de ${n} : bilan de stock, sans projection` : `Conso Moyenne sur la période × ${jtxt} (${n})`, true, NEG_VAR) },
     { h: `Equivalent consommation Mois de ${n1} sur ${jtxt}`, w: 140, f: "analyse_mensuelle.equivalent_n1_l", tot: ["analyse_mensuelle", "equivalent_n1_l"],
       render: (r) => {
         const a = r.analyse_mensuelle;
@@ -745,7 +750,8 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
     { h: `(B) Estimation Consommation Mois de ${n} retenue pour le Delta [L]`, w: 150, f: "analyse_target.estimation_mois_l", tot: ["analyse_target", "estimation_mois_l"],
       render: (r) => litres(r.analyse_target?.estimation_mois_l, r.analyse_mensuelle?.conso_moyenne_motif
         ? `n.d. : ${r.analyse_mensuelle.conso_moyenne_motif}`
-        : `Valeur B du Delta = « Estimation Consommation Mois de ${n} » (bloc Vs mois précédent) : Conso Moyenne sur la période × ${jtxt}`, true,
+        : r.analyse_mensuelle?.estimation_mois_motif ? `n.d. : ${r.analyse_mensuelle.estimation_mois_motif}`
+        : `Valeur B du Delta = « Estimation Consommation Mois de ${n} » (bloc Vs mois précédent) : ${r.moteur?.type === "MOIS" ? "conso déclarée du mois, bilan de stock, sans projection" : `Conso Moyenne sur la période × ${jtxt}`}`, true,
         "variation de stock négative sur la période") },
     { h: `Delta conso ${n} Vs Target = (A) − (B)`, w: 140, f: "analyse_target.delta_l", tot: ["analyse_target", "delta_l"],
       render: (r) => {
@@ -758,7 +764,8 @@ const analyseTarget = (m?: MoisAnalyse): Col[] => {
           { label: `(A) Fuel target ${n}`, value: L(a?.target_mois_l),
             note: a?.target_mois_l == null ? `n.d. : ${a?.target_motif ?? "target absent"}` : (a?.target_source ?? undefined) },
           { label: `(B) Estimation Consommation Mois de ${n}`, value: L(a?.estimation_mois_l),
-            note: a?.estimation_mois_l == null ? `n.d. : ${am?.conso_moyenne_motif ?? "estimation du mois absente"}`
+            note: a?.estimation_mois_l == null ? `n.d. : ${am?.conso_moyenne_motif ?? am?.estimation_mois_motif ?? "estimation du mois absente"}`
+              : r.moteur?.type === "MOIS" ? "= conso déclarée du mois : bilan de stock, sans projection"
               : am?.conso_moyenne_l_j != null && jm ? `= Conso Moyenne ${nb(am.conso_moyenne_l_j)} L/jr × ${jm} jours` : undefined },
           { label: "Delta = (A) − (B)", strong: true,
             value: a?.delta_l != null && a.target_mois_l != null && a.estimation_mois_l != null

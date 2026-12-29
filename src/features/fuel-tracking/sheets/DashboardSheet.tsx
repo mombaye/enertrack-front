@@ -16,7 +16,7 @@ import { ErrorState, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { fmt, monthLabel, totalOuPartiel } from "../helpers";
 import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
-import { Evolution } from "./VueEnsemble";
+import { Evolution, variationsNegatives } from "./VueEnsemble";
 import { useActualisation } from "@/components/ActualisationModal";
 
 type OngletFuel = "CONSOMMATION" | "STOCK" | "COMMANDE" | "ESTIMATION";
@@ -222,7 +222,7 @@ function chiffres(d: Donnees) {
     stockFin: stockC.valeur ?? ind("stock_fin_l"),
     livr: v("estimation_livraison_l") ?? ind("livraisons_l"),
     vol: v("vol_probable_l") ?? ind("vol_probable_l"),
-    cert: ve?.certification ?? null,
+    cert: ve?.certification ?? null, negatifs: variationsNegatives(ve),
     etape: ve?.cloture.find((e) => e.etat !== "fait") ?? null,
     cmd: d.cycle?.existe ? d.cycle.kpis ?? null : null,
     etapeCmd: d.cycle?.etapes.find((e) => e.statut !== "FAIT") ?? null,
@@ -245,7 +245,7 @@ function IndicateursDirection({ d }: { d: Donnees }) {
       detail: t ? `${signeL(t.ecart_global_l)} sur ${N(t.sites_comparables)} sites comparables · ${N(t.sites_sans_target)} sans target` : "aucun target",
       ton: t?.ecart_global_pct == null ? undefined : t.ecart_global_pct > 0 ? FT.red : FT.green },
     { label: "Mesuré / théorique", valeur: ratio?.valeur == null ? "n.d." : `${fmt.format(ratio.valeur)} %`,
-      detail: ratio?.sites != null ? `sur ${N(ratio.sites)} sites avec les deux valeurs` : "même périmètre de sites" },
+      detail: ratio?.origine === "calcul_test" ? ratio.calcul_test_libelle ?? "Calcul EnerTrack (test)" : ratio?.sites != null ? `sur ${N(ratio.sites)} sites avec les deux valeurs` : "même périmètre de sites" },
     { label: "Commande face au mois précédent", valeur: signeL(dCmd),
       detail: tc ? `${L(tc.total_l)} contre ${L(tc.total_prev_l)} · ${N(tc.nb_sites)} sites` : "besoin non calculé", ton: dCmd == null ? undefined : dCmd > 0 ? FT.orange : FT.green },
     { label: "Commande livrée", valeur: liv?.taux_realisation_pct == null ? "n.d." : `${liv.taux_realisation_pct.toLocaleString("fr-FR")} %`,
@@ -275,6 +275,9 @@ function IndicateursDirection({ d }: { d: Donnees }) {
 
 function TableauDeBord({ d }: { d: Donnees }) {
   const c = chiffres(d);
+  // Période d'analyse : écarts dans / hors seuil, jamais « certifié » ; mois de démarrage : certification issue du calcul de test
+  const an = c.cert?.type === "ANALYSE" ? c.cert.analyse ?? null : null;
+  const testLib = c.ve?.bilan?.calcul_test_libelle ?? null;
   const tauxCert = c.cert?.pct_certifies ?? pct(c.cert?.certifies, c.cert?.sites);
   const top = d.dashboard?.top_sites.slice(0, 10) ?? [];
   const mois = d.dashboard?.months ?? [];
@@ -294,14 +297,24 @@ function TableauDeBord({ d }: { d: Donnees }) {
       <div style={{ ...grille2, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", alignItems: "stretch" }}>
         <div className="ft-carte" style={carte}>
           <Titre sous="Peut-on se fier au chiffre du mois ?" action={<Ouvrir onClick={d.ouvrir("CONSOMMATION")}>Suivi Conso →</Ouvrir>}>Fiabilité du chiffre</Titre>
-          {d.bilanLoading ? <Skeleton h={150} /> : !c.cert ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucun bilan pour cette période.</div> : (
+          {d.bilanLoading ? <Skeleton h={150} /> : !c.cert ? <div style={{ fontSize: 13, color: FT.textSub }}>Aucun bilan pour cette période.</div> : an ? <>
+            <Anneau centre={an.dans_seuil + an.hors_seuil ? `${pct(an.dans_seuil, an.dans_seuil + an.hors_seuil)} %` : "n.d."} sousCentre="dans le seuil" segments={[
+              { label: "Écart dans le seuil", value: an.dans_seuil, color: FT.green, explication: "Écart mesuré entre deux relevés réels, sous max(50 L ; 5 % de la théorique)." },
+              { label: "Écart hors seuil", value: an.hors_seuil, color: FT.red, explication: "Écart mesuré au-delà de max(50 L ; 5 % de la théorique) : à regarder avant la fin du mois." },
+              { label: "Non certifiables", value: an.non_certifiables ?? 0, color: "#93A8D6", explication: "Une borne ou une livraison n'est pas confirmée : l'écart est donné pour information." },
+              { label: "Non mesurables", value: an.non_mesurables, color: FT.orange, explication: "Aucun relevé réel de fin : la conso est estimée, l'écart ne mesure rien." },
+              { label: "Non calculables", value: an.non_calculables, color: "#CBD5E1", explication: "Aucun stock utilisable ou conso non estimable : donnée à compléter." },
+            ]} />
+            <div style={{ fontSize: 12, color: FT.textSub, marginTop: 8 }}>Période d'analyse, pour information : la certification se fait sur un mois entier.</div>
+          </> : (<>
             <Anneau centre={tauxCert == null ? "n.d." : `${tauxCert} %`} sousCentre="certifiés" segments={[
               { label: "Certifiés", value: c.cert.certifies ?? 0, color: FT.green, explication: "La variation de stock mesurée est proche de la conso théorique (écart dans le seuil) : le chiffre du site est fiable et peut être envoyé." },
               { label: "En écart", value: c.cert.non_certifies.ecart, color: FT.red, explication: "Le stock mesuré s'écarte trop de la conso théorique : à qualifier par le Fuel Manager (GE à l'arrêt, passage sur Grid, relevé faux ou vol) puis à valider par l'Energy Desk." },
               { label: "Variations négatives", value: c.cert.non_certifies.variation_negative, color: FT.orange, explication: "Le stock a monté sans livraison enregistrée : une livraison manque probablement dans ENOC, ou un relevé est faux. Le site ne peut pas être calculé tant que ce n'est pas corrigé." },
               { label: c.cert.par_statut ? "Non certifiables ou période ouverte" : "Non calculables", value: c.cert.non_calculables.total, color: "#CBD5E1", explication: c.cert.par_statut ? "Aucun relevé réel ne ferme encore la période, ou une borne est estimée ou non confirmée : la conso est estimée et ne peut pas être certifiée." : `Il manque une donnée pour comparer : ${N(c.cert.non_calculables.sans_theorique)} site(s) sans conso théorique (heures de marche ou puissance GE absentes) et ${N(c.cert.non_calculables.sans_variation)} sans variation de stock (relevé de début ou de fin manquant).` },
             ]} />
-          )}
+            {testLib && <div style={{ fontSize: 12, color: FT.textSub, marginTop: 8 }}>{testLib}</div>}
+          </>)}
         </div>
         <div className="ft-carte" style={carte}>
           <Titre sous="Stock actuel des cuves" action={<Ouvrir onClick={d.ouvrir("STOCK")}>Suivi Stock →</Ouvrir>}>Stock des cuves</Titre>
@@ -350,8 +363,8 @@ function TableauDeBord({ d }: { d: Donnees }) {
         <div className="ft-carte" style={carte}>
           <Titre sous="Les actions du mois et l'écran où les traiter">À faire</Titre>
           <AFaire vide="Rien à traiter." actions={[
-            { n: c.cert?.non_certifies.variation_negative ?? null, texte: "Corriger les variations négatives : livraison manquante dans ENOC ou relevé faux", ton: FT.orange, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
-            { n: c.cert?.non_certifies.ecart ?? null, texte: "Qualifier puis valider les sites en écart : GE à l'arrêt, passage sur Grid, relevé faux ou vol", ton: FT.red, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
+            { n: c.negatifs, texte: "Corriger les variations négatives : livraison manquante dans ENOC ou relevé faux", ton: FT.orange, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
+            { n: an ? an.hors_seuil : c.cert?.non_certifies.ecart ?? null, texte: an ? "Regarder les écarts hors seuil de la période : relevé faux, livraison manquante, passage sur Grid ou vol" : "Qualifier puis valider les sites en écart : GE à l'arrêt, passage sur Grid, relevé faux ou vol", ton: FT.red, ecran: "Suivi Conso", onOpen: d.ouvrir("CONSOMMATION") },
             { n: c.stockK?.sites_stock_critique ?? null, texte: "Réapprovisionner les cuves en stock critique", ton: FT.red, ecran: "Suivi Stock", onOpen: d.ouvrir("STOCK") },
             { n: c.cmd?.bloquants ?? null, texte: "Justifier les lignes de commande bloquantes", ton: FT.orange, ecran: "Commande", onOpen: d.ouvrir("COMMANDE") },
             { n: s?.sites_releve_en_retard ?? null, texte: "Faire un relevé de jauge (photo) sur les sites en retard", ton: FT.orange, ecran: "Suivi Stock", onOpen: d.ouvrir("STOCK") },

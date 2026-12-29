@@ -326,7 +326,7 @@ export function ConfigurationSheet() {
           </div>
         )}
 
-        {q.data && lots.length === 0 && pending.length === 0 && (
+        {q.data && !q.data.cloture_demarrage && lots.length === 0 && pending.length === 0 && (
           <EmptyState icon={<FileUp size={20} />} title="Aucun fichier importé" subtitle="Le premier fichier envoyé apparaîtra ici." />
         )}
 

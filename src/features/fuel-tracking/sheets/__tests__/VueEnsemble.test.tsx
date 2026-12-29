@@ -45,6 +45,23 @@ describe("Vue d'ensemble (refonte Suivis Consommations)", () => {
     fireEvent.click(screen.getByText("Non certifiés · écart hors seuil"));
     expect(onDrill).toHaveBeenCalledWith("ecart");
   });
+  it("P1-1, novembre : la clôture reçue par la Finance, et le calcul d'EnerTrack à part, avec son nom", () => {
+    const i = (cle: string, o: Partial<VueEnsembleData["indicateurs"][number]>) => ({ cle, libelle: cle, valeur: 123054, unite: "L", definition: "", historique: [], ...o });
+    render(<VueEnsemble data={{ ...data, bilan: { ...data.bilan, calcul_test_libelle: "Calcul EnerTrack (test)" },
+      indicateurs: [i("conso", { origine: "cloture", calcul_test_l: 150000, calcul_test_libelle: "Calcul EnerTrack (test)" }), i("theo", { valeur: 99, origine: "calcul_test", calcul_test_libelle: "Calcul EnerTrack (test)" })] }} />);
+    const conso = screen.getByText("conso").parentElement!.textContent!;
+    expect(conso).toMatch(/123\s054 Lclôture reçue par la FinanceCalcul EnerTrack \(test\) : 150\s000 L/);
+    expect(screen.getByText("theo").parentElement!.textContent).toMatch(/99 LCalcul EnerTrack \(test\)$/);
+    expect(screen.getByRole("region", { name: "Bilan matière de la période" }).textContent).toContain("Calcul EnerTrack (test)");
+  });
+  it("A1 : une période d'analyse n'écrit jamais « certifié »", () => {
+    const { container } = render(<VueEnsemble data={{ ...data, periode: ["2026-12-01", "2026-12-09"],
+      cloture: [{ cle: "validation", libelle: "Validation Energy Desk", detail: "période intermédiaire : pas de certification", etat: "en_cours" }],
+      certification: { ...data.certification, type: "ANALYSE", certifies: null, pct_certifies: null, motif: "période intermédiaire : bilans d'analyse, sans certification (§ 5.2). Choisir un mois entier pour la certification.",
+        analyse: { mesurables: 32, dans_seuil: 20, hors_seuil: 12, non_mesurables: 4, non_calculables: 3, non_certifiables: 2 } } }} />);
+    expect(container.textContent).not.toMatch(/certifiée?s?(?![a-z])/i);
+    expect(container.textContent).toContain("dans le seuil sur 32 écart(s) mesurable(s)");
+  });
   it("étapes de clôture (fenêtre Processus)", () => {
     render(<EtapesCloture data={data} />);
     expect(screen.getByRole("list", { name: "Clôture de nov. 2026" })).toBeTruthy();

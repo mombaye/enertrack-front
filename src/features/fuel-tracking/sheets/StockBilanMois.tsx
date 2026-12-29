@@ -13,6 +13,8 @@ import { fmtDateTime, tdStyle, thStyle } from "./stockRegistryUi";
 
 const L = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v).toLocaleString("fr-FR")} L`);
 
+const jm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
 function moisPrecedent(): { debut: string; fin: string } {
   const d = new Date();
   const a = new Date(d.getFullYear(), d.getMonth() - 1, 1);
@@ -30,6 +32,7 @@ export function BilanMoisCard() {
     ["Stock début", t.stock_debut_l], ["+ Livré (EYDON + cartes)", t.livre_l], ["± Transferts (ajouts − retraits)", t.transferts_l],
     ["− Stock fin", t.stock_fin_l], ["= Sorties de cuve", t.sorties_cuve_l, "bold"],
     ["Conso retenue", t.conso_retenue_l], ["+ Pertes qualifiées (vol, vidange)", t.pertes_qualifiees_l],
+    ...(Math.abs(t.regularisations_l ?? 0) >= 0.5 ? [["dont régularisations d'un mois déjà envoyé, hors de l'écart", t.regularisations_l] as [string, number | undefined]] : []),
   ] : [];
   return (
     <Card padded={false} style={{ padding: 18 }}>
@@ -51,7 +54,7 @@ export function BilanMoisCard() {
                   <tr key={lib}><td style={{ ...tdStyle, fontWeight: b ? 800 : 500 }}>{lib}</td><td style={{ ...tdStyle, textAlign: "right", fontWeight: b ? 800 : 500, fontVariantNumeric: "tabular-nums" }}>{L(v)}</td></tr>
                 ))}
                 <tr><td style={tdStyle}>Conso théorique (CPH), sur {d.perimetre.avec_conso_theorique.toLocaleString("fr-FR")} site(s)</td><td style={{ ...tdStyle, textAlign: "right" }}>{L(t.conso_theorique_l)}</td></tr>
-                <tr><td style={{ ...tdStyle, fontWeight: 800 }}>Écart non expliqué (conso retenue − théorique)</td><td style={{ ...tdStyle, textAlign: "right", fontWeight: 800 }}>{L(t.ecart_non_explique_l)}</td></tr>
+                <tr><td style={{ ...tdStyle, fontWeight: 800 }}>{Math.abs(t.regularisations_l ?? 0) >= 0.5 ? "Écart non expliqué (conso retenue − régularisations − théorique)" : "Écart non expliqué (conso retenue − théorique)"}</td><td style={{ ...tdStyle, textAlign: "right", fontWeight: 800 }}>{L(t.ecart_non_explique_l)}</td></tr>
               </tbody>
             </table>
             <div role="status" style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", padding: "8px 12px", borderRadius: 10,
@@ -67,7 +70,7 @@ export function BilanMoisCard() {
                 <ul style={{ margin: "4px 0 0 18px" }}>{Object.entries(d.perimetre.motifs_hors_bilan).map(([m, n]) => <li key={m}>{m} : {n.toLocaleString("fr-FR")}</li>)}</ul>
               </div>
             )}
-            <div><b>{(d.tickets?.total ?? 0).toLocaleString("fr-FR")} écart(s) non expliqué(s)</b> au-delà du seuil de la règle unique (statut « non certifié »), un par site :</div>
+            <div><b>{(d.tickets?.total ?? 0).toLocaleString("fr-FR")} écart(s) non expliqué(s)</b> au-delà du seuil de la règle unique ({d.analyse ? "période d'analyse, sans certification" : "statut « non certifié »"}), un par site :</div>
             {d.tickets && d.tickets.lignes.length > 0 && (
               <div style={{ overflow: "auto", maxHeight: 280, border: `1px solid ${FT.border}`, borderRadius: 10 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
@@ -78,8 +81,14 @@ export function BilanMoisCard() {
                       <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.sorties_cuve_l)}</td>
                       <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.conso_retenue_l)}</td>
                       <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.conso_theorique_l)}</td>
-                      <td style={{ ...tdStyle, textAlign: "right", fontWeight: 800 }}>{L(x.ecart_non_explique_l)}</td>
-                      <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.seuil_l)}</td>
+                      {x.bilan_terrain ? <>
+                        <td style={{ ...tdStyle, textAlign: "right", fontWeight: 800 }}>{L(x.bilan_terrain.ecart_l)}<div style={{ fontSize: 11, fontWeight: 400, color: FT.textSub }}>
+                          bilan terrain du {jm(x.bilan_terrain.debut)} au {jm(x.bilan_terrain.fin)} ; part du mois : {L(x.ecart_non_explique_l)}</div></td>
+                        <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.bilan_terrain.seuil_l)}</td>
+                      </> : <>
+                        <td style={{ ...tdStyle, textAlign: "right", fontWeight: 800 }}>{L(x.ecart_non_explique_l)}</td>
+                        <td style={{ ...tdStyle, textAlign: "right" }}>{L(x.seuil_l)}</td>
+                      </>}
                     </tr>
                   ))}</tbody>
                 </table>

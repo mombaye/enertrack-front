@@ -4,9 +4,9 @@
 import { useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commenterRegularisation, comparerClotureExcel, deciderBilanTerrain, telechargerComparaison, getBilansTerrain, getChaineComptable, recalculerChaineComptable, telechargerRelance,
-  type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance } from "@/services/fuelTracking";
+  type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance, type VueEnsembleData } from "@/services/fuelTracking";
 import { FT } from "../theme";
-import { card, fr } from "./SuivisConsoVues";
+import { card, fr, signe } from "./SuivisConsoVues";
 import { DeclarationsCloturePanel, DetailSitesPanel } from "./CloturePanneaux";
 
 const th: CSSProperties = { textAlign: "left", fontSize: 11, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", padding: "6px 8px", borderBottom: `1px solid ${FT.border}`, whiteSpace: "nowrap" };
@@ -34,7 +34,8 @@ function Controle({ label, c, detail }: { label: string; c: ChaineControle; deta
 
 const listeSites = (c: ChaineControle) => (c.nb ? `${c.nb.toLocaleString("fr-FR")} site(s) : ${(c.sites ?? []).slice(0, 12).join(", ")}${c.nb > 12 ? "…" : ""}` : "aucun site");
 
-export function ChaineComptablePanel({ mois }: { mois: string | null }) {
+/** `perimetre` : périmètre commun de la période (vue d'ensemble), pour afficher le même total de sites que les autres vues. */
+export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null; perimetre?: VueEnsembleData["perimetre"] }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["fuel-chaine", mois], queryFn: () => getChaineComptable(mois as string), enabled: !!mois, staleTime: 30_000, retry: false });
   const [msg, setMsg] = useState<string | null>(null);
@@ -58,6 +59,9 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
       ["Régularisation N−1", t.regularisation_cloture_l], ["Régul. livraisons", t.regularisation_livraisons_l ?? null], ["Écart d'inventaire", t.ecart_inventaire_l ?? null],
       ["Conso déclarée", t.conso_declaree_l], ["Stock au dernier jour", t.stock_fin_l]];
   const vide = d.sites === 0;
+  // Un seul total de sites sur tous les écrans ; avec un filtre, le périmètre de l'écran est plus petit que la chaîne : on garde alors celui de la chaîne
+  const sitesBilan = d.certification.sites;
+  const commun = perimetre && perimetre.sites >= sitesBilan ? perimetre.sites : null;
   return (
     <section aria-label="Chaîne comptable du mois" style={{ ...card, display: "grid", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -107,7 +111,7 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
           </div>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
             <div style={{ background: FT.blueL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-              <b>Certification (compteur unique)</b> : {d.certification.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s) sur {d.certification.sites.toLocaleString("fr-FR")}.
+              <b>Certification (compteur unique)</b> : {d.certification.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s) sur {(commun ?? sitesBilan).toLocaleString("fr-FR")}{commun ? `, dont ${sitesBilan.toLocaleString("fr-FR")} avec un bilan terrain ce mois-ci` : ""}.
               <div style={{ color: FT.textMid, marginTop: 4 }}>{Object.entries(d.certification.bilans).map(([s, n]) => `${s.replace(/_/g, " ").toLowerCase()} : ${n}`).join(" · ") || "aucun bilan"}</div>
             </div>
             <div style={{ background: FT.orangeL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
@@ -134,6 +138,18 @@ export function ChaineComptablePanel({ mois }: { mois: string | null }) {
   );
 }
 
+/** Ce qui rend le commentaire obligatoire : chaque régularisation de plus de 50 L du site, avec son montant et sa raison. */
+const SEUIL_COMMENTAIRE_L = 50;
+const detailRegul = (x: ChaineLigne): Array<[string, number, string]> => {
+  const tout: Array<[string, number | null | undefined, string]> = [
+    ["Clôture précédente", x.regularisation_cloture_l, x.motif_regularisation ?? "motif n.d."],
+    ["Perte régularisée", x.pertes_regularisees_l, "vol, vidange ou fuite d'un mois déjà envoyé, validé depuis"],
+    ["Livraison régularisée", x.regularisation_livraisons_l, "livraison d'un mois déjà envoyé, corrigée depuis"]];
+  const v = tout.filter((l): l is [string, number, string] => l[1] != null);
+  const gros = v.filter((l) => Math.abs(l[1]) > SEUIL_COMMENTAIRE_L);
+  return gros.length ? gros : v.slice(0, 1);
+};
+
 function Regularisations({ mois, lignes, gele, peut }: { mois: string; lignes: ChaineLigne[]; gele: boolean; peut: boolean }) {
   const qc = useQueryClient();
   const [texte, setTexte] = useState<Record<string, string>>({});
@@ -154,8 +170,8 @@ function Regularisations({ mois, lignes, gele, peut }: { mois: string; lignes: C
             {lignes.map((x) => (
               <tr key={x.site_id}>
                 <td style={td}><b>{x.site_id}</b><div style={{ color: FT.textSub, fontSize: 11.5 }}>{x.site_name}</div></td>
-                <td style={num}>{fr(x.regularisation_cloture_l)}</td>
-                <td style={{ ...td, fontSize: 12 }}>{x.motif_regularisation ?? "n.d."}</td>
+                <td style={num}>{detailRegul(x).map(([l, v]) => <div key={l}>{fr(v)}</div>)}{!detailRegul(x).length && "n.d."}</td>
+                <td style={{ ...td, fontSize: 12 }}>{detailRegul(x).map(([l, , m]) => <div key={l}><b>{l}</b> : {m}</div>)}{!detailRegul(x).length && "n.d."}</td>
                 <td style={td}>
                   {gele || !peut ? (x.commentaire_regularisation || <span style={{ color: FT.red }}>manquant</span>) : (
                     <div style={{ display: "flex", gap: 6 }}>
@@ -210,7 +226,7 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
         <div style={{ overflowX: "auto", maxHeight: 380 }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th style={th}>Site</th><th style={th}>Période</th><th style={{ ...th, textAlign: "right" }}>Variation retenue</th>
-              <th style={{ ...th, textAlign: "right" }}>Théorique</th><th style={{ ...th, textAlign: "right" }}>Écart / seuil</th><th style={th}>Statut</th><th style={th}>Décision</th></tr></thead>
+              <th style={{ ...th, textAlign: "right" }}>Théorique</th><th style={{ ...th, textAlign: "right" }}>Écart (théorique − conso) / seuil</th><th style={th}>Statut</th><th style={th}>Décision</th></tr></thead>
             <tbody>
               {d.bilans.map((b) => (
                 <tr key={b.id}>
@@ -218,7 +234,7 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{b.debut.jour} → {b.fin?.jour ?? "ouvert"}</td>
                   <td style={num}>{fr(b.variation_retenue_l)}</td>
                   <td style={num}>{fr(b.conso_theorique_l)}</td>
-                  <td style={num}>{fr(b.ecart_l)} / {fr(b.seuil_l)}</td>
+                  <td style={num}>{signe(b.ecart_l == null ? null : -b.ecart_l)} / {fr(b.seuil_l)}</td>
                   <td style={td}>{b.libelle}{b.qualification ? <div style={{ fontSize: 11.5, color: FT.textMid }}>Qualifié : {b.qualification.libelle}{b.qualification.litres != null ? `, ${fr(b.qualification.litres)}` : ""}</div> : null}
                     {b.decision_motif ? <div style={{ fontSize: 11.5, color: FT.textSub }}>{b.decision_motif} ({b.decision_par ?? "n.d."})</div> : null}</td>
                   <td style={td}>

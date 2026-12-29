@@ -23,6 +23,10 @@ const TON: Record<string, string> = { vol_probable_l: FT.red };
 
 function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
   const sub: string[] = [];
+  // P1-1 : mois clôturé, le chiffre reçu par la Finance est affiché ; le calcul d'EnerTrack est dit à part, avec son nom
+  if (i.origine === "cloture") sub.push("clôture reçue par la Finance");
+  if (i.origine === "calcul_test") sub.push(i.calcul_test_libelle ?? "Calcul EnerTrack (test)");
+  if (i.calcul_test_l != null) sub.push(`${i.calcul_test_libelle ?? "Calcul EnerTrack (test)"} : ${nf(i.calcul_test_l)}`);
   if (i.ecart_mois_precedent != null) sub.push(`${i.ecart_mois_precedent > 0 ? "+" : "−"}${nf(Math.abs(i.ecart_mois_precedent))} vs mois précédent`);
   if (i.sites != null) sub.push(`${i.sites.toLocaleString("fr-FR")} sites`);
   if (i.ecart_l != null) sub.push(`écart ${nf(i.ecart_l)}`);
@@ -53,6 +57,8 @@ export function Evolution({ data, nbMois = 6 }: { data: VueEnsembleData; nbMois?
   const debut = Math.max(0, tous.length - nbMois);   // derniers mois seulement (Dashboard : 3)
   const mois = tous.slice(debut);
   if (!series.length || !mois.length) return null;
+  // seules les barres marquées par l'API sont un calcul de test : les autres barres du même mois peuvent être celles de la clôture
+  const test = mois.map((m, k) => ({ m, noms: series.filter(([cle]) => parCle[cle].historique[debut + k]?.origine === "calcul_test").map(([, nom]) => nom) })).filter((x) => x.noms.length);
   const lignes = mois.map((m, k) => ({ mois: moisLib(m), ...Object.fromEntries(series.map(([cle]) => [cle, parCle[cle].historique[debut + k]?.valeur ?? null])) }));
   return (
     <section aria-label={`Évolution sur ${nbMois} mois`} style={card}>
@@ -70,6 +76,7 @@ export function Evolution({ data, nbMois = 6 }: { data: VueEnsembleData; nbMois?
           </BarChart>
         </ResponsiveContainer>
       </div>
+      {test.length > 0 && <div role="note" style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>{test.map((x) => (x.noms.length === series.length ? moisLib(x.m) : `${moisLib(x.m)}, ${x.noms.join(" et ").toLowerCase()}`)).join(" ; ")} : calcul EnerTrack (test), pas un chiffre de la clôture reçue par la Finance.</div>}
     </section>
   );
 }
@@ -153,12 +160,17 @@ export function Perimetre({ p }: { p: NonNullable<VueEnsembleData["perimetre"]> 
   );
 }
 
+/** Sites en variation négative. Moteur unique : leur conso est n.d., ils sont donc comptés dans la qualité des données. */
+export const variationsNegatives = (d: VueEnsembleData | null | undefined): number | null => (!d ? null
+  : (d.certification.type ? d.qualite?.find((q) => q.drill === "negatives")?.sites : undefined) ?? d.certification.non_certifies.variation_negative);
+
 export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsembleData | null | undefined; onDrill?: (cle: "cert" | "ecart" | "neg" | "ncalc" | "vole") => void; onCertification?: () => void }) {
   if (!data) return <div role="status" style={{ ...card, fontSize: 12.5, color: FT.textSub }}>Vue d'ensemble en cours de calcul…</div>;
   const c = data.certification;
   const pct = c.pct_certifies ?? 0;
   const an = c.certifies == null ? c.analyse : undefined;      // A1 : période d'analyse, jamais présentée comme certifiée
   const maxBilan = Math.max(1, ...data.bilan.lignes.filter((l) => !l.controle).map((l) => Math.abs(l.valeur ?? 0)));
+  const nNeg = variationsNegatives(data) ?? 0;
   const ligneCert = (lib: string, n: number | null, color: string, cle?: "cert" | "ecart" | "neg" | "ncalc") => (
     <button key={lib} type="button" disabled={!cle || !onDrill} onClick={cle && onDrill ? () => onDrill(cle) : undefined}
       style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, width: "100%", padding: "7px 0", border: "none",
@@ -195,6 +207,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
             <span style={{ fontSize: 28, fontWeight: 700, color: FT.text }}>{an ? an.dans_seuil.toLocaleString("fr-FR") : c.pct_certifies == null ? "n.d." : `${pct} %`}</span>
             <span style={{ fontSize: 12.5, color: FT.textSub }}>{an ? `dans le seuil sur ${(an.dans_seuil + an.hors_seuil).toLocaleString("fr-FR")} écart(s) mesurable(s)` : "certifiés"}</span>
           </div>
+          {data.bilan.calcul_test_libelle && !an && <div role="note" style={{ fontSize: 12, color: FT.textMid, marginBottom: 6 }}>{data.bilan.calcul_test_libelle}</div>}
           {c.certifies == null && c.motif && <div role="note" style={{ fontSize: 12, color: FT.textMid, marginBottom: 6 }}>{c.motif}</div>}
           <div aria-hidden style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: "#EEF1F5", marginBottom: 8 }}>
             {(an ? [[an.dans_seuil, FT.green], [an.hors_seuil, FT.red], [an.non_certifiables ?? 0, "#93A8D6"], [an.non_mesurables, FT.orange], [an.non_calculables, "#C9D1DD"]]
@@ -206,7 +219,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
             {ligneCert("Écart dans le seuil", an.dans_seuil, FT.green)}
             {ligneCert("Écart hors seuil", an.hors_seuil, FT.red)}
             {ligneCert("Non certifiable · relevé estimé ou livraison non confirmée", an.non_certifiables ?? 0, "#93A8D6")}
-            {ligneCert("Non mesurable · fin estimée, conso = théorique", an.non_mesurables, FT.orange)}
+            {ligneCert("Non mesurable · fin estimée, sans relevé réel", an.non_mesurables, FT.orange)}
             {ligneCert("Non calculables", an.non_calculables, "#C9D1DD")}
           </> : <>
           {ligneCert("Certifiés automatiquement", c.certifies, FT.green, "cert")}
@@ -223,6 +236,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
             <div style={titre}>Bilan matière de la période<ChaineBadge chaine={data.bilan.chaine} /></div>
             <span style={{ fontSize: 12, color: FT.textSub }}>litres{data.bilan.sites_calcules != null ? ` · ${data.bilan.sites_calcules.toLocaleString("fr-FR")} sites calculés` : data.bilan.sites_ge != null ? ` · ${data.bilan.sites_ge.toLocaleString("fr-FR")} sites avec GE` : ""}</span>
           </div>
+          {data.bilan.calcul_test_libelle && <div role="note" style={{ fontSize: 12, color: FT.orange, fontWeight: 700, marginBottom: 6 }}>{data.bilan.calcul_test_libelle}</div>}
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
             <tbody>
               {data.bilan.lignes.map((l) => (
@@ -261,10 +275,10 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
               </div>}
             </div>
           ))}
-          {c.non_certifies.variation_negative > 0 && onDrill && (
+          {nNeg > 0 && onDrill && (
             <button type="button" onClick={() => onDrill("neg")}
               style={{ marginTop: 8, border: "none", background: "none", padding: 0, color: FT.blue, fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>
-              {c.non_certifies.variation_negative.toLocaleString("fr-FR")} variations négatives à corriger
+              {nNeg.toLocaleString("fr-FR")} {nNeg > 1 ? "variations négatives" : "variation négative"} à corriger
             </button>
           )}
         </section>

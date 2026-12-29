@@ -1,11 +1,11 @@
 // Addendum v1.2.1 § 5 (lot S6) : toute période sélectionnée. Plusieurs mois pleins → addition des mois de la chaîne comptable,
 // sans recalcul (mois non envoyé = PROVISOIRE) + bilans terrain qui touchent la période ; autre période → bilan d'analyse par
-// site, jamais certifié ni exporté. Aucun calcul ici : tout vient de l'API ; valeur absente = « n.d. ».
+// site, sans certification et jamais exporté. Aucun calcul ici : tout vient de l'API ; valeur absente = « n.d. ».
 import { Fragment, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getChainesPeriode } from "@/services/fuelTracking";
+import { getChainesPeriode, type VueEnsembleData } from "@/services/fuelTracking";
 import { FT } from "../theme";
-import { card, fr } from "./SuivisConsoVues";
+import { card, fr, signe } from "./SuivisConsoVues";
 import { ChaineBadge } from "./ChaineBadge";
 import { Mouvements, petit } from "./CloturePanneaux";
 
@@ -19,9 +19,13 @@ const tuile = (l: string, v: string, sub?: string) => (
     {sub && <div style={{ fontSize: 11, color: FT.textSub }}>{sub}</div>}
   </div>
 );
+const CONFIANCES: Record<string, string> = { HAUTE: "haute", MOYENNE: "moyenne", FAIBLE: "faible", TRES_FAIBLE: "très faible" };
+const confiance = (c: string | null | undefined) => (c ? ` · confiance ${CONFIANCES[c] ?? c.toLowerCase()}` : "");
+const nb = (n: number) => n.toLocaleString("fr-FR");
 const jj = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
-export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin?: string | null }) {
+/** `perimetre` : périmètre commun de la période (vue d'ensemble) : même total de sites et mêmes exclusions que les autres vues. */
+export function ChainesPeriodePanel({ debut, fin, perimetre }: { debut?: string | null; fin?: string | null; perimetre?: VueEnsembleData["perimetre"] }) {
   const [page, setPage] = useState(1);
   const [site, setSite] = useState<string | null>(null);
   const d1 = debut?.slice(0, 10), d2 = fin?.slice(0, 10);
@@ -31,6 +35,9 @@ export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin
   if (q.isLoading) return <div style={card}><div style={{ fontSize: 12.5, color: FT.textSub }}>Chaînes de stock sur la période : chargement…</div></div>;
   if (q.isError || !q.data) return <div style={card}><div style={{ fontSize: 12.5, color: FT.red }}>Chaînes de stock sur la période indisponibles.</div></div>;
   const d = q.data;
+  // Avec un filtre, le périmètre de l'écran est plus petit que la chaîne : on garde alors les compteurs du calcul
+  const commun = d.type === "ANALYSE" && perimetre && perimetre.calcules >= (d.compteurs?.analyses ?? 0) ? perimetre : null;
+  const dejaNonCalcules = commun?.exclus.filter((x) => x.motif.startsWith("sans cuve")).reduce((s, x) => s + x.sites, 0) ?? 0;
   if (d.type === "MOIS") return null;   // un mois plein : panneau « Chaîne comptable du mois »
   const titre = d.type === "MOIS_MULTIPLES" ? "Plusieurs mois pleins : addition des mois, sans recalcul" : "Période intermédiaire : bilan d'analyse";
   return (
@@ -74,9 +81,11 @@ export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin
         <>
           {d.compteurs && (
             <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+              {commun && tuile("Périmètre de la période", `${nb(commun.sites)} sites`, `dont ${nb(commun.calcules)} calculés, comme dans les autres vues`)}
               {tuile("Bilans d'analyse", d.compteurs.analyses.toLocaleString("fr-FR"), `dont ${(d.compteurs.estimes ?? 0).toLocaleString("fr-FR")} estimés, sans relevé de fin`)}
-              {tuile("Non calculables", d.compteurs.non_calculables.toLocaleString("fr-FR"), Object.entries(d.compteurs.motifs ?? {}).map(([m, n]) => `${n} : ${m}`).join(" · ") || undefined)}
-              {tuile("Sans cuve", d.compteurs.sans_cuve.toLocaleString("fr-FR"), "aucun bilan")}
+              {commun ? tuile("Non calculés", nb(commun.sites - commun.calcules), commun.exclus.map((x) => `${nb(x.sites)} : ${x.motif}`).join(" · ") || undefined)
+                : tuile("Non calculables", d.compteurs.non_calculables.toLocaleString("fr-FR"), Object.entries(d.compteurs.motifs ?? {}).map(([m, n]) => `${n} : ${m}`).join(" · ") || undefined)}
+              {tuile("Sans cuve", d.compteurs.sans_cuve.toLocaleString("fr-FR"), `tous les sites sans cuve du parc${dejaNonCalcules ? `, dont ${nb(dejaNonCalcules)} déjà dans les non calculés` : ""}`)}
               {d.totaux && tuile("Conso de la période", fr(d.totaux.conso_l ?? null), `mesurée ${fr(d.totaux.conso_mesuree_l ?? null)} · estimée ${fr(d.totaux.conso_estimee_l ?? null)}`)}
               {d.totaux && tuile("Conso théorique", fr(d.totaux.conso_theorique_l ?? null))}
             </div>
@@ -85,7 +94,7 @@ export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr><th style={th}>Site</th><th style={th}>Début</th><th style={th}>Fin</th><th style={{ ...th, textAlign: "right" }}>Entrées</th>
                 <th style={{ ...th, textAlign: "right" }}>Conso (analyse)</th><th style={{ ...th, textAlign: "right" }}>Théorique</th>
-                <th style={{ ...th, textAlign: "right" }}>Écart</th><th style={th} /></tr></thead>
+                <th style={{ ...th, textAlign: "right" }}>Écart (théorique − conso)</th><th style={th} /></tr></thead>
               <tbody>
                 {(d.lignes ?? []).map((x) => (
                   <Fragment key={x.site_id}>
@@ -93,10 +102,12 @@ export function ChainesPeriodePanel({ debut, fin }: { debut?: string | null; fin
                     <td style={td}><b>{x.site_id}</b><div style={{ fontSize: 11.5, color: FT.textSub }}>{x.site_name}</div></td>
                     {x.debut && x.fin ? (
                       <>
-                        <td style={td} title={x.debut.phrase}>{fr(x.debut.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.debut.libelle} · {x.debut.borne}</div></td>
-                        <td style={td} title={x.fin.phrase}>{fr(x.fin.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.fin.libelle}</div></td>
-                        <td style={num}>{fr(x.entrees_l ?? null)}</td><td style={num}>{fr(x.conso_l ?? null)}</td><td style={num}>{fr(x.conso_theorique_l ?? null)}</td>
-                        <td style={num}>{x.mesurable ? fr(x.ecart_l ?? null) : "non mesurable"}<div style={{ fontSize: 11, color: x.ecart_libelle === "hors seuil" ? FT.red : FT.textSub }}>{x.mesurable ? x.ecart_libelle : x.conso_estimee ? "conso estimée = théorique" : ""}</div></td>
+                        <td style={td} title={x.debut.phrase}>{fr(x.debut.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.debut.libelle} · {x.debut.borne}{confiance(x.debut.confiance)}</div></td>
+                        <td style={td} title={x.fin.phrase}>{fr(x.fin.stock_l)}<div style={{ fontSize: 11, color: FT.textSub }}>{x.fin.libelle}{confiance(x.fin.confiance)}</div></td>
+                        <td style={num}>{fr(x.entrees_l ?? null)}</td>
+                        <td style={x.conso_l == null ? td : num}>{x.conso_l == null ? <><b>NON CALCULABLE</b><div style={{ fontSize: 11, color: FT.textSub }}>{x.motif ?? "motif n.d."}</div></> : fr(x.conso_l)}</td>
+                        <td style={num}>{fr(x.conso_theorique_l ?? null)}</td>
+                        <td style={num}>{x.mesurable ? signe(x.ecart_l == null ? null : -x.ecart_l) : x.conso_l == null ? "n.d." : "non mesurable"}<div style={{ fontSize: 11, color: x.ecart_libelle === "hors seuil" ? FT.red : FT.textSub }}>{x.mesurable ? x.ecart_libelle : x.conso_estimee ? (x.cuve_vide ? "conso limitée au stock disponible (cuve vide probable)" : "conso estimée") : ""}</div></td>
                         <td style={td}><button type="button" aria-expanded={site === x.site_id} onClick={() => setSite(site === x.site_id ? null : x.site_id)} style={petit()}>{site === x.site_id ? "Fermer" : "Mouvements"}</button></td>
                       </>
                     ) : <td style={{ ...td, color: FT.textSub }} colSpan={7}>{x.libelle ?? x.statut} : {x.motif ?? "n.d."}</td>}
