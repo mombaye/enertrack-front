@@ -29,7 +29,7 @@ export function SourcesFuelPanel() {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <div role="status" style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: d.closing.manquants.length ? FT.orangeL : FT.greenL }}>
               <b>Clôtures attendues :</b>{" "}
-              {Object.entries(d.closing.mois).map(([m, f]) => <span key={m} style={{ marginRight: 10 }}>{moisLib(m)} {f ? "✓" : "— à importer"}</span>)}
+              {Object.entries(d.closing.mois).map(([m, f]) => <span key={m} style={{ marginRight: 10 }}>{moisLib(m)} {d.closing.enertrack?.[m] ? `— ${d.closing.enertrack[m].libelle}` : f ? "✓" : "— à importer"}</span>)}
             </div>
             <div style={{ flex: "1 1 320px", padding: 10, borderRadius: 10, fontSize: 12.5, background: FT.cardAlt }}>
               <b>Couverture ENOC</b> (relevé de moins de {cov.releve_max_j} j) : {cov.pct == null ? "n.d." : `${cov.pct.toLocaleString("fr-FR")} %`} —

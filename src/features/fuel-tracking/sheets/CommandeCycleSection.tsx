@@ -10,7 +10,7 @@ import { FUSIONS } from "@/layouts/fusions";
 import { AlertTriangle, CheckCircle2, Circle, Download, FileSpreadsheet, ListChecks, Loader2, MapPin, ShoppingCart, Table2, Truck } from "lucide-react";
 import {
   calculerCommandeCycle, cloturerCommande, gelerCommande, getCommandeCycle, saisirCommandeLigne, telechargerBonCommande, validerOpsCommande,
-  type CommandeCycle, type CommandeLigne, type FuelConsommationSources,
+  type CommandeControle, type CommandeCycle, type CommandeLigne, type FuelConsommationSources,
 } from "@/services/fuelTracking";
 import { EmptyState, ErrorState, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
@@ -21,6 +21,7 @@ const L = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v
 const LJ = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} L/j`);
 const petit = { fontSize: 11, color: FT.textSub } as const;
 const err = (e: unknown) => (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? "Erreur inconnue";
+const controlesRefuses = (e: unknown) => (e as { response?: { data?: { controles?: CommandeControle[] } } })?.response?.data?.controles ?? [];
 const moisCourant = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const STATUTS: Record<string, string> = { CALCULE: "Calculé", RELEVE_REQUIS: "Relevé requis", ABERRANT: "Aberrant", SANS_HISTORIQUE: "Sans historique" };
 const btn = (primary = false) => ({ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 8, cursor: "pointer",
@@ -30,8 +31,10 @@ function Ligne({ x, peut, gelee, onDone }: { x: CommandeLigne; peut: boolean; ge
   const [q, setQ] = useState(x.quantite_validee_l == null ? "" : String(x.quantite_validee_l));
   const [j, setJ] = useState(x.justification ?? "");
   const [msg, setMsg] = useState<string | null>(null);
+  // Refus : rien n'est enregistré en base. La saisie reste à l'écran et le champ justification s'ouvre, même si la ligne n'avait aucun contrôle.
+  const [refus, setRefus] = useState<CommandeControle[]>([]);
   const m = useMutation({ mutationFn: () => saisirCommandeLigne(x.id, { quantite_l: q, justification: j }),
-    onSuccess: () => { setMsg("Enregistré."); onDone(); }, onError: (e) => setMsg(err(e)) });
+    onSuccess: () => { setRefus([]); setMsg("Enregistré."); onDone(); }, onError: (e) => { setRefus(controlesRefuses(e)); setMsg(`Non enregistré. ${err(e)}`); } });
   const td = { padding: "6px 8px", borderTop: `1px solid ${FT.border}`, fontSize: 12.5, verticalAlign: "top" as const };
   const num = { ...td, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const };
   return (
@@ -39,8 +42,10 @@ function Ligne({ x, peut, gelee, onDone }: { x: CommandeLigne; peut: boolean; ge
       <td style={td}><b>{x.site_id}</b>{x.site_name ? <div style={petit}>{x.site_name}</div> : null}
         {x.typologie ? <div style={petit}>{x.typologie}</div> : null}{x.batch ? <div style={petit}>{x.batch}</div> : null}</td>
       <td style={td} title={x.motif_calcul ?? undefined}>{STATUTS[x.statut_calcul]}{x.motif_calcul && <div style={petit}>{x.motif_calcul}</div>}</td>
-      <td style={num}>{LJ(x.conso_jour_l)}{x.mois_ref && <div style={petit}>{/^\d{4}-\d{2}$/.test(x.mois_ref) ? monthLabel(x.mois_ref) : x.mois_ref}</div>}</td>
-      <td style={num}>{L(x.stock_actuel_l)}{x.date_stock && <div style={petit}>{new Date(x.date_stock).toLocaleDateString("fr-FR")}</div>}</td>
+      <td style={num} title={x.source_conso_libelle ? `Source : ${x.source_conso_libelle}` : undefined}>{LJ(x.conso_jour_l)}
+        {x.mois_ref && <div style={petit}>{/^\d{4}-\d{2}$/.test(x.mois_ref) ? monthLabel(x.mois_ref) : x.mois_ref}{x.source_conso === "CLOTURE" && " · clôture"}</div>}</td>
+      <td style={num} title={x.source_stock_libelle ? `Source : ${x.source_stock_libelle}` : undefined}>{L(x.stock_actuel_l)}
+        {x.date_stock && <div style={petit}>{new Date(x.date_stock).toLocaleDateString("fr-FR")}{x.source_stock === "CLOTURE" && " · clôture"}</div>}</td>
       <td style={num}>{L(x.conso_fin_mois_l)}</td>
       <td style={num}>{L(x.non_livre_l)}</td>
       <td style={num}>{L(x.stock_debut_l)}</td>
@@ -54,12 +59,12 @@ function Ligne({ x, peut, gelee, onDone }: { x: CommandeLigne; peut: boolean; ge
         {peut && !gelee ? (
           <div style={{ display: "grid", gap: 4 }}>
             <input aria-label={`Quantité pour ${x.site_id}`} value={q} onChange={(e) => setQ(e.target.value)} inputMode="decimal" style={{ width: 90, fontSize: 12 }} />
-            {(x.controles.length > 0 || j) && <input aria-label={`Justification pour ${x.site_id}`} value={j} onChange={(e) => setJ(e.target.value)} placeholder="justification" style={{ width: 180, fontSize: 12 }} />}
+            {(x.controles.length > 0 || refus.length > 0 || j) && <input aria-label={`Justification pour ${x.site_id}`} value={j} onChange={(e) => setJ(e.target.value)} placeholder="justification" style={{ width: 180, fontSize: 12 }} />}
             <button type="button" onClick={() => m.mutate()} disabled={m.isPending} style={{ ...btn(), padding: "2px 8px", fontSize: 11.5 }}>Enregistrer</button>
           </div>
         ) : <span style={{ fontWeight: 700 }}>{L(x.quantite_validee_l)}</span>}
         {x.voie && <div style={petit}>{x.voie === "EYDON" ? "camion EYDON" : "carte TOTAL"}</div>}
-        {msg && <div role="status" style={{ fontSize: 11, color: FT.textMid }}>{msg}</div>}
+        {msg && <div role="status" style={{ fontSize: 11, color: m.isError ? FT.red : FT.textMid }}>{msg}</div>}
       </td>
       <td style={td}>{x.controles.length === 0 ? "—" : x.controles.map((c) => <div key={c.code} title={c.detail} style={{ color: x.bloquant ? FT.orange : FT.textMid, fontSize: 11.5 }}>• {c.libelle}</div>)}
         {x.justification && <div style={{ fontSize: 11, color: FT.textSub }}>Justifié : {x.justification} ({x.justifie_par})</div>}</td>
@@ -103,6 +108,15 @@ function SuiviCalcul({ d }: { d: CommandeCycle }) {
   );
 }
 
+/** Commande calculée avant que la clôture de son mois de référence soit prise en compte : le serveur refuse la validation et le gel. */
+function AvisRecalcul({ motif }: { motif: string }) {
+  return (
+    <span role="alert" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, color: FT.orange }}>
+      <AlertTriangle size={15} aria-hidden /> Quantités à refaire : {motif}. La validation et le bon fournisseur restent bloqués jusque-là.
+    </span>
+  );
+}
+
 function Kpi({ label, value, sub, tone }: { label: string; value: ReactNode; sub: ReactNode[]; tone?: string }) {
   return (
     <div style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "12px 14px" }}>
@@ -134,8 +148,7 @@ function Kpis({ d }: { d: CommandeCycle }) {
 }
 
 /** Étapes, actions du cycle, justifications par typologie et méthode (fenêtre « Cycle & actions »). */
-function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
-  const [typoJ, setTypoJ] = useState<Record<string, string>>({});
+function CycleActions({ d, onDone, typoJ, setTypoJ }: { d: CommandeCycle; onDone: () => void; typoJ: Record<string, string>; setTypoJ: (v: Record<string, string>) => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const mois = d.mois;
   const act = useMutation({
@@ -157,7 +170,7 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
           <li key={e.etape} style={{ display: "flex", gap: 6, alignItems: "center", padding: "6px 10px", borderRadius: 999, fontSize: 12,
             border: `1px solid ${FT.border}`, background: e.statut === "FAIT" ? FT.greenL : e.statut === "EN_COURS" ? FT.blueL : FT.cardAlt }}>
             {e.statut === "FAIT" ? <CheckCircle2 size={13} color={FT.green} aria-hidden /> : <Circle size={13} color={FT.textSub} aria-hidden />}
-            <b>{e.libelle}</b> <span style={{ color: FT.textMid }}>{e.statut === "FAIT" ? "fait" : e.statut === "EN_COURS" ? "en cours" : "à faire"}{e.par ? ` · ${e.par}` : ""}{e.le ? `, ${new Date(e.le).toLocaleDateString("fr-FR")}` : ""}</span>
+            <b>{e.libelle}</b> <span style={{ color: FT.textMid }}>{e.statut === "FAIT" ? "fait" : e.statut === "EN_COURS" ? "en cours" : "à faire"}{e.par ? ` · ${e.par}` : ""}{e.le ? `, ${new Date(e.le).toLocaleDateString("fr-FR")}` : ""}{e.statut === "A_FAIRE" && e.note ? ` · ${e.note}` : ""}</span>
           </li>
         ))}
       </ol>
@@ -178,11 +191,12 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
             <div key={t.typologie} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
               <span>{t.typologie} : {L(t.quantite_l)} contre {L(t.m1_l)} ({t.ecart_pct > 0 ? "+" : ""}{t.ecart_pct} %)</span>
               {t.justification ? <span style={{ color: FT.textMid }}>justifié : {t.justification}</span> : d.droits.valider && !d.gelee &&
-                <input aria-label={`Justification typologie ${t.typologie}`} placeholder="justification" value={typoJ[t.typologie] ?? ""} onChange={(e) => setTypoJ((x) => ({ ...x, [t.typologie]: e.target.value }))} style={{ fontSize: 12, width: 220 }} />}
+                <input aria-label={`Justification typologie ${t.typologie}`} placeholder="justification" value={typoJ[t.typologie] ?? ""} onChange={(e) => setTypoJ({ ...typoJ, [t.typologie]: e.target.value })} style={{ fontSize: 12, width: 220 }} />}
             </div>
           ))}
         </div>
       )}
+      {d.recalcul_requis && <AvisRecalcul motif={d.recalcul_requis} />}
       {k && (
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12.5, color: FT.textMid }}>
           {(k.plafonnes_cuve ?? 0) > 0 && <span>{k.plafonnes_cuve} site(s) plafonné(s) par la cuve</span>}
@@ -196,7 +210,8 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
         Règles du fichier du Fuel Manager : conso par jour du dernier mois complet ; stock de clôture de ce mois, ou « avant + livré » du dernier ticket ENOC reçu depuis,
         ramené à la fin du mois précédent, plus les tickets validés non livrés. Besoin net jusqu'à {pr?.seuil_commande_l ?? 100} L : + {pr?.marge_petite_l ?? 75} L de marge ;
         au-delà : + {pr?.marge_moyenne_l ?? 150} L ; à partir de {(pr?.palier_camion_l ?? 1000).toLocaleString("fr-FR")} L : + {pr?.marge_grande_l ?? 300} L, par camion EYDON et par milliers entiers.
-        Quantités arrondies à {pr?.arrondi_l ?? 100} L. Une commande de mois commencé est arrêtée au 25 du mois précédent. Écart Ops {Math.round(100 * (pr?.ecart_ops_pct ?? 0))} %,
+        Quantités arrondies à {pr?.arrondi_l ?? 100} L.{d.cloture_reference ? ` Conso et stock du mois de référence : ${d.cloture_reference}.` : ""}
+        Une commande de mois commencé est arrêtée au 25 du mois précédent. Écart Ops {Math.round(100 * (pr?.ecart_ops_pct ?? 0))} %,
         rapprochement {Math.round(100 * (pr?.ecart_rappro_pct ?? 0))} % (à valider).
         {d.calcule_le && ` Calculé le ${new Date(d.calcule_le).toLocaleString("fr-FR")} par ${d.calcule_par ?? "n.d."}.`}
       </div>
@@ -246,6 +261,8 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
   const qc = useQueryClient();
   const [mois, setMois] = useState(moisCourant);
   const [fenetre, setFenetre] = useState<{ f: Fenetre; filtre?: Filtre } | null>(null);
+  // Gardées ici : une validation Ops refusée n'enregistre rien, et la fenêtre se ferme pour aller justifier les sites.
+  const [typoJ, setTypoJ] = useState<Record<string, string>>({});
   // Accueil : seuls les totaux, la synthèse et les blocs du tableau de bord sont lus (une ligne de détail suffit).
   const q = useQuery({ queryKey: ["commande-cycle", mois, "accueil"], queryFn: () => getCommandeCycle({ mois, page: 1, limit: 1 }), placeholderData: keepPreviousData,
     refetchInterval: (x) => (x.state.data?.calcul?.statut === "EN_COURS" ? 5000 : false) });
@@ -271,7 +288,7 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
           </div>
         </div>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700 }}>
-          Mois <input type="month" value={mois} onChange={(e) => { if (e.target.value) { lancer.reset(); setMois(e.target.value); } }} aria-label="Mois de la commande"
+          Mois <input type="month" value={mois} onChange={(e) => { if (e.target.value) { lancer.reset(); setTypoJ({}); setMois(e.target.value); } }} aria-label="Mois de la commande"
                       style={{ height: 34, borderRadius: 8, border: "none", padding: "0 8px", fontSize: 13, color: FT.text }} />
         </label>
         <SourcePill label="Snowflake" ok={sources?.snowflake?.connected} />
@@ -314,12 +331,19 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
         </div>
       )}
       {d?.existe && d.calcul && <SuiviCalcul d={d} />}
+      {d?.existe && d.recalcul_requis && d.calcul?.statut !== "EN_COURS" && (
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <AvisRecalcul motif={d.recalcul_requis} />
+          {d.droits.calculer && <button type="button" style={btn(true)} disabled={lancer.isPending} onClick={() => lancer.mutate()}>{lancer.isPending ? "Calcul en cours…" : "Recalculer le besoin"}</button>}
+          {lancer.isError && <span role="alert" style={{ fontSize: 12.5, color: FT.red }}>{err(lancer.error)}</span>}
+        </div>
+      )}
       {d?.existe && k && <Kpis d={d} />}
       {d?.existe && d.synthese && <SyntheseCommande key={`${d.mois}-${JSON.stringify(d.synthese.ajustements)}`} d={d} peut={d.droits.valider} />}
 
       {fenetre && d && (
         <Modal title={titres[fenetre.f]} onClose={() => setFenetre(null)} maxWidth={fenetre.f === "SITES" || fenetre.f === "OPS" ? 1500 : 1150}>
-          {fenetre.f === "CYCLE" && <CycleActions d={d} onDone={refresh} />}
+          {fenetre.f === "CYCLE" && <CycleActions d={d} onDone={refresh} typoJ={typoJ} setTypoJ={setTypoJ} />}
           {fenetre.f === "SITES" && <DetailSites mois={mois} initial={fenetre.filtre ?? { page: 1 }} onDone={refresh} />}
           {fenetre.f === "LIVRAISONS" && d.suivi_livraisons && <SuiviLivraisons d={d} />}
           {fenetre.f === "ZONES" && d.zones && <Zones d={d} />}

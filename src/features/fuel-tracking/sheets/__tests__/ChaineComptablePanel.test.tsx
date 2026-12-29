@@ -24,9 +24,13 @@ const comparaison = { mois: "2026-12", fichier: "c.xlsx", feuille: "Synthese con
   resultats: { CONCORDANT: 1, ECART: 1, ABSENT_ENERTRACK: 0, ABSENT_EXCEL: 0, ND_ENERTRACK: 0, ND_EXCEL: 0 }, pct_concordants: 50,
   concordance_totale: false, seuil: "", totaux: { conso_l_enertrack: 620, conso_l_excel: 980 },
   lignes: [{ site_id: "SIM_02", site_name: "", resultat: "ECART", libelle: "Écart significatif", ecarts: { livraisons_l: -200 }, piste: "livraisons absentes d'EnerTrack (EYDON, cartes TOTAL hors ENOC ?)" }] };
+const relances = [
+  { etape: "j-3", titre: "", due_du: "2026-12-28", due_au: "2026-12-31", statut: "non_partie", partie: false, le: null, sites: 104, destinataires: 0, motif: "Serveur mail non réglé.", essais: 1 },
+  { etape: "j+5", titre: "", due_du: "2027-01-05", due_au: "2027-01-10", statut: "a_venir", partie: false, le: null, sites: null, destinataires: null, motif: null, essais: 0 },
+];
 vi.mock("@/services/fuelTracking", () => ({
   getChaineComptable: vi.fn(async () => chaine), getBilansTerrain: vi.fn(async () => bilans),
-  recalculerChaineComptable: vi.fn(), commenterRegularisation: vi.fn(), deciderBilanTerrain: vi.fn(async () => ({})), telechargerRelance: vi.fn(), comparerClotureExcel: vi.fn(async () => comparaison), telechargerComparaison: vi.fn(),
+  getEtatRelances: vi.fn(async () => ({ mois: "2026-12", etapes: relances })), recalculerChaineComptable: vi.fn(), commenterRegularisation: vi.fn(), deciderBilanTerrain: vi.fn(async () => ({})), telechargerRelance: vi.fn(), comparerClotureExcel: vi.fn(async () => comparaison), telechargerComparaison: vi.fn(),
 }));
 vi.mock("../SuivisConsoVues", () => ({ card: {}, fr: (v: number | null) => (v == null ? "n.d." : `${v} L`), signe: (v: number | null) => (v == null ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)} L`) }));
 
@@ -44,6 +48,14 @@ describe("Chaîne comptable (addendum v1.2.1)", () => {
     expect(await screen.findByText("SIM_02")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Refuser" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Certifier$/ })).toBeNull();
+  });
+
+  it("relances : une relance non partie dit pourquoi, une relance à venir dit sa date ; source muette signalée", async () => {
+    vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, sources_non_lues: ["Relevés de gardien ENOC non lus"] } as never);
+    render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    expect(await screen.findByText(/Source non lue au dernier calcul : Relevés de gardien ENOC non lus/)).toBeTruthy();
+    expect(await screen.findByText("Relance J−3 : non envoyée, nouvel essai chaque matin jusqu'au 31/12/2026. Serveur mail non réglé.")).toBeTruthy();
+    expect(screen.getByText("Relance J+5 : prévue le 05/01/2027.")).toBeTruthy();
   });
 
   it("T23 : qualifier un vol de 80 L (nature + litres + motif) ; relances proposées", async () => {

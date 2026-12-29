@@ -5,7 +5,7 @@
 // circuit des pertes, gel J+5, prix du litre…) est affiché avec la mention « non disponible ».
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { BilanTerrainCourt, ClotureEtat, ConsoResponse, VueEnsembleData, ConsoRow, DroitsFuel, EcartM1, FuelConsommationSources, FuelSourceStatus } from "@/services/fuelTracking";
-import { envoyerCloture, exporterClotureErp, getChaineComptable, getCloture, getDeclarationsCloture, telechargerClotureFinance } from "@/services/fuelTracking";
+import { envoyerCloture, exporterClotureErp, getChaineComptable, getCloture, getDeclarationsCloture, renvoyerMailCloture, telechargerClotureFinance } from "@/services/fuelTracking";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FT } from "../theme";
 import { totalOuPartiel } from "../helpers";
@@ -1729,12 +1729,13 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur, i
     envoi: `J+${etat?.jours_gel ?? 5} · Chiffre envoyé à la Finance`, erp: "Export ERP · stock valorisé au dernier prix" };
   const env = etat?.envoi, ex = etat?.export_erp;
   const termine = !!mois && new Date(`${mois}-01T00:00:00`) < new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const etatDe = (cle: string, serveur: string) => importee ? (cle === "erp" ? "a_venir" : "fait") : cle === "envoi" ? (env ? "fait" : termine ? "en_cours" : "a_venir")
+  const etatDe = (cle: string, serveur: string) => importee ? (cle === "erp" ? "a_venir" : "fait") : cle === "envoi" ? (env ? (env.mail_statut === "ENVOYE" ? "fait" : "en_cours") : termine ? "en_cours" : "a_venir")
     : cle === "erp" ? (ex ? "fait" : env ? "en_cours" : "a_venir") : serveur;
   const sousDe = (e: { cle: string; detail: string }) => {
     if (importee) return e.cle === "envoi" ? "clôture Excel reçue par la Finance, verrouillée" : e.cle === "erp" ? "non disponible pour un mois clôturé dans l'Excel" : "fait dans la clôture Excel";
     if (e.cle === "validation") return aTraiter != null ? `${aTraiter.toLocaleString("fr-FR")} sites encore à traiter` : e.detail;
     if (e.cle === "releves") return e.detail.replace(/(\d[\d\s ]*) \/ (\d[\d\s ]*) sites relevés/, "$1 sites relevés sur $2");
+    if (e.cle === "envoi" && env && env.mail_statut !== "ENVOYE") return `gelé le ${dateFr(env.le.slice(0, 10))} par ${env.par ?? "n.d."} · mail non parti`;
     if (e.cle === "envoi") return env ? `envoyé le ${dateFr(env.le.slice(0, 10))} par ${env.par ?? "n.d."} · ${env.mail_libelle.toLowerCase()} · mois gelé`
       : !mois ? "choisir un mois entier pour clôturer"
       : termine && etat?.envoi_possible_le && etat.envoi_possible_le > new Date().toISOString().slice(0, 10)
@@ -1754,6 +1755,15 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur, i
     if (!mois) return;
     try { await telechargerClotureFinance(mois); } catch (e) { setMsg((e as Error).message); }
   };
+  const renvoi = useMutation({
+    mutationFn: (m: string) => renvoyerMailCloture(m),
+    onSuccess: (nouvel, m) => {
+      qc.setQueryData(["fuel-cloture", m], nouvel);     // le mois renvoyé, même si l'écran en montre déjà un autre
+      setMsg(nouvel.envoi?.mail_statut === "ENVOYE" ? "Mail envoyé à la Finance." : "Le mail n'est toujours pas parti.");
+    },
+    onError: (e: unknown) => setMsg((e as { response?: { data?: { detail?: string } } }).response?.data?.detail ?? "Renvoi du mail impossible (erreur serveur)."),
+    onSettled: (_r, erreurRenvoi, m) => { if (erreurRenvoi) void qc.invalidateQueries({ queryKey: ["fuel-cloture", m] }); },
+  });
   const peut = !!etat?.peut_envoyer;
   const blocages = etat?.envoi_autorise === false ? etat.blocages_envoi ?? [] : [];     // P1-7 : décidé par le serveur
   const raisonEnvoi = !mois ? "La clôture se fait sur un mois entier : choisissez un mois dans le sélecteur de période."
@@ -1781,12 +1791,16 @@ function CalendrierCloture({ etapes, aTraiter, mois, etat, chargement, erreur, i
         {env
           ? <button type="button" onClick={() => void finance()} style={btn(true, true)}>Télécharger le fichier Finance</button>
           : <button type="button" disabled={!!raisonEnvoi || chargement} title={raisonEnvoi} onClick={() => setConfirmer(true)} style={btn(!raisonEnvoi && !chargement, true)}>Envoyer à la Finance</button>}
+        {env && env.mail_statut !== "ENVOYE" && !importee && (
+          <button type="button" disabled={!peut || renvoi.isPending} title={peut ? undefined : "Réservé au Fuel Manager (ou rôle ESCO Carburant) et aux administrateurs."}
+            onClick={() => { setMsg(null); if (mois) renvoi.mutate(mois); }} style={btn(peut && !renvoi.isPending, false)}>{renvoi.isPending ? "Envoi…" : "Renvoyer le mail"}</button>
+        )}
         <button type="button" disabled={!!raisonErp || erp} title={raisonErp} onClick={() => void exporter()} style={btn(!raisonErp && !erp, false)}>{erp ? "Export…" : "Exporter vers l'ERP"}</button>
       </div>
       {(raisonEnvoi && !env) && <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 6 }}>{raisonEnvoi}</div>}
       {msg && <div role="status" style={{ fontSize: 12, color: FT.textMid, marginTop: 6 }}>{msg}</div>}
       {confirmer && mois && etat && <ConfirmerEnvoi mois={mois} etat={etat} aTraiter={aTraiter} onFerme={() => setConfirmer(false)}
-        onEnvoye={(nouvel) => { qc.setQueryData(["fuel-cloture", mois], nouvel); setConfirmer(false); setMsg("Mois envoyé à la Finance et gelé."); }} />}
+        onEnvoye={(nouvel) => { qc.setQueryData(["fuel-cloture", mois], nouvel); setConfirmer(false); setMsg(nouvel.envoi?.mail_statut === "ENVOYE" ? "Mois envoyé à la Finance et gelé." : "Mois gelé, mais aucun mail n'est parti."); }} />}
     </div>
   );
 }

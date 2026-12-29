@@ -3,8 +3,8 @@
 // possibles viennent de l'API ; une valeur absente s'affiche « n.d. ».
 import { useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commenterRegularisation, comparerClotureExcel, deciderBilanTerrain, telechargerComparaison, getBilansTerrain, getChaineComptable, recalculerChaineComptable, telechargerRelance,
-  type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance, type VueEnsembleData } from "@/services/fuelTracking";
+import { commenterRegularisation, comparerClotureExcel, deciderBilanTerrain, telechargerComparaison, getBilansTerrain, getChaineComptable, getEtatRelances, recalculerChaineComptable, telechargerRelance,
+  type EtatRelance, type BilanTerrain, type ChaineControle, type ChaineLigne, type ComparaisonCloture, type EtapeRelance, type VueEnsembleData } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { card, fr, signe } from "./SuivisConsoVues";
 import { DeclarationsCloturePanel, DetailSitesPanel } from "./CloturePanneaux";
@@ -44,8 +44,10 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
   const [msg, setMsg] = useState<string | null>(null);
   const recalc = useMutation({
     mutationFn: () => recalculerChaineComptable(mois as string),
-    onSuccess: () => { setMsg("Calcul du mois mis à jour."); void qc.invalidateQueries({ queryKey: ["fuel-chaine", mois] }); void qc.invalidateQueries({ queryKey: ["fuel-bilans-terrain", mois] }); },
+    onSuccess: () => { setMsg("Calcul du mois mis à jour."); void qc.invalidateQueries({ queryKey: ["fuel-bilans-terrain", mois] }); },
     onError: (e) => setMsg(erreurDe(e)),
+    // réussi ou refusé : les motifs de blocage de l'envoi peuvent avoir changé
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ["fuel-chaine", mois] }); void qc.invalidateQueries({ queryKey: ["fuel-cloture", mois] }); },
   });
   if (!mois) return null;
   const d = q.data;
@@ -74,6 +76,9 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
             Stock au 1er = stock figé du mois précédent ; flux à leur date réelle ; conso déclarée = stock au 1er + entrées − pertes − stock au dernier jour.
             {d.gele ? " Mois envoyé : lignes figées." : " Calcul provisoire, refait chaque nuit."}
           </div>
+          {!d.gele && (d.sources_non_lues?.length ?? 0) > 0 && (
+            <div role="alert" style={{ fontSize: 12, fontWeight: 700, color: FT.red, marginTop: 4 }}>Source non lue au dernier calcul : {d.sources_non_lues!.join(" ; ")}. Les derniers chiffres complets sont gardés.</div>
+          )}
         </div>
         {!d.gele && d.peut_recalculer && d.calculable && (
           <button type="button" disabled={recalc.isPending} onClick={() => { setMsg(null); recalc.mutate(); }} style={petit(false, !recalc.isPending)}>
@@ -322,10 +327,23 @@ function PeriodesOuvertes({ mois }: { mois: string }) {
   );
 }
 
+const jourFr = (x: string) => new Date(x).toLocaleDateString("fr-FR");
+/** Une phrase par relance : partie (quand, à combien de personnes), à venir, ou pas partie avec le motif. */
+function phraseRelance(e: EtatRelance): string {
+  const nom = e.etape === "j-3" ? "Relance J−3" : "Relance J+5";
+  if (e.statut === "envoye") return `${nom} : envoyée${e.le ? ` le ${jourFr(e.le)}` : ""}, ${e.sites ?? 0} site(s), ${e.destinataires ?? 0} destinataire(s).`;
+  if (e.statut === "rien_a_envoyer") return `${nom} : aucun site à relancer.`;
+  if (e.statut === "a_venir") return `${nom} : prévue le ${jourFr(e.due_du)}.`;
+  if (e.statut === "en_attente") return `${nom} : pas encore envoyée, prochain essai demain matin.`;
+  const m = e.motif ? ` ${e.motif.replace(/\.$/, "")}.` : "";
+  return e.statut === "manquee" ? `${nom} : non envoyée, délai dépassé le ${jourFr(e.due_au)}.${m}` : `${nom} : non envoyée, nouvel essai chaque matin jusqu'au ${jourFr(e.due_au)}.${m}`;
+}
+
 // § 3.4 : listes de relance (envoyées automatiquement le matin de J−3, de J+5 et au-delà de 45 jours ; ici en Excel à la demande)
 function Relances({ mois }: { mois: string }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<EtapeRelance | null>(null);
+  const etat = useQuery({ queryKey: ["fuel-relances-etat", mois], queryFn: () => getEtatRelances(mois), staleTime: 60_000, retry: false });
   const go = async (etape: EtapeRelance) => {
     setBusy(etape); setMsg(null);
     try { await telechargerRelance(mois, etape); } catch (e) { setMsg((e as Error).message); } finally { setBusy(null); }
@@ -338,6 +356,7 @@ function Relances({ mois }: { mois: string }) {
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {B.map(([e, l]) => <button key={e} type="button" disabled={!!busy} onClick={() => void go(e)} style={petit(false, !busy)}>{busy === e ? "Préparation…" : l}</button>)}
       </div>
+      {(etat.data?.etapes ?? []).map((e) => <div key={e.etape} style={{ fontSize: 12, color: e.statut === "non_partie" || e.statut === "manquee" ? FT.red : FT.textMid }}>{phraseRelance(e)}</div>)}
       {msg && <div role="alert" style={{ fontSize: 12, color: FT.red }}>{msg}</div>}
     </div>
   );

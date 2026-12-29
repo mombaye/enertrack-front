@@ -17,7 +17,7 @@ import { SectionTitle } from "./ConsoOverview";
 import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
-import { aQualifier, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, lignesExportMoteur, OngletAQualifier, OngletCertification, OngletRepartition, SEUIL_UNIQUE_LIB, SitesCompact, SyntheseAnalyses, SyntheseInventaire, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
+import { aQualifier, calculTheorique, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, fr as litres, lignesExportMoteur, OngletAQualifier, OngletCertification, OngletRepartition, SEUIL_UNIQUE_LIB, signe, SitesCompact, SyntheseAnalyses, SyntheseInventaire, valeursSite, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
 import { lignesTableauDetaille, OutputFormatTable, type ColFilters } from "./OutputFormatTable";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { RegleCph, SiteDetailModal } from "./ControleCphSheet";
@@ -286,6 +286,9 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const per = d?.periode ?? null;
   const A = d?.aide ?? {};
   const set = (k: keyof ConsoFilters, v: string) => { setF((o) => ({ ...o, [k]: v || undefined })); setPage(1); };
+  // Les statuts de novembre 2026 et ceux de la règle unique (décembre et après) sont différents : un choix qui n'existe plus est effacé
+  const statuts = q.isPlaceholderData ? undefined : d?.facettes?.statuts_bilan;
+  useEffect(() => { if (statuts && f.statut_bilan && !statuts.includes(f.statut_bilan)) set("statut_bilan", ""); }, [statuts, f.statut_bilan]); // eslint-disable-line react-hooks/exhaustive-deps
   const cols = buildColsDef(A);
   // Filtres de colonnes « comme Excel » : {colonne: valeurs cochées}, envoyés au serveur (tous les sites, pas seulement la page)
   const colFilters: ColFilters = (() => { try { return f.filtres_colonnes ? JSON.parse(f.filtres_colonnes) : {}; } catch { return {}; } })();
@@ -513,7 +516,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
           <select aria-label="Statut du bilan" value={f.statut_bilan ?? ""} onChange={(e) => set("statut_bilan", e.target.value)} style={filtre}>
             <option value="">Tous les statuts ({nf(cntTotal)})</option>
             {(d?.facettes.statuts_bilan ?? []).filter((o) => (cnt[o] ?? 0) > 0 || f.statut_bilan === o).map((o) => (
-              <option key={o} value={o}>{STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)})</option>
+              <option key={o} value={o}>{d?.facettes.statuts_libelles?.[o] ?? STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)})</option>
             ))}
           </select>
           <select aria-label="Zone" value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value)} style={filtre}>
@@ -638,7 +641,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
       {drill && <DrillSites cle={drill} rows={tous.data?.rows} onClose={() => setDrill(null)} onSite={(row) => { setDrill(null); setFiche(row); }} />}
       {fiche && <FicheSite row={fiche} droits={droits} onClose={() => setFiche(null)} onFicheComplete={() => { setDetail({ row: fiche, tab: "hub" }); setFiche(null); }}
         onCertifier={async (id, commentaire) => { await certifyPeriodBalance(id, "certifier", commentaire); void qc.invalidateQueries({ queryKey: ["consommations"] }); }} />}
-      {detail && per && detail.tab === "hub" && <DetailHub row={detail.row} periode={per.libelle} A={A} onClose={() => setDetail(null)} onPick={(tab) => setDetail({ row: detail.row, tab })} />}
+      {detail && per && detail.tab === "hub" && <DetailHub row={detail.row} periode={per.libelle} A={A} moteurUnique={mu} onClose={() => setDetail(null)} onPick={(tab) => setDetail({ row: detail.row, tab })} />}
       {detail && per && detail.tab === "stock" && detail.row.stock.bilan_id !== null && (
         <BalanceDetailModal id={detail.row.stock.bilan_id} onClose={() => setDetail({ row: detail.row, tab: "hub" })} />
       )}
@@ -651,11 +654,22 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   );
 }
 
-function DetailHub({ row: r, periode, A, onClose, onPick }: { row: ConsoRow; periode: string; A: Record<string, string>; onClose: () => void; onPick: (t: "stock" | "cph") => void }) {
+function DetailHub({ row: r, periode, A, moteurUnique, onClose, onPick }: { row: ConsoRow; periode: string; A: Record<string, string>; moteurUnique: boolean; onClose: () => void; onPick: (t: "stock" | "cph") => void }) {
   const line = (label: string, v: string, help?: string) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: `1px solid ${FT.border}`, fontSize: 13 }}>
       <span style={{ color: FT.textMid }}>{label}{help && <HelpTip text={help} label={label} />}</span><strong style={mono}>{v}</strong>
     </div>
+  );
+  if (r.moteur) return <DetailMoteur row={r} periode={periode} line={line} onClose={onClose} onPick={onPick} />;
+  if (moteurUnique && r.boost) return (      // hors bilan depuis décembre 2026 : l'ancien bilan ne se montre plus et ne se certifie pas
+    <Modal title={`${r.site_id} — ${r.site_name ?? ""}`} onClose={onClose} maxWidth={680}>
+      <div style={{ fontSize: 12, color: FT.textMid, marginBottom: 8 }}>Période : {periode}</div>
+      {line("Statut du bilan", "Non calculable")}
+      <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: FT.slateL, fontSize: 12.5 }}>
+        <strong>Motif : </strong>site sans GE fixe, alimenté par un GE mobile : hors du bilan de stock et de la certification. Sa conso est dans l'onglet « Sites boostés ».
+      </div>
+      <div style={{ marginTop: 8, fontSize: 12.5 }}><strong>Action attendue :</strong> {r.stock.action}</div>
+    </Modal>
   );
   const g = (l: number | null, p: number | null, na: string | null) => (l === null ? "—" : `${signed(l)} L (${p === null ? na ?? "n/a" : `${signed(p, 1)} %`})`);
   const s = r.stock;
@@ -665,7 +679,7 @@ function DetailHub({ row: r, periode, A, onClose, onPick }: { row: ConsoRow; per
       {line("Variation de stock (L)", s.variation_l === null ? "— (non calculable)" : `${nf(s.variation_l)} L`, A.variation)}
       {line("Statut du bilan", STATUT_META[s.statut].label)}
       {s.raison_non_calcul && <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: s.statut === "VARIATION_CALCULEE" ? FT.redL : FT.orangeL, fontSize: 12.5 }}><strong>Pourquoi non calculé : </strong>{s.raison_non_calcul}</div>}
-      {r.moteur?.type !== "ANALYSE" && line("Consommation réelle certifiée (L)", r.certification.valeur_l === null ? "— (non certifiée)" : `${nf(r.certification.valeur_l)} L`, A.certifiee)}
+      {line("Consommation réelle certifiée (L)", r.certification.valeur_l === null ? "— (non certifiée)" : `${nf(r.certification.valeur_l)} L`, A.certifiee)}
       {line("Consommation Closing (L)", r.closing.conso_l === null ? "—" : `${nf(r.closing.conso_l)} L`, A.closing)}
       {line("Écart variation vs Closing", g(r.closing.ecart_l, r.closing.ecart_pct, r.closing.pct_na), A.ecart_closing)}
       {r.correspondance && !r.correspondance.utilise && <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: FT.orangeL, fontSize: 12.5 }}>{r.correspondance.motif}</div>}
@@ -692,6 +706,47 @@ function DetailHub({ row: r, periode, A, onClose, onPick }: { row: ConsoRow; per
       <div style={{ marginTop: 4, fontSize: 12.5 }}><strong>Action attendue :</strong> {s.action}</div>
       <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
         <button type="button" disabled={s.bilan_id === null} onClick={() => onPick("stock")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.navy, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: s.bilan_id === null ? "not-allowed" : "pointer", opacity: s.bilan_id === null ? 0.5 : 1 }}>Détail du bilan de stock et certification</button>
+        <button type="button" onClick={() => onPick("cph")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Détail technique CPH (jour par jour)</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Fiche complète depuis décembre 2026 : les chiffres et le statut du moteur unique, ceux du tableau. Aucune certification proposée ici : le
+ *  serveur la refuse par site, elle se fait sur les bilans terrain. */
+function DetailMoteur({ row: r, periode, line, onClose, onPick }: { row: ConsoRow; periode: string; line: (label: string, v: string) => ReactNode; onClose: () => void; onPick: (t: "cph") => void }) {
+  const v = valeursSite(r), mu = r.moteur!, rv = r.ravitaillement, av = r.analyse_variation, at = r.analyse_target;
+  const stock = (lib: string, s: ConsoRow["stock_initial_sources"] | ConsoRow["stock_final_sources"]) =>
+    line(`${lib}${s?.date ? ` au ${fmtDay(s.date)}` : ""}${s?.source ? ` (${s.source})` : ""}`, litres(s?.retenue_l, "L", 1));
+  const note = (x: ReactNode) => <div role="note" style={{ margin: "6px 0", padding: 8, borderRadius: 8, background: FT.slateL, fontSize: 12.5 }}>{x}</div>;
+  const nature = v.estimeeLib ?? (v.retenue == null ? null : v.borneEstimee ? "borne estimée" : mu.conso_mesuree || mu.mesurable ? "mesurée" : null);
+  const motif = v.motif ?? mu.motif;
+  return (
+    <Modal title={`${r.site_id} — ${r.site_name ?? ""}`} onClose={onClose} maxWidth={680}>
+      <div style={{ fontSize: 12, color: FT.textMid, marginBottom: 8 }}>Période : {periode} (identique pour toutes les mesures)</div>
+      {line("Statut du bilan", v.statutLib ?? "n.d.")}
+      {motif && note(<><strong>Motif : </strong>{motif}</>)}
+      {stock("Stock initial retenu", r.stock_initial_sources)}
+      {line("Livraisons EYDON", litres(rv?.eydon_l, "L", 1))}
+      {line("Livraisons Carte Total", litres(rv?.carte_total_l, "L", 1))}
+      {line("Rajouts", litres(rv?.ajout_l, "L", 1))}
+      {line("Retraits", litres(rv?.retrait_l, "L", 1))}
+      {line("Pertes qualifiées déduites (vol, vidange)", litres(v.pertesQ, "L", 1))}
+      {stock("Stock final retenu", r.stock_final_sources)}
+      {line(`Conso déclarée${nature ? ` (${nature})` : ""}`, litres(v.retenue, "L", 1))}
+      {Math.abs(v.regul) >= 1 && line("dont régularisation d'un mois déjà envoyé, hors de l'écart", signe(v.regul, "L", 1))}
+      {line("Variation mesurée entre deux relevés réels", litres(av?.variation_mesuree_l, "L", 1))}
+      {av?.variation_mesuree_l == null && av?.variation_mesuree_motif && note(av.variation_mesuree_motif)}
+      {line("Conso théorique (heures × CPH)", litres(v.theo, "L", 1))}
+      <div style={{ fontSize: 12, color: FT.textMid, padding: "4px 0" }}>{calculTheorique(r, v)}</div>
+      {line("Écart (théorique − conso)", v.borneEstimee ? "non mesurable, borne estimée" : v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : signe(v.ecart, "L", 1))}
+      {line("Seuil", litres(v.seuil, "L"))}
+      {line("Target du mois", litres(at?.target_mois_l, "L"))}
+      {line("Écart target − conso", at?.delta_l == null ? "n.d." : `${signe(at.delta_l, "L")}${at.alerte_nd ? ` (${at.alerte_nd}, aucun verdict)` : ""}`)}
+      {at && at.delta_l == null && at.delta_motif && note(at.delta_motif)}
+      <div style={{ marginTop: 8, fontSize: 12.5 }}><strong>Action attendue :</strong> {r.stock.action}</div>
+      <div style={{ marginTop: 8, fontSize: 12, color: FT.textSub }}>Certification : elle se fait sur les bilans terrain, dans la vue Direction (« Bilans terrain à traiter »).</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
         <button type="button" onClick={() => onPick("cph")} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${FT.border}`, background: FT.card, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Détail technique CPH (jour par jour)</button>
       </div>
     </Modal>

@@ -40,6 +40,11 @@ function previousMonth() {
   return `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, "0")}`;
 }
 
+function nextMonth(iso: string) {
+  const [y, m] = iso.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
 function currentMonth() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -307,6 +312,9 @@ export function ConfigurationSheet() {
           )}
 
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: FT.textMid, lineHeight: 1.6 }}>
+            {q.data?.cloture_demarrage && (
+              <li>À partir de {monthLabel(nextMonth(q.data.cloture_demarrage.mois))}, la clôture se calcule dans EnerTrack : aucun fichier de clôture n'est attendu.</li>
+            )}
             <li>Le traitement se fait en arrière-plan (quelques minutes pour un fichier complet) ; le suivi se met à jour seul, même si vous quittez la page.</li>
             <li>Les bilans des mois couverts par le fichier sont recalculés automatiquement juste après l'import.</li>
             <li>Un fichier identique déjà reçu n'est jamais réimporté (empreinte du fichier) ; le renvoyer relance seulement le recalcul.</li>

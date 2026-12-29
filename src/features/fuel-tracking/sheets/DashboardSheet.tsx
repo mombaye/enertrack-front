@@ -240,10 +240,13 @@ function IndicateursDirection({ d }: { d: Donnees }) {
   const dCmd = tc ? tc.total_l - tc.total_prev_l : null;
   const liv = d.cycle?.suivi_livraisons ?? null;
   const signeL = (v: number | null) => (v == null ? "n.d." : `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt.format(Math.abs(Math.round(v)))} L`);
+  // C10 : un site compté sans conso mesurée ne permet aucun verdict, donc ni rouge ni vert ; rien à comparer : le motif du serveur
+  const nonMesures = t?.sites_non_mesures ?? 0;
   const lignes: Array<{ label: string; valeur: string; detail: string; ton?: string }> = [
     { label: "Consommation face au target", valeur: t?.ecart_global_pct == null ? "n.d." : `${t.ecart_global_pct > 0 ? "+" : ""}${t.ecart_global_pct.toLocaleString("fr-FR")} %`,
-      detail: t ? `${signeL(t.ecart_global_l)} sur ${N(t.sites_comparables)} sites comparables · ${N(t.sites_sans_target)} sans target` : "aucun target",
-      ton: t?.ecart_global_pct == null ? undefined : t.ecart_global_pct > 0 ? FT.red : FT.green },
+      detail: !t ? "aucun target" : t.motif_nd ? `aucun site comparable : ${t.motif_nd}`
+        : `${signeL(t.ecart_global_l)} sur ${N(t.sites_comparables)} sites comparables${nonMesures ? `, dont ${N(nonMesures)} à conso non mesurée` : ""} · ${N(t.sites_sans_target)} sans target`,
+      ton: t?.ecart_global_pct == null || nonMesures ? undefined : t.ecart_global_pct > 0 ? FT.red : FT.green },
     { label: "Mesuré / théorique", valeur: ratio?.valeur == null ? "n.d." : `${fmt.format(ratio.valeur)} %`,
       detail: ratio?.origine === "calcul_test" ? ratio.calcul_test_libelle ?? "Calcul EnerTrack (test)" : ratio?.sites != null ? `sur ${N(ratio.sites)} sites avec les deux valeurs` : "même périmètre de sites" },
     { label: "Commande face au mois précédent", valeur: signeL(dCmd),

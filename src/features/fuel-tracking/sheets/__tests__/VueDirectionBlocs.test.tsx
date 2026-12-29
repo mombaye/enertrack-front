@@ -126,6 +126,35 @@ describe("Vue Direction : écarts à expliquer et calendrier de clôture", () =>
     expect(rendu(entete({ mois: "2026-10", certification: { sites: 36 } })).container.textContent).toContain("Relevés du 30/11/2026 au 09/12/2026");      // avant la chaîne : inchangé
   });
 
+  const gele = (o: Partial<NonNullable<ClotureEtat["envoi"]>> = {}, e: Partial<ClotureEtat> = {}) => etat({ gele: true, ...e, envoi: { par: "FM", le: "2026-12-06T09:00:00Z", sites_non_traites: 0,
+    justification: null, ecarts_m1: [], mail_statut: "ECHEC", mail_libelle: "Échec de l'envoi du mail", mail_detail: "Serveur mail non réglé", nb_destinataires: 2, chiffres: {}, ...o } });
+
+  it("mail non parti : le motif est dit, « Renvoyer le mail » le renvoie puis disparaît", async () => {
+    vi.spyOn(API, "getCloture").mockResolvedValue(gele());
+    const renvoi = vi.spyOn(API, "renvoyerMailCloture").mockResolvedValueOnce(gele())
+      .mockResolvedValueOnce(gele({ mail_statut: "ENVOYE", mail_libelle: "Mail envoyé", mail_detail: null }));
+    rendu(<VueDirection d={d} />);
+    expect(await screen.findByText(/Serveur mail non réglé/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Renvoyer le mail"));
+    expect(await screen.findByText("Le mail n'est toujours pas parti.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Renvoyer le mail"));
+    expect(await screen.findByText("Mail envoyé à la Finance.")).toBeTruthy();
+    expect(renvoi).toHaveBeenLastCalledWith("2026-11");
+    expect(screen.queryByText("Renvoyer le mail")).toBeNull();
+    expect(screen.queryByText(/Serveur mail non réglé/)).toBeNull();
+  });
+
+  it("« Renvoyer le mail » : inactif sans le droit, absent si le mail est parti", async () => {
+    vi.spyOn(API, "getCloture").mockResolvedValue(gele({}, { peut_envoyer: false }));
+    const { unmount } = rendu(<VueDirection d={d} />);
+    expect((await screen.findByText("Renvoyer le mail") as HTMLButtonElement).disabled).toBe(true);
+    unmount();
+    vi.spyOn(API, "getCloture").mockResolvedValue(gele({ mail_statut: "ENVOYE", mail_libelle: "Mail envoyé", mail_detail: null }));
+    rendu(<VueDirection d={d} />);
+    await screen.findByText("Télécharger le fichier Finance");
+    expect(screen.queryByText("Renvoyer le mail")).toBeNull();
+  });
+
   it("sans droit ou hors mois entier : boutons inactifs avec la raison", async () => {
     vi.spyOn(API, "getCloture").mockResolvedValue(etat({ peut_envoyer: false }));
     rendu(<VueDirection d={d} />);

@@ -1,7 +1,8 @@
 // src/features/fuel-tracking/sheets/GardiennageCard.tsx
 // Rubrique « Configuration » : import des fichiers des sociétés de gardiennage (Loliforce, SCSS). Règle du 09/12/2026 : pour les
 // mois sans fichier de clôture (novembre 2026 et après), leurs relevés (niveau de cuve, compteur horaire) comptent pour le stock
-// final et s'affichent avec la source « Sociétés de gardiennage ». Les bilans des mois touchés sont recalculés après l'import.
+// final et s'affichent avec la source « Sociétés de gardiennage ». Les bilans des mois touchés sont recalculés après l'import, et la
+// chaîne comptable du mois ouvert (conso déclarée) aussi : l'écran dit si ce calcul est en cours, fait, ou pourquoi il n'a pas eu lieu.
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,6 +30,26 @@ const STATUS: Record<string, { label: string; color: string }> = {
 type Recalc = { statut?: string; mois_a_recalculer?: string[]; mois_total?: number; mois_faits?: number; motif?: string };
 const recalcOf = (b: StockImportBatch | undefined) => ((b?.summary ?? {}) as { recalcul_bilans?: Recalc }).recalcul_bilans;
 const moisFr = (m: string) => m.split("-").reverse().join("/");
+type Chaine = { statut?: "EN_ATTENTE" | "EN_COURS" | "TERMINE" | "INCOMPLET" | "ECHEC" | "NON_LANCE"; mois?: string; demande_le?: string; debut?: string; fin?: string; motif?: string | null };
+const chaineOf = (b: StockImportBatch | undefined) => ((b?.summary ?? {}) as { chaine_comptable?: Chaine }).chaine_comptable;
+const CHAINE_MAX_MS = 2 * 3600_000;   // au-delà, le calcul a été interrompu (serveur redémarré) : jamais « en cours » pour toujours
+const chaineEnCours = (c: Chaine | undefined) =>
+  (c?.statut === "EN_ATTENTE" || c?.statut === "EN_COURS") && Date.now() - new Date(c.debut ?? c.demande_le ?? 0).getTime() < CHAINE_MAX_MS;
+
+/** « Chaîne comptable de décembre : calculée le 05/01/2027 à 10:42 », ou le motif si elle n'a pas été calculée. */
+export function chaineText(c: Chaine | undefined): string | null {
+  if (!c?.statut) return null;
+  const titre = `Chaîne comptable${c.mois ? ` de ${new Date(`${c.mois}-01T00:00:00`).toLocaleDateString("fr-FR", { month: "long" })}` : ""}`.replace(/ de (?=[ao])/, " d'");
+  const motif = c.motif ? ` (${c.motif})` : "";
+  if (c.statut === "TERMINE" && c.fin) {
+    const d = new Date(c.fin);
+    return `${titre} : calculée le ${d.toLocaleDateString("fr-FR")} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  if (c.statut === "INCOMPLET") return `${titre} : calcul incomplet${motif}`;
+  if (c.statut === "ECHEC" || c.statut === "NON_LANCE") return `${titre} : pas recalculée${motif}`;
+  if (!chaineEnCours(c)) return `${titre} : calcul interrompu, relevés repris au calcul de la nuit`;
+  return c.statut === "EN_COURS" ? `${titre} : calcul en cours` : `${titre} : calcul en attente${motif}`;
+}
 
 function recalcText(r: Recalc | undefined): string | null {
   if (!r?.statut) return null;
@@ -52,7 +73,7 @@ export function GardiennageCard() {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [provider, setProvider] = useState<Provider>("LOLIFORCE");
-  const enCours = (b: StockImportBatch) => ["EN_ATTENTE", "EN_COURS"].includes(recalcOf(b)?.statut ?? "");
+  const enCours = (b: StockImportBatch) => ["EN_ATTENTE", "EN_COURS"].includes(recalcOf(b)?.statut ?? "") || chaineEnCours(chaineOf(b));
   const lots = useQuery({
     queryKey: ["stock-imports", "GARDIENNAGE"],
     queryFn: async () => {
@@ -74,6 +95,10 @@ export function GardiennageCard() {
   useEffect(() => {
     if (termine) qc.invalidateQueries({ queryKey: ["consommations"] });   // le Suivi Conso relit les bilans recalculés
   }, [termine, qc]);
+  const chaineFaite = chaineOf(last)?.statut === "TERMINE";
+  useEffect(() => {
+    if (chaineFaite) for (const k of ["consommations", "fuel-chaine", "fuel-bilans-terrain"]) qc.invalidateQueries({ queryKey: [k] });   // écrans de clôture relus
+  }, [chaineFaite, qc]);
   const s = ((last?.summary ?? {}) as { stats?: Record<string, unknown> } & Record<string, unknown>);
   const st = (s.stats ?? s) as Record<string, unknown>;
 
@@ -82,7 +107,7 @@ export function GardiennageCard() {
       <SheetTitle
         icon={<ShieldCheck size={17} />}
         title="Configuration — Relevés des sociétés de gardiennage (Loliforce, SCSS)"
-        subtitle="Fichiers des remontées carburant des sociétés de gardiennage : Site ID, relevé en cm ou en litres, compteur horaire, date de relevé (une feuille par zone, blocs « SEMAINE n » acceptés). Règle du 09/12/2026 : pour les mois sans fichier de clôture (novembre 2026 et après), ces relevés comptent pour le stock final, au jour de la Date de Relevé Finale du site, et s'affichent avec la source « Sociétés de gardiennage ». Le même jour, le relevé ENOC le plus récent passe avant. Un relevé en cm n'est converti en litres que si la cuve du site a un abaque validé. Les bilans des mois touchés sont recalculés automatiquement après l'import ; un fichier déjà importé n'est jamais compté deux fois."
+        subtitle="Fichiers des remontées carburant des sociétés de gardiennage : Site ID, relevé en cm ou en litres, compteur horaire, date de relevé (une feuille par zone, blocs « SEMAINE n » acceptés). Règle du 09/12/2026 : pour les mois sans fichier de clôture (novembre 2026 et après), ces relevés comptent pour le stock final, au jour de la Date de Relevé Finale du site, et s'affichent avec la source « Sociétés de gardiennage ». Le même jour, le relevé ENOC le plus récent passe avant. Un relevé en cm n'est converti en litres que si la cuve du site a un abaque validé. Les bilans des mois touchés et la chaîne comptable du mois ouvert (conso déclarée) sont recalculés automatiquement après l'import ; un fichier déjà importé n'est jamais compté deux fois."
       />
       <div style={{ marginTop: 16, display: "grid", gap: 12 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -124,6 +149,7 @@ export function GardiennageCard() {
             {last.rows_warning ? `, ${last.rows_warning} avec avertissement(s)` : ""}.
             {last.status_message ? ` ${last.status_message}` : ""}
             {recalcText(recalcOf(last)) ? <div style={{ marginTop: 4, color: FT.textMid }}>{recalcText(recalcOf(last))}</div> : null}
+            {chaineText(chaineOf(last)) ? <div style={{ marginTop: 4, color: FT.textMid }}>{chaineText(chaineOf(last))}</div> : null}
           </div>
         )}
         {(lots.data ?? []).length > 0 && (
@@ -139,7 +165,8 @@ export function GardiennageCard() {
                   <td style={tdStyle}>{b.rows_total}</td>
                   <td style={tdStyle}>{b.rows_rejected}</td>
                   <td style={tdStyle}>{b.rows_warning}</td>
-                  <td style={tdStyle}>{recalcText(recalcOf(b)) ?? "—"}</td>
+                  <td style={tdStyle}>{[recalcText(recalcOf(b)), chaineText(chaineOf(b))].filter(Boolean).map((t) => <div key={t}>{t}</div>)}
+                    {!recalcOf(b)?.statut && !chaineOf(b)?.statut ? "—" : null}</td>
                 </tr>
               ))}
             </tbody>

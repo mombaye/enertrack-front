@@ -2435,6 +2435,8 @@ export type ConsoKpis = {
   target: {
     total_periode_l: number | null; sites_avec_target: number; sites_sans_target: number; target_moyen_site_l: number | null; variation_moyenne_site_l: number | null;
     sites_comparables: number; ecart_global_l: number | null; ecart_global_pct: number | null; couverture_pct: number | null; a_confirmer: number;
+    /** Moteur unique (décembre 2026 et après) : sites comparés sans conso mesurée (C10 : aucun verdict), et motif quand rien n'est comparable. */
+    sites_non_mesures?: number; motif_nd?: string | null;
   };
   bilans: { prets: number; avec_reserve: number; non_calculables: number; certifies: number; variation_calculee: number };
   ponctions: { entrantes_l: number | null; sortantes_l: number | null; ecart_perimetre_l: number | null; note: string };
@@ -2598,7 +2600,9 @@ export type ConsoResponse = {
   aide: Record<string, string>;
   qualite_cph: CphCouverture[];
   facettes: {
-    pays: string[]; zones: string[]; typologies: string[]; typologies_energie: string[]; statuts_bilan: string[]; statuts_compte?: Record<string, number>; sites?: Array<{ id: string; nom: string }>; sources_stock: string[];
+    pays: string[]; zones: string[]; typologies: string[]; typologies_energie: string[]; statuts_bilan: string[]; statuts_compte?: Record<string, number>;
+    /** Moteur unique : libellé de chaque statut proposé, le même que la colonne Statut ; absent avant décembre 2026. */
+    statuts_libelles?: Record<string, string>; sites?: Array<{ id: string; nom: string }>; sources_stock: string[];
     sources_runtime: string[]; sources_puissance: string[]; sources_target: string[];
     fabricants_ge?: string[]; types_ge?: string[]; sources_ge?: string[];
     /** Nombre de sites par type de site (17/12/2026) : suivi habituel, sans GE boostés, détail par sous-palier. */
@@ -2884,6 +2888,9 @@ export type CommandeLigne = {
   capacite_exploitable_l: number | null; plafonne_cuve: boolean;
   /** Voie du fichier : milliers entiers par camion EYDON, le reste par carte TOTAL ; null = rien à livrer. */
   voie?: "EYDON" | "CARTE" | null;
+  /** D'où viennent la conso et le stock : clôture reçue par la Finance (mois de démarrage) ou calcul EnerTrack ; null = non noté. */
+  source_conso?: "CLOTURE" | "CALCUL" | null; source_conso_libelle?: string | null;
+  source_stock?: "CLOTURE" | "CALCUL" | null; source_stock_libelle?: string | null;
 };
 /** Ligne de la Synthèse Commande du Fuel Manager (saison hivernale : null = non calculée). */
 export type CommandeSyntheseFM = CommandeSyntheseLigne & {
@@ -2902,6 +2909,10 @@ export type CommandeCycle = {
   calcule_le?: string | null; calcule_par?: string | null;
   /** Calcul lancé en tâche de fond (mois de référence pas encore calculés) : en cours, ou arrêté avec son motif. */
   calcul?: { statut: "EN_COURS" | "ERREUR"; detail: string } | null;
+  /** Commande calculée avant la prise en compte de la clôture : motif, validation et gel refusés. */
+  recalcul_requis?: string | null;
+  /** Clôture reçue par la Finance dont viennent conso et stock, quand la commande l'utilise. */
+  cloture_reference?: string | null;
   kpis?: {
     sites_commandes?: number; eydon_total_l?: number; carte_total_l?: number;
     sites: number; par_statut: Record<string, number>; par_controle: Record<string, number>; bloquants: number; besoin_total_l: number;
@@ -2977,6 +2988,8 @@ export type SourcesFuel = {
   journal: Array<{ id: number | null; type: string; type_libelle: string; fichier: string; recu_le: string; par: string | null; statut: string;
     statut_libelle: string; lignes: number; acceptees: number; rejetees: number; en_attente: number; sites_inconnus: number; message: string | null }>;
   closing: { mois: Record<string, { fichier: string; recu_le: string; id: number | null } | null>; manquants: string[];
+    /** Mois clôturés dans EnerTrack : aucun fichier attendu ; absent si l'API n'est pas à jour. */
+    enertrack?: Record<string, { statut: "A_CALCULER" | "CALCULE" | "ENVOYE"; libelle: string; envoye_le: string | null }>;
     couverture_enoc: { sites_avec_ge: number; sites_releve_enoc_recent: number; pct: number | null; seuil_pct: number; releve_max_j: number; closing_reference: boolean; regle: string } };
 };
 export async function getSourcesFuel() {
@@ -3091,6 +3104,12 @@ export async function envoyerCloture(mois: string, justification?: string) {
   return data;
 }
 
+/** Mois déjà gelé dont le mail Finance n'est pas parti : renvoi avec les chiffres figés, sans recalcul. */
+export async function renvoyerMailCloture(mois: string) {
+  const { data } = await api.post<ClotureEtat>(`${BASE}/cloture/renvoyer-mail/`, { mois });
+  return data;
+}
+
 async function telechargerBlob(url: string, params: Record<string, string>, defaut: string) {
   try {
     const res = await api.get<Blob>(url, { params, responseType: "blob" });
@@ -3142,6 +3161,8 @@ export type ChaineLigne = {
 };
 export type ChaineControle = { ok?: boolean; nb?: number; sites?: string[]; ecart_l?: number; declare_l?: number; attendu_l?: number; mesure_l?: number; estime_l?: number };
 export type ChaineComptable = {
+  /** Sources muettes au dernier calcul : l'envoi est bloqué et les derniers chiffres complets sont gardés. */
+  sources_non_lues?: string[];
   mois: string; sites: number; totaux: ChaineTotaux; statuts_stock: Record<string, number>; confiance: Record<string, number>;
   certification: { bilans: Record<string, number>; sites: number; sites_certifies: number };
   periodes_ouvertes: { sites: number; conso_estimee_non_certifiee_l: number; alertes_45j: number };
@@ -3249,6 +3270,13 @@ export async function getRelance(mois: string, etape: EtapeRelance) {
   const { data } = await api.get<{ mois: string; etape: EtapeRelance; titre: string; sites: number; destinataires: number;
     dates: { j_moins_3: string | null; j: string | null; j_plus_5: string | null }; lignes: Array<Record<string, unknown>> }>(
     `${BASE}/chaine-comptable/relances/`, { params: { mois, etape } });
+  return data;
+}
+
+export type EtatRelance = { etape: EtapeRelance; titre: string; due_du: string; due_au: string; partie: boolean; le: string | null; sites: number | null; destinataires: number | null;
+  statut: "a_venir" | "en_attente" | "non_partie" | "manquee" | "envoye" | "rien_a_envoyer"; motif: string | null; essais: number };
+export async function getEtatRelances(mois: string) {
+  const { data } = await api.get<{ mois: string; etapes: EtatRelance[] }>(`${BASE}/chaine-comptable/relances/`, { params: { mois, etat: 1 } });
   return data;
 }
 
