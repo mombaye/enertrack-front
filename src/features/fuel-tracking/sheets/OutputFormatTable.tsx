@@ -205,7 +205,7 @@ const colsTerrain = (bloc: CleTerrain, quand: "initiale" | "finale", suite: Col[
   const qte = (cle: "terrain_l" | "gardiennage_l" | "fms_l", lib: string): Col => ({ h: `Quantité laissée à la date ${quand} (${lib})`, w: 115, f: `${bloc}.${cle}`, tot: [bloc, cle],
     render: (r) => (b(r)?.[cle] == null ? ND(ouverte(r) ? b(r)?.motif ?? "période ouverte" : b(r)?.date ? `aucune valeur de cette source le ${fr(b(r)!.date)}` : b(r)?.motif ?? undefined) : num(b(r)![cle])) });
   return [
-    { h: `Date de relevé ${quand}`, w: 95, f: `${bloc}.date`, x: (r) => (b(r)?.date ? fr(b(r)!.date) : ouverte(r) ? "" : null),
+    { h: `Date de relevé ${quand}`, w: 95, f: `${bloc}.date`, tot: quand === "finale" ? [bloc, "date"] : undefined, x: (r) => (b(r)?.date ? fr(b(r)!.date) : ouverte(r) ? "" : null),
       render: (r) => (b(r)?.date ? <span title="Date réelle du relevé retenu">{fr(b(r)!.date)}</span> : ouverte(r) ? <span title={b(r)?.motif ?? undefined} aria-label="aucun relevé" /> : ND(b(r)?.motif ?? undefined)) },
     qte("terrain_l", "relevé de terrain"), qte("gardiennage_l", "société de gardiennage / refueling ENOC"), qte("fms_l", "Fuel Sensor FMS"),
     suite[4], suite[5],                                                  // fiabilité du Fuel Sensor
@@ -215,9 +215,26 @@ const colsTerrain = (bloc: CleTerrain, quand: "initiale" | "finale", suite: Col[
       render: (r) => (!b(r)?.source ? ND(b(r)?.motif ?? undefined)
         : <span title={[b(r)?.ref ? `Ticket ${b(r)!.ref}` : null, b(r)?.motif].filter(Boolean).join(" ; ") || undefined} style={{ whiteSpace: "normal", ...(ouverte(r) ? { color: "#8A4B00", fontWeight: 700 } : {}) }}>
             {b(r)!.source}{b(r)?.mention ? <span style={{ display: "block", fontSize: 11, color: "#8A5A00" }}>{b(r)!.mention}</span> : null}</span>) },
+    ...(quand === "finale" ? DERNIER : []),
     ...suite.slice(8),                                                   // index du compteur GE
   ];
 };
+// § 3.4 : dernier relevé réel connu, à côté du relevé de fin. Il ne le remplace pas : la date finale reste vide tant qu'aucun relevé ne ferme le mois.
+const DERNIER: Col[] = [
+  { h: "Dernier relevé réel connu : date", w: 105, f: "dernier_releve.date", tot: ["dernier_releve", "date"], render: (r) => { const d = r.dernier_releve;
+    return d?.date ? <b title={d.remarque ?? "Ce relevé ferme le mois"}>{fr(d.date)}</b> : ND(d?.motif ?? undefined); } },
+  { h: "Dernier relevé réel connu : quantité (L)", w: 110, f: "dernier_releve.quantite_l", render: (r) => { const d = r.dernier_releve;
+    return d?.quantite_l == null ? ND(d?.motif ?? undefined) : num(d.quantite_l, Number.isInteger(d.quantite_l) ? 0 : 1); } },
+  { h: "Dernier relevé réel connu : source", w: 170, f: "dernier_releve.source", left: true, x: (r) => [r.dernier_releve?.source, r.dernier_releve?.mention].filter(Boolean).join(", ") || null,
+    render: (r) => { const d = r.dernier_releve; return !d?.source ? ND(d?.motif ?? undefined) : <span title={d.ref ? `Référence : ${d.ref}` : undefined} style={{ display: "block", whiteSpace: "normal" }}>{d.source}
+      {d.mention ? <span style={{ display: "block", fontSize: 11, color: "#8A5A00" }}>{d.mention}</span> : null}</span>; } },
+  { h: "Pourquoi il ne ferme pas le mois", w: 210, f: "dernier_releve.remarque", left: true, x: (r) => (r.dernier_releve?.date ? r.dernier_releve.remarque ?? "" : null), render: (r) => { const d = r.dernier_releve;
+    return !d?.date ? ND(d?.motif ?? undefined) : d.remarque ? <span style={{ display: "block", whiteSpace: "normal" }}>{d.remarque}</span> : <span style={{ color: "#94A0B4" }} title="Ce relevé ferme le mois">—</span>; } },
+  { h: "Fuel Sensor, dernier niveau : date (information)", w: 110, f: "dernier_releve.fms_date", tot: ["dernier_releve", "fms_date"],
+    render: (r) => (r.dernier_releve?.fms_date ? fr(r.dernier_releve.fms_date) : ND("Aucun niveau Fuel Sensor reçu dans la période")) },
+  { h: "Fuel Sensor, dernier niveau : quantité (L) (information)", w: 115, f: "dernier_releve.fms_l",
+    render: (r) => (r.dernier_releve?.fms_l == null ? ND("Aucun niveau Fuel Sensor reçu dans la période") : <span title="Pour information : le Fuel Sensor n'est pas admis comme relevé de fin de mois">{num(r.dernier_releve.fms_l)}</span>) },
+];
 const REFUS: Col[] = [
   { h: "Tickets refusés comme borne", w: 190, f: "tickets_refuses.libelle", left: true, render: (r) => { const t = r.tickets_refuses;
     return !t || t.nb == null ? ND(t?.motif_nd ?? undefined) : t.nb === 0 ? "0" : <span style={{ display: "block", whiteSpace: "normal" }}>{t.libelle}</span>; } },

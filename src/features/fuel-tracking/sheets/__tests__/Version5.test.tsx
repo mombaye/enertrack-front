@@ -18,6 +18,8 @@ const theorique_detail = { litres: 15.5, heures: 5.9, cph_l_h: 2.62, source: "FM
 const BALOU = ligne("BKL_0098", {
   stock_initial_terrain: { ...VIDE, date: "2026-11-19", retenue_l: 106.1, source: "Clôture de novembre (CK)", ref: "colonne CK" },
   stock_final_terrain: { ...VIDE, source: "PÉRIODE OUVERTE (42 j depuis le dernier relevé)", jours_ouverts: 42, motif: "aucun relevé valable entre le 16/12/2026 et le 05/01/2027" },
+  dernier_releve: { date: "2026-12-10", quantite_l: 205, source: "Ticket refueling (niveau après)", ref: "FUEL-1", mention: null, ferme_le_mois: false,
+    remarque: "trop tôt pour fermer le mois : relevé attendu entre le 16/12/2026 et le 05/01/2027", fms_date: "2026-12-28", fms_l: 188 },
   analyse_variation: { conso_theorique_retenue_l: 15.5, variation_l: 15.5, conso_declaree_l: 15.5, variation_mesuree_l: null, variation_mesuree_motif: "n.d. — borne estimée : aucun relevé réel de fin", delta_mesure_l: null,
     taux_projection_l_j: 0.5, taux_projection_source: "conso du mois précédent ÷ jours", alerte: null, certification: { statut: "NON_CALCULABLE", libelle: "Période ouverte" } },
   analyse_mensuelle: { alerte: null, alerte_nd: "conso non mesurée", alerte_detail: "Conso non mesurée." }, analyse_target: { alerte: null, alerte_nd: "conso non mesurée" },
@@ -51,6 +53,30 @@ describe("C7 : relevés réels dans le tableau détaillé", () => {
     expect([cellule("BKL_0098", "Date de relevé finale"), cellule("BKL_0098", "Quantité laissée retenue", 1), cellule("BKL_0098", "Source de donnée de stock", 1)])
       .toEqual(["", "", "PÉRIODE OUVERTE (42 j depuis le dernier relevé)"]);
     expect([cellule("BKL_0098", /au premier jour du mois/), cellule("BKL_0098", /au dernier jour du mois/)]).toEqual(["100,26STOCK FIGÉ AU 1ER", "84,76ESTIMÉ PROJETÉ depuis la clôture (−31 j)"]);
+  });
+  it("§ 3.4 : dernier relevé réel connu et Fuel Sensor à part, la date finale reste vide", () => {
+    afficher();
+    expect(["Dernier relevé réel connu : date", "Dernier relevé réel connu : quantité (L)", "Dernier relevé réel connu : source", "Pourquoi il ne ferme pas le mois",
+      "Fuel Sensor, dernier niveau : date (information)", "Fuel Sensor, dernier niveau : quantité (L) (information)"].map((h) => cellule("BKL_0098", h)))
+      .toEqual(["10/12/2026", "205", "Ticket refueling (niveau après)", "trop tôt pour fermer le mois : relevé attendu entre le 16/12/2026 et le 05/01/2027", "28/12/2026", "188"]);
+    expect(cellule("BKL_0098", "Date de relevé finale")).toBe("");
+    expect(cellule("MES_0001", "Dernier relevé réel connu : date")).toBe("n.d.");             // mois pas encore recalculé : n.d., jamais une date inventée
+  });
+  it("vue simple et fiche site : dates des relevés, « pas encore de relevé » et dernier connu", () => {
+    render(<SitesCompact rows={[BALOU, MESURE, ligne("OLD_1", { stock_initial_sources: { date: "2026-10-31", retenue_l: 77 }, stock_final_sources: { date: "2026-11-29", retenue_l: 50 } })]} total={3} onSite={vi.fn()} />);
+    const texte = (id: string) => screen.getByRole("button", { name: id }).closest("tr")!.textContent!.replace(/[\u202f\u00a0]/g, " ");
+    expect(texte("BKL_0098")).toMatch(/19\/11\/2026106 L.*Pas encore de relevédernier connu : 10\/12\/2026, 205 L/);
+    expect(texte("MES_0001")).toMatch(/04\/12\/2026200 L.*28\/12\/2026205 L/);
+    expect(texte("OLD_1")).toMatch(/31\/10\/202677 L.*29\/11\/202650 L/);                       // novembre et avant : relevés du fichier, comme avant
+    const [groupes, titres] = screen.getAllByRole("row");
+    const large = (tr: HTMLElement) => [...tr.children].reduce((n, c) => n + (c as HTMLTableCellElement).colSpan, 0);
+    expect([large(groupes), large(titres)]).toEqual([15, 15]);
+    expect(screen.getByRole("button", { name: "BKL_0098" }).closest("tr")!.children.length).toBe(15);
+  });
+  it("fiche site : relevés réels de la cuve", () => {
+    render(<FicheSite row={BALOU} droits={undefined} onClose={vi.fn()} onFicheComplete={vi.fn()} onCertifier={vi.fn()} />);
+    const bloc = screen.getByText(/Départ · 19/).parentElement!.parentElement!.textContent!;
+    for (const x of ["Départ · 19/11/2026", "Finpas encore de relevé", "Dernier connu · 10/12/2026 (Ticket refueling (niveau après))", "Fuel Sensor · 28/12/2026, pour information", "trop tôt pour fermer le mois"]) expect(bloc).toContain(x);
   });
   it("relevé de fin non confirmé, ticket refusé et son motif", () => {
     afficher();
@@ -139,7 +165,7 @@ describe("C11, A9, A11 : totaux, cohérence, présentation", () => {
   it("aucune colonne retirée : 132 avant (142 avec l'ID et les 9 séparations), plus les nouvelles", () => {
     const n = (mu: boolean) => blocsTableau(undefined, mu).reduce((s, b) => s + b.cols.length, 0);
     expect(n(false)).toBe(133);                                       // les 132 + cohérence inventaire
-    expect(n(true)).toBe(n(false) + 3);                               // + 2 colonnes de refus + taux de projection
+    expect(n(true)).toBe(n(false) + 9);                               // + 2 colonnes de refus + taux de projection + 6 du dernier relevé connu
   });
 });
 

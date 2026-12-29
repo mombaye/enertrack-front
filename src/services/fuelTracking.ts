@@ -518,6 +518,9 @@ export type TheoriqueDetail = { litres?: number | null; heures?: number | null; 
 /** C7 : borne de la chaîne terrain, à sa date et avec sa source réelles ; aucune quantité projetée. */
 export type BlocTerrain = { date: string | null; retenue_l: number | null; source: string | null; ref?: string | null; mention?: string | null;
   terrain_l: number | null; gardiennage_l: number | null; fms_l: number | null; jours_ouverts?: number | null; motif?: string | null };
+/** § 3.4 : dernier relevé réel connu, même quand il ne ferme pas le mois, et dernier niveau Fuel Sensor. Pour information : aucun calcul ne les lit. */
+export type DernierReleve = { date: string | null; quantite_l: number | null; source: string | null; ref?: string | null; mention?: string | null; remarque?: string | null;
+  ferme_le_mois?: boolean; motif?: string | null; fms_date?: string | null; fms_l?: number | null };
 /** C7 : tickets de refueling refusés comme borne, avec leur motif. */
 export type TicketsRefuses = { nb?: number; liste?: Array<{ ref: string | null; jour: string; motif: string }>; libelle?: string | null; motifs?: string | null; motif_nd?: string | null };
 /** C11 : une ligne de totaux du tableau détaillé. */
@@ -1027,25 +1030,8 @@ export async function getCphReferentiel() {
   return data;
 }
 
-// Lot R3 (addendum PO-1 § 3) : file de validation des modèles par plaque, annulation réversible, cible des verdicts.
-export type CphFilePlaque = {
-  id: number; plaque: string; kva: number | null; statut: string; statut_libelle: string; score: number | null;
-  candidates: Array<{ curve_id: string; modele: string; prp_kva: number | null }>;
-  courbe_validee: string | null; valide_par: string | null; valide_le: string | null;
-  nb_sites: number; nb_sites_abaque: number | null; heures: number | null; sites: string[];
-};
-export type CphFilePlaques = { start: string; end: string; lignes: CphFilePlaque[]; total: number; a_valider: number; sites_concernes: number; can_validate: boolean };
+// Lot R3 (addendum PO-1 § 3) : cible des verdicts.
 export type CphCibleVerdict = { sites_avec_verdict: number; sites_avec_ge: number; pct: number | null; cible_pct: number; cible_statut: string; atteinte: boolean | null; denominateur: string };
-
-export async function getCphFilePlaques(params: { start: string; end: string; tous?: boolean }) {
-  const { data } = await api.get<CphFilePlaques>(`${BASE}/cph/file-plaques/`, { params: { start: params.start, end: params.end, tous: params.tous ? 1 : undefined } });
-  return data;
-}
-
-export async function annulerCphMapping(id: number, comment: string) {
-  const { data } = await api.post(`${BASE}/cph/mappings/${id}/annuler/`, { comment });
-  return data;
-}
 
 export async function validateCphMapping(id: number, curveId: string, comment: string) {
   const { data } = await api.post(`${BASE}/cph/mappings/${id}/validate/`, { curve_id: curveId, comment });
@@ -2306,6 +2292,7 @@ export type ConsoRow = {
   stock_final_sources?: ConsoStockInitialSources;
   /** C7 (décembre 2026 et après) : relevés réels de la chaîne terrain et tickets refusés comme borne. */
   stock_initial_terrain?: BlocTerrain | null; stock_final_terrain?: BlocTerrain | null; tickets_refuses?: TicketsRefuses | null;
+  dernier_releve?: DernierReleve | null;
   /** Bloc « ESTIMATION CONSOMMATION FUEL THÉORIQUE » : fabricant (Snowflake puis ENOC) / type de GE (ENOC puis Snowflake). */
   estimation_theorique?: { fabricant_ge: string | null; type_ge: string | null; source_ge: string | null;
     /** Puissance PRP par GE (GENSET DB du fichier de clôture) ; kW = kVA × 0,8 ; null + motif si introuvable / ambiguë. */

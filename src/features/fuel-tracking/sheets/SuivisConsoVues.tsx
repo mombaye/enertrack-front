@@ -612,13 +612,24 @@ export function OngletRepartition({ rows, onFiltre }: { rows: ConsoRow[]; onFilt
 
 // ─────────────────────────────── Onglet « Sites à traiter » : vue compacte + fiche site ───────────────────────────────
 // Mêmes couleurs d'en-tête que le tableau détaillé (bandeau de groupes coloré, titres gris clair en capitales), contenu centré.
-const GROUPES_COMPACT: Array<[string, number, string]> = [["Identification", 2, FT.navy], ["CPH", 2, "#6D28D9"], ["Comparaisons", 3, "#1A56C4"], ["Certification", 2, "#B45309"]];
+const GROUPES_COMPACT: Array<[string, number, string]> = [["Identification", 2, FT.navy], ["CPH", 2, "#6D28D9"], ["Comparaisons", 3, "#1A56C4"], ["Relevés de stock", 2, "#2E5E3E"], ["Certification", 2, "#B45309"]];
 const thGroupe: CSSProperties = { padding: "6px 10px", fontSize: 10.5, fontWeight: 800, color: "#fff", textAlign: "center", letterSpacing: ".03em", textTransform: "uppercase",
   borderLeft: "1px solid rgba(255,255,255,.25)" };
 // Titres de colonnes : bleu nuit du tableau détaillé (#1F3864, texte blanc, bordure #8EA9DB).
 export const thCompact: CSSProperties = { padding: "9px 10px", fontSize: 11, fontWeight: 700, color: "#fff", background: "#1F3864", border: "1px solid #8EA9DB",
   textAlign: "center", verticalAlign: "middle", lineHeight: 1.25, whiteSpace: "nowrap" };
 export const tdCompact: CSSProperties = { padding: "9px 10px", fontSize: 12.5, borderBottom: `1px solid ${FT.border}`, color: FT.text, textAlign: "center", verticalAlign: "middle", fontVariantNumeric: "tabular-nums" };
+
+/** Relevés de départ et de fin d'un site : date, litres, source. Depuis décembre 2026, un mois sans relevé de fin montre le dernier relevé réel connu, sans
+ *  le donner pour un relevé de fin (addendum v1.2.1, § 3.4) ; avant, les relevés du fichier de clôture. */
+export function relevesSite(r: ConsoRow): { depart: Releve; fin: Releve; dernier: Releve | null } {
+  const lu = (b?: { date?: string | null; retenue_l?: number | null; source?: string | null; motif?: string | null } | null): Releve =>
+    ({ date: b?.date ?? null, litres: b?.retenue_l ?? null, source: b?.source ?? null, motif: b?.motif ?? null });
+  if (!r.moteur) return { depart: lu(r.stock_initial_sources), fin: lu(r.stock_final_sources && { ...r.stock_final_sources, date: r.ravitaillement?.date_finale_fichier ?? r.stock_final_sources.date }), dernier: null };
+  const d = r.dernier_releve, fin = lu(r.stock_final_terrain);
+  return { depart: lu(r.stock_initial_terrain), fin, dernier: fin.date || !d?.date ? null : { date: d.date, litres: d.quantite_l, source: d.source, motif: d.remarque ?? null } };
+}
+type Releve = { date: string | null; litres: number | null; source: string | null; motif: string | null };
 
 // Petit espace blanc entre deux groupes de colonnes, comme le tableau détaillé.
 const ESPACE: CSSProperties = { width: 14, minWidth: 14, maxWidth: 14, padding: 0, border: "none", background: "#fff" };
@@ -629,17 +640,18 @@ export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total:
   const rang = (r: ConsoRow) => { const v = valeursSite(r); return v.retenue != null && v.retenue < 0 ? 1 : v.ecart != null ? 0 : v.nonMesurable ? 2 : 3; };
   const tries = [...rows].sort((a, b) => rang(a) - rang(b) || Math.abs(valeursSite(b).ecart ?? 0) - Math.abs(valeursSite(a).ecart ?? 0));
   const sous = (x: ReactNode) => <div style={{ fontSize: 11.5, color: FT.textSub, marginTop: 2 }}>{x}</div>;
+  const celluleReleve = (x: Releve) => (x.date ? <span title={x.source ?? undefined}>{dateFr(x.date)}{sous(fr(x.litres, "L", 0))}</span> : <span title={x.motif ?? undefined}>n.d.</span>);
   return (
     <div style={{ display: "grid", gap: 8, padding: "0 0 10px" }}>
       <div style={{ overflow: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>{GROUPES_COMPACT.map(([g, n, c], k) => <Fragment key={g}>{k > 0 && <Espace th />}<th colSpan={n} style={{ ...thGroupe, background: c }}>{g}</th></Fragment>)}</tr>
-            <tr>{["Site", "GE", "Heures retenues", "CPH", "Théorique (L)", "Variation (L)", "Écart théorique − variation", "Certification", "Action · responsable · échéance"].map((h, k) => (
-              <Fragment key={h}>{(k === 2 || k === 4 || k === 7) && <Espace th />}<th style={thCompact}>{h}</th></Fragment>))}</tr>
+            <tr>{["Site", "GE", "Heures retenues", "CPH", "Théorique (L)", "Variation (L)", "Écart théorique − variation", "Relevé de départ", "Relevé de fin", "Certification", "Action · responsable · échéance"].map((h, k) => (
+              <Fragment key={h}>{(k === 2 || k === 4 || k === 7 || k === 9) && <Espace th />}<th style={thCompact}>{h}</th></Fragment>))}</tr>
           </thead>
           <tbody>
-            {tries.map((r, k) => { const v = valeursSite(r); return (
+            {tries.map((r, k) => { const v = valeursSite(r), R = relevesSite(r); return (
               <tr key={r.site_id} style={{ background: k % 2 ? FT.cardAlt : FT.card }}>
                 <td style={{ ...tdCompact, minWidth: 170 }}><button type="button" style={lien} onClick={() => onSite(r)}>{r.site_id}</button>{sous(`${r.site_name ?? ""}${v.region ? ` · ${v.region}` : ""}`)}</td>
                 <td style={{ ...tdCompact, minWidth: 110 }}>{v.typeGe ?? "n.d."}{sous(fr(v.kw, "kW", 0))}</td>
@@ -650,10 +662,14 @@ export function SitesCompact({ rows, total, onSite }: { rows: ConsoRow[]; total:
                 <td style={tdCompact}>{fr(v.theo, "", 1)}</td><td style={tdCompact}>{fr(v.retenue, "", 1)}{v.estimeeLib ? sous(v.estimeeLib) : Math.abs(v.regul) >= 1 ? sous(`dont régularisation ${signe(v.regul)}, hors de l'écart`) : null}</td>
                 <td style={{ ...tdCompact, fontWeight: v.nonMesurable ? 400 : 800, color: v.nonMesurable ? FT.textSub : v.statut === "NON_CERTIFIE" ? FT.red : FT.text }}>{v.borneEstimee ? "n.d. — borne estimée" : v.nonMesurable ? (v.estimee ? "non mesurable" : "n.d.") : v.retenue != null && v.retenue < 0 ? "non comparable" : signe(v.ecart, "", 1)}</td>
                 <Espace />
+                <td style={{ ...tdCompact, minWidth: 120 }}>{celluleReleve(R.depart)}</td>
+                <td style={{ ...tdCompact, minWidth: 150 }}>{R.fin.date || !r.moteur ? celluleReleve(R.fin) : <span title={R.fin.motif ?? undefined} style={{ color: "#8A4B00", fontWeight: 700 }}>{r.stock_final_terrain?.jours_ouverts != null ? "Pas encore de relevé" : "n.d."}</span>}
+                  {R.dernier && sous(<span title={R.dernier.motif ?? undefined}>dernier connu : {dateFr(R.dernier.date)}, {fr(R.dernier.litres, "L", 0)}</span>)}</td>
+                <Espace />
                 <td style={tdCompact}><Badge statut={v.statut} libelle={v.statutLib} />{v.motif ? sous(`motif : ${v.motif}`) : null}</td>
                 <td style={{ ...tdCompact, color: FT.textSub }}>{v.statut === "CERTIFIE" ? "Aucune action · certifié" : r.stock?.action || "n.d."}</td>
               </tr>); })}
-            {tries.length === 0 && <tr><td colSpan={12} style={{ ...tdCompact, color: FT.textSub }}>Aucun site.</td></tr>}
+            {tries.length === 0 && <tr><td colSpan={15} style={{ ...tdCompact, color: FT.textSub }}>Aucun site.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -679,6 +695,7 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
 }) {
   const v = valeursSite(row);
   const et = row.estimation_theorique, rv = row.ravitaillement, si = row.stock_initial_sources, sf = row.stock_final_sources;
+  const rel = relevesSite(row);
   const [manuel, setManuel] = useState(false);
   const [motif, setMotif] = useState("");
   const [just, setJust] = useState("");
@@ -751,6 +768,16 @@ export function FicheSite({ row, droits, onClose, onFicheComplete, onCertifier }
             : aQualifier([row]).length > 0 ? "« À qualifier » : la cuve s'est vidée plus que le théorique." : "Pas « à qualifier » : la cuve ne s'est pas vidée plus que le théorique au-delà du seuil."}
         </div>
       </div>
+      {surBilans && (
+        <div style={card}>
+          <Titre>Relevés réels de la cuve</Titre>
+          {ligne(`Départ · ${dateFr(rel.depart.date)} (${rel.depart.source ?? "source n.d."})`, fr(rel.depart.litres, "L", 1))}
+          {rel.fin.date ? ligne(`Fin · ${dateFr(rel.fin.date)} (${rel.fin.source ?? "source n.d."})`, fr(rel.fin.litres, "L", 1)) : ligne("Fin", row.stock_final_terrain?.jours_ouverts != null ? "pas encore de relevé" : "n.d.")}
+          {rel.dernier && ligne(`Dernier connu · ${dateFr(rel.dernier.date)} (${rel.dernier.source ?? "source n.d."})`, fr(rel.dernier.litres, "L", 1), true)}
+          {row.dernier_releve?.fms_date && ligne(`Fuel Sensor · ${dateFr(row.dernier_releve.fms_date)}, pour information`, fr(row.dernier_releve.fms_l, "L", 1))}
+          {(rel.dernier?.motif || (!rel.fin.date && rel.fin.motif)) && <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4 }}>{rel.dernier?.motif ?? rel.fin.motif}.</div>}
+        </div>
+      )}
       <div style={card}>
         <Titre>Action en cours</Titre>
         <div style={{ fontSize: 12.5, color: FT.textMid }}>{row.stock?.action || "n.d."}</div>

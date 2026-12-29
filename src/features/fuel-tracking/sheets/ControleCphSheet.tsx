@@ -34,20 +34,16 @@ import {
   type CphSiteRow,
   type CphSynthesis,
   type FuelConsommationSources,
-  type PerimetreGe,
-  type CphCibleVerdict,
 } from "@/services/fuelTracking";
 import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { choisirPeriode, usePeriodeBilan } from "../periodePartagee";
 import { FT } from "../theme";
-import { PerimetreGeLine } from "./PerimetreGeLine";
-import { FilePlaquesPanel } from "./FilePlaquesPanel";
 import { CarteKpi, GrilleKpi } from "@/components/CarteKpi";
 import { useActualisation } from "@/components/ActualisationModal";
 import { periodLabel } from "./ConsoPeriodPicker";
 import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
 import { CorrespondanceCell, curveSourceCode, CurveStatusBadge, FreshnessWarning, GLOSSARY, HelpTip, MATCH_LABELS, MatchBadge, MOTIF_LABELS } from "./cphBadges";
-import { AcReferencePanel, BlocageDiagnostic, HorsReferentielTag, CoverageKpis, PeriodeIncompleteBanner, POWER_METHOD_LABELS, PowerTrace, StatutCphBadge, StatutRapproBadge } from "./cphDiagnostics";
+import { AcReferencePanel, BlocageDiagnostic, HorsReferentielTag, PeriodeIncompleteBanner, POWER_METHOD_LABELS, PowerTrace, StatutCphBadge, StatutRapproBadge } from "./cphDiagnostics";
 
 // ─── Libellés ────────────────────────────────────────────────────────────────
 
@@ -1432,53 +1428,6 @@ function AlertesCph({ meta, handlers }: { meta: CphMeta | undefined; handlers: P
   );
 }
 
-/** Le technique, rangé au même endroit : couverture du calcul, préparation des données, base de comparaison, plaques à valider. */
-function QualiteCalcul({ s, meta, suivi, onPreparation, handlers, perimetre, cible, comparaison, children }: {
-  suivi: boolean;
-  s: CphSynthesis; meta: CphMeta; onPreparation: () => void; handlers: PrepHandlers; perimetre?: PerimetreGe; cible?: CphCibleVerdict; comparaison?: CphPeriodResponse["comparaison"]; children?: ReactNode;
-}) {
-  const pct = (v: number) => (s.sites > 0 ? `${Math.round((100 * v) / s.sites)} %` : "—");
-  const items = prepItems(meta, handlers, suivi);
-  return (
-    <details style={{ background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: "14px 18px" }}>
-      <summary style={{ cursor: "pointer", fontSize: 13.5, fontWeight: 800, color: FT.text }}>
-        Qualité du calcul, préparation des données et plaques à valider <span style={{ fontWeight: 500, color: FT.textMid }}>· {items.filter((i) => i.ready).length}/{items.length} données prêtes</span>
-      </summary>
-      <div style={{ display: "grid", gap: 14, marginTop: 14 }}>
-        <div>
-          <PerimetreGeLine p={perimetre} />
-          <GrilleKpi label="Couverture du calcul CPH">
-            <CarteKpi label="Sites avec GE" valeur={s.sites.toLocaleString("fr-FR")} sous="inventaire Snowflake (DG_COUNT > 0)" />
-            <CarteKpi label="CPH calculé" valeur={s.cph_calcules.toLocaleString("fr-FR")} sous={`${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période`} />
-            <CarteKpi label="Comparés au stock" valeur={s.rapprochements_calcules.toLocaleString("fr-FR")}
-              sous={s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}`
-                : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}`} />
-            {cible && <CarteKpi label="Sites avec GE ayant un verdict" valeur={cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`} ton={cible.atteinte ? FT.green : FT.orange}
-              sous={`${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`} />}
-          </GrilleKpi>
-        </div>
-        {s.couvertures && <CoverageKpis items={s.couvertures} />}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11.5, color: FT.textSub }}>
-          <span>Préparation :</span>
-          {items.map((i) => (
-            <button key={i.key} type="button" onClick={onPreparation} title={`${i.title} — ouvrir la préparation des données`}
-              style={{ display: "inline-flex", alignItems: "center", gap: 5, border: `1px solid ${FT.border}`, background: FT.cardAlt, borderRadius: 999, padding: "3px 9px", fontSize: 11.5, fontWeight: 700, color: FT.textMid, cursor: "pointer" }}>
-              <PrepIcon item={i} size={12} /> {i.short}
-            </button>
-          ))}
-        </div>
-        <div role="note" style={{ fontSize: 12.5, color: FT.textMid, lineHeight: 1.5 }}>
-          {comparaison && <div>
-            <b>Base de comparaison :</b> {comparaison.libelle}.{comparaison.motif ? ` ${comparaison.motif.charAt(0).toUpperCase()}${comparaison.motif.slice(1)}.` : " Les deux écrans donnent les mêmes chiffres et le même statut."}
-          </div>}
-          <div><b>Abaque :</b> la courbe du GE à la charge observée est toujours calculée jour par jour. {suivi ? "Son CPH est affiché sous le CPH attendu et dans la fiche du site, pour information : il ne fait ni l'écart ni le verdict." : "Elle donne ici la conso théorique."}</div>
-        </div>
-        {children}
-      </div>
-    </details>
-  );
-}
-
 export function ControleCphSheet({ sources, onActualiser, actualisation, onSuiviConso }: {
   sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean; onSuiviConso?: (p: { debut: string; fin: string }) => void;
 } = {}) {
@@ -1764,12 +1713,6 @@ export function ControleCphSheet({ sources, onActualiser, actualisation, onSuivi
           </>
         )}
       </Card>
-
-      {s && meta ? (
-        <QualiteCalcul s={s} meta={meta} suivi={suivi} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} comparaison={data?.comparaison} onPreparation={() => setModal("preparation")} handlers={handlers}>
-          {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
-        </QualiteCalcul>
-      ) : !periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
 
       {detailSite && <SiteDetailModal siteId={detailSite} start={period.start} end={period.end} onClose={() => setDetailSite(null)} />}
       {modal === "preparation" && meta && <PreparationModal meta={meta} handlers={handlers} suivi={suivi} onClose={() => setModal(null)} />}

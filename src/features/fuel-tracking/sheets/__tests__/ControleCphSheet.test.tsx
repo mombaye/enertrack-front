@@ -57,7 +57,6 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.spyOn(API, "getConsommationsPeriodes").mockResolvedValue({ periodes: [], defaut: moisN(0) } as never);
   periode = vi.spyOn(API, "getCphPeriod").mockResolvedValue(reponse);
-  vi.spyOn(API, "getCphFilePlaques").mockResolvedValue({ lignes: [], a_valider: 0, sites_concernes: 0, can_validate: false } as never);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -157,12 +156,13 @@ describe("Contrôle CPH au design des écrans Fuel", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("ouverture sur le mois en cours complet, comme Suivi Conso Fuel ; le mois choisi est gardé ; le technique est en bas", async () => {
+  it("ouverture sur le mois en cours complet, comme Suivi Conso Fuel ; le mois choisi est gardé ; pas de bloc technique en bas", async () => {
     rendu();
     await screen.findByText("AAA_0001");
-    const qualite = screen.getByText(/Qualité du calcul, préparation des données et plaques à valider/).closest("details")!;
-    expect(qualite.open).toBe(false);
-    for (const x of ["Sites avec GE", "CPH calculé", "Comparés au stock", "Sites avec GE ayant un verdict", "Base de comparaison", "Préparation", "Relevés : Suivi Conso Fuel"]) expect(qualite.textContent).toContain(x);
+    expect(document.querySelector("details")).toBeNull();                               // retiré le 29/12/2026
+    expect(screen.queryByText(/Qualité du calcul|plaques? à valider/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Préparation des données/ }));   // la validation des plaques reste ici
+    expect(within(await screen.findByRole("dialog")).getByText("Correspondances plaque → courbe")).toBeTruthy();
     const demandee = (p?: API.CphFilters) => ({ debut: p?.start, fin: p?.end });
     expect(periode.mock.calls.map(([p]) => demandee(p))).toEqual([moisN(0)]);          // mois complet, et rien demandé pour un autre mois
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("(en cours)");
