@@ -142,8 +142,8 @@ export default function FuelTrackingPage() {
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
-  // Suivis Stock et Commande Fuel (22/12/2026) n'affichent pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
-  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE" && activeTab !== "CONSOMMATION" && activeTab !== "DASHBOARD";
+  // Ces écrans ont leur propre bandeau bleu (Contrôle CPH : 29/12/2026). Suivis Stock et Commande Fuel (22/12/2026) n'affichent pas ce header : l'état des sources est repris dans le bandeau « Stocks projetés » (demande du 18/12/2026).
+  const showHeader = activeTab !== "STOCK" && activeTab !== "COMMANDE" && activeTab !== "CONSOMMATION" && activeTab !== "DASHBOARD" && activeTab !== "CPH";
   useEffect(() => {
     const el = headerRef.current;
     if (!el) { setHeaderHeight(0); return; }
@@ -340,7 +340,7 @@ export default function FuelTrackingPage() {
 
         {activeTab === "CPH" && (
           <div className="ft-fade">
-            <ControleCphSheet />
+            <ControleCphSheet sources={sources} onActualiser={() => { consommationQ.refetch(); qc.invalidateQueries(); }} actualisation={consommationQ.isFetching} />
           </div>
         )}
 

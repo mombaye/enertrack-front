@@ -4,7 +4,7 @@
 // backend (fuel_tracking/services/cph_engine.py) : cet écran n'affiche que des
 // valeurs traçables, une valeur absente reste « — » avec son motif.
 
-import { createContext, useContext, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, CalendarRange, CheckCircle2, ChevronRight, Columns3, Download, FileUp, Fuel, Gauge, HelpCircle, Info, ListChecks, Scale, Search, SlidersHorizontal, XCircle } from "lucide-react";
 
@@ -31,6 +31,7 @@ import {
   type CphSiteDetail,
   type CphSiteRow,
   type CphSynthesis,
+  type FuelConsommationSources,
   type PerimetreGe,
   type CphCibleVerdict,
 } from "@/services/fuelTracking";
@@ -38,6 +39,10 @@ import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { FilePlaquesPanel } from "./FilePlaquesPanel";
+import { CarteKpi, GrilleKpi } from "@/components/CarteKpi";
+import { useActualisation } from "@/components/ActualisationModal";
+import { periodLabel } from "./ConsoPeriodPicker";
+import { SourcePill, tdCompact, thCompact } from "./SuivisConsoVues";
 import { CorrespondanceCell, curveSourceCode, CurveStatusBadge, FreshnessWarning, GLOSSARY, HelpTip, MATCH_LABELS, MatchBadge, MOTIF_LABELS } from "./cphBadges";
 import { AcReferencePanel, BlocageDiagnostic, HorsReferentielTag, CoverageKpis, PeriodeIncompleteBanner, POWER_METHOD_LABELS, PowerTrace, StatutCphBadge, StatutRapproBadge } from "./cphDiagnostics";
 
@@ -117,13 +122,16 @@ function nf(value: number | null | undefined, digits = 1, suffix = "") {
 }
 
 /** Valeur numérique honnête : null → « — » avec motif, 0 reste 0. */
-function Num({ value, digits = 1, suffix = "", reason }: { value: number | null | undefined; digits?: number; suffix?: string; reason?: string | null }) {
+type NumProps = { value: number | null | undefined; digits?: number; suffix?: string; reason?: string | null };
+function Num({ value, digits = 1, suffix = "", reason, tableau }: NumProps & { tableau?: boolean }) {
   const txt = nf(value, digits, suffix);
   if (txt === null) {
     return <span style={{ color: FT.textSub, cursor: reason ? "help" : undefined }} title={reason ?? undefined} aria-label={reason ? `non disponible : ${reason}` : "non disponible"}>—</span>;
   }
-  return <span style={{ fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 600 }}>{txt}</span>;
+  return <span style={tableau ? undefined : { fontFamily: "ui-monospace, Menlo, monospace", fontWeight: 600 }}>{txt}</span>;
 }
+/** Chiffre d'un tableau de l'écran : police de la page, comme Suivi Conso Fuel. */
+const Val = (p: NumProps) => <Num {...p} tableau />;
 
 /** Règle de la période affichée. `unique` : mois entier à partir de décembre 2026, statut des bilans terrain (§ 15.3).
  *  `analyse` : période libre à partir de décembre 2026, l'écart est lu « dans / hors seuil », jamais « certifié ». */
@@ -987,34 +995,53 @@ function ReferentielModal({ onClose }: { onClose: () => void }) {
 
 // ─── Tableaux ────────────────────────────────────────────────────────────────
 
+// Même tableau que Suivi Conso Fuel : bandeau de groupes coloré, titres bleu nuit, contenu centré, petit espace entre les groupes.
+type Groupe = [string, number, string];
+const GROUPES_SIMPLE: Groupe[] = [["Site et résultat", 2, FT.navy], ["CPH", 3, "#6D28D9"], ["Comparaison", 3, "#1A56C4"], ["Fiche", 1, "#475569"]];
+const GROUPES_COMPLET: Groupe[] = [["Identification", 2, FT.navy], ["CPH", 6, "#6D28D9"], ["Stock", 5, "#0F7A52"], ["Comparaison", 3, "#1A56C4"]];
+const thGroupe: CSSProperties = { padding: "6px 10px", fontSize: 10.5, fontWeight: 800, color: "#fff", textAlign: "center", letterSpacing: ".03em", textTransform: "uppercase" };
+const thTab: CSSProperties = { ...thCompact };
+const tdTab: CSSProperties = { ...tdCompact, whiteSpace: "nowrap" };
+const sousLigne: CSSProperties = { fontSize: 11.5, color: FT.textSub, marginTop: 2 };
+const lienSite: CSSProperties = { fontWeight: 800, color: FT.blue, background: "none", border: "none", cursor: "pointer", padding: 0, fontSize: 12.5 };
+const ESPACE: CSSProperties = { width: 14, minWidth: 14, maxWidth: 14, padding: 0, border: "none", background: "#fff" };
+const Espace = ({ titre = false }: { titre?: boolean }) => (titre ? <th aria-hidden style={ESPACE} /> : <td aria-hidden style={ESPACE} />);
+const LigneGroupes = ({ groupes }: { groupes: Groupe[] }) => (
+  <tr>{groupes.map(([g, n, c], k) => <Fragment key={g}>{k > 0 && <Espace titre />}<th colSpan={n} scope="colgroup" style={{ ...thGroupe, background: c }}>{g}</th></Fragment>)}</tr>
+);
+
 function SimpleTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId: string) => void }) {
   return (
     <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1280 }}>
       <caption className="sr-only">Contrôle CPH par site : résultat, consommation théorique et comparaison au stock</caption>
-      <thead>
+      <thead style={{ position: "sticky", top: 0, zIndex: 3 }}>
+        <LigneGroupes groupes={GROUPES_SIMPLE} />
         <tr>
-          <th scope="col" style={{ ...th, textAlign: "left", position: "sticky", left: 0, zIndex: 3 }}>Site</th>
-          <th scope="col" style={{ ...th, textAlign: "left" }}>Résultat</th>
-          <th scope="col" style={{ ...th, textAlign: "left" }}>Correspondance / courbe<HelpTip label="correspondance" text={HELP.courbe} /></th>
-          <th scope="col" style={th}>Heures GE<HelpTip label="heures de marche" text={HELP.runtime} /></th>
-          <th scope="col" style={th}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
-          <th scope="col" style={th}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
-          <th scope="col" style={th}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
-          <th scope="col" style={th}>Écart<HelpTip label="écart" text={HELP.ecart} /></th>
-          <th scope="col" style={th}><span className="sr-only">Détail</span></th>
+          <th scope="col" style={{ ...thTab, position: "sticky", left: 0, zIndex: 3 }}>Site</th>
+          <th scope="col" style={thTab}>Résultat</th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Correspondance / courbe<HelpTip label="correspondance" text={HELP.courbe} /></th>
+          <th scope="col" style={thTab}>Heures GE<HelpTip label="heures de marche" text={HELP.runtime} /></th>
+          <th scope="col" style={thTab}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
+          <th scope="col" style={thTab}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
+          <th scope="col" style={thTab}>Écart<HelpTip label="écart" text={HELP.ecart} /></th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Détail</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r, i) => {
           const rec = r.rapprochement;
           return (
-            <tr key={r.site_id} style={{ background: i % 2 === 0 ? "#fff" : FT.cardAlt }}>
-              <td style={{ ...td, textAlign: "left", position: "sticky", left: 0, zIndex: 1, background: i % 2 === 0 ? "#fff" : FT.cardAlt }}>
-                <div style={{ fontWeight: 800, fontFamily: "ui-monospace, Menlo, monospace" }}>{r.site_id}</div>
+            <tr key={r.site_id} style={{ background: i % 2 ? FT.cardAlt : FT.card }}>
+              <td style={{ ...tdTab, minWidth: 170, position: "sticky", left: 0, zIndex: 1, background: i % 2 ? FT.cardAlt : FT.card }}>
+                <button type="button" style={lienSite} onClick={() => onDetail(r.site_id)} aria-label={`Ouvrir la fiche CPH de ${r.site_id}`}>{r.site_id}</button>
                 {r.hors_referentiel && <HorsReferentielTag />}
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.site_name ?? "—"} · {r.kind === "INDOOR" ? "Indoor" : r.kind === "OUTDOOR" ? "Outdoor" : "type ?"} · {r.ge_label ?? "GE inconnu"}</div>
+                <div style={sousLigne}>{r.site_name ?? "—"} · {r.kind === "INDOOR" ? "Indoor" : r.kind === "OUTDOOR" ? "Outdoor" : "type ?"} · {r.ge_label ?? "GE inconnu"}</div>
               </td>
-              <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 240, maxWidth: 340 }}>
+              <td style={{ ...tdTab, whiteSpace: "normal", minWidth: 220, maxWidth: 320 }}>
                 <StatutBadge statut={r.rapprochement_statut} />
                 {r.blocage && (
                   <div style={{ fontSize: 11.5, color: r.blocage.etape === "cph" ? FT.violet : FT.orange, marginTop: 3, fontWeight: 700 }} title={r.blocage.detail ?? undefined}>
@@ -1022,30 +1049,33 @@ function SimpleTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
                   </div>
                 )}
               </td>
-              <td style={{ ...td, textAlign: "left" }}><CorrespondanceCell c={r.correspondance} fallbackCurveId={r.curve?.curve_id} /></td>
-              <td style={td}>
-                <Num value={r.runtime_total_h} digits={1} reason="Aucune source d'heures de marche fiable sur la période." />
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.runtime_days}/{r.days} j{r.runtime_source_main ? ` · ${RUNTIME_SOURCE_LABELS[r.runtime_source_main]}` : ""}</div>
+              <Espace />
+              <td style={tdTab}><CorrespondanceCell c={r.correspondance} fallbackCurveId={r.curve?.curve_id} /></td>
+              <td style={tdTab}>
+                <Val value={r.runtime_total_h} digits={1} reason="Aucune source d'heures de marche fiable sur la période." />
+                <div style={sousLigne}>{r.runtime_days}/{r.days} j{r.runtime_source_main ? ` · ${RUNTIME_SOURCE_LABELS[r.runtime_source_main]}` : ""}</div>
               </td>
-              <td style={td}>
-                <Num value={r.cph_moy_l_h} digits={2} reason={r.motif_cph ? `${r.motif_cph.code}${r.motif_cph.detail ? ` — ${r.motif_cph.detail}` : ""}` : null} />
+              <td style={tdTab}>
+                <Val value={r.cph_moy_l_h} digits={2} reason={r.motif_cph ? `${r.motif_cph.code}${r.motif_cph.detail ? ` — ${r.motif_cph.detail}` : ""}` : null} />
                 {r.cph_moy_l_h === null && r.motif_cph && <div style={{ fontSize: 10.5, color: FT.violet, fontFamily: "ui-monospace, Menlo, monospace" }}>{r.motif_cph.code}</div>}
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.charge_moy_pct !== null && r.charge_moy_pct !== undefined ? `charge ${nf(r.charge_moy_pct, 0)} %` : "—"}</div>
+                <div style={sousLigne}>{r.charge_moy_pct !== null && r.charge_moy_pct !== undefined ? `charge ${nf(r.charge_moy_pct, 0)} %` : "—"}</div>
               </td>
-              <td style={td}>
-                {r.conso_theorique_l !== null ? <Num value={r.conso_theorique_l} digits={0} /> : r.conso_partielle_l !== null ? (
+              <Espace />
+              <td style={tdTab}>
+                {r.conso_theorique_l !== null ? <Val value={r.conso_theorique_l} digits={0} /> : r.conso_partielle_l !== null ? (
                   <span title="Somme partielle : certains jours ne sont pas calculés">
                     <span style={{ color: FT.textSub }}>—</span>
                     <div style={{ fontSize: 11, color: FT.orange }}>partiel {nf(r.conso_partielle_l, 0)} L ({r.conso_days}/{r.days} j)</div>
                   </span>
-                ) : <Num value={null} reason="Aucun jour calculé." />}
+                ) : <Val value={null} reason="Aucun jour calculé." />}
               </td>
-              <td style={td}><Num value={rec?.conso_stock_l} digits={0} reason={rec ? "Non calculée : voir le résultat." : "Aucun relevé de stock sur la période."} /></td>
-              <td style={td}>
-                <Num value={rec?.ecart_l} digits={0} suffix=" L" reason="Pas de comparaison possible (voir le résultat)." />
-                {rec?.ecart_pct !== null && rec?.ecart_pct !== undefined && <div style={{ fontSize: 11, color: FT.textSub }}>{nf(rec.ecart_pct, 1, " %")}</div>}
+              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason={rec ? "Non calculée : voir le résultat." : "Aucun relevé de stock sur la période."} /></td>
+              <td style={{ ...tdTab, fontWeight: 800, color: r.rapprochement_statut === "NON_CERTIFIE" ? FT.red : FT.text }}>
+                <Val value={rec?.ecart_l} digits={0} suffix=" L" reason="Pas de comparaison possible (voir le résultat)." />
+                {rec?.ecart_pct !== null && rec?.ecart_pct !== undefined && <div style={{ ...sousLigne, fontWeight: 400 }}>{nf(rec.ecart_pct, 1, " %")}</div>}
               </td>
-              <td style={td}>
+              <Espace />
+              <td style={tdTab}>
                 <button type="button" onClick={() => onDetail(r.site_id)} aria-label={`Voir le détail de ${r.site_id}`} style={{ ...btn, padding: "5px 9px", fontSize: 11.5 }}>
                   Détail <ChevronRight size={12} aria-hidden />
                 </button>
@@ -1063,24 +1093,28 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
   const setDetailSite = onDetail;
   return (
     <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 2050 }}>
-      <thead>
+      <thead style={{ position: "sticky", top: 0, zIndex: 3 }}>
+        <LigneGroupes groupes={GROUPES_COMPLET} />
         <tr>
-          <th scope="col" style={{ ...th, textAlign: "left" }}>Site</th>
-          <th scope="col" style={th}>Dates</th>
-          <th scope="col" style={th}>Runtime (h)<HelpTip label="runtime" text={HELP.runtime} /></th>
-          <th scope="col" style={th}>Source runtime<HelpTip label="disponibilité" text={HELP.disponibilite} /></th>
-          <th scope="col" style={th}>Puissance (kW)<HelpTip label="puissance" text={HELP.puissance} /></th>
-          <th scope="col" style={th}>Courbe<HelpTip label="courbe" text={HELP.courbe} /></th>
-          <th scope="col" style={th}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
-          <th scope="col" style={th}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
-          <th scope="col" style={th}>Stock initial (L)<HelpTip label="stocks" text={HELP.stock} /></th>
-          <th scope="col" style={th}>Livraisons (L)<HelpTip label="livraisons" text={HELP.livraisons} /></th>
-          <th scope="col" style={th}>Rajouts / retraits / vols / vidanges (L)</th>
-          <th scope="col" style={th}>Stock final (L)</th>
-          <th scope="col" style={th}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
-          <th scope="col" style={th}>Écart (L / %)<HelpTip label="écart" text={HELP.ecart} /></th>
-          <th scope="col" style={th}>Statut<HelpTip label="statut" text={regle.unique ? HELP.statutUnique : regle.analyse ? HELP.statutAnalyse : HELP.statut} /></th>
-          <th scope="col" style={{ ...th, textAlign: "left" }}>Motifs</th>
+          <th scope="col" style={{ ...thTab, position: "sticky", left: 0, zIndex: 3 }}>Site</th>
+          <th scope="col" style={thTab}>Dates</th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Runtime (h)<HelpTip label="runtime" text={HELP.runtime} /></th>
+          <th scope="col" style={thTab}>Source runtime<HelpTip label="disponibilité" text={HELP.disponibilite} /></th>
+          <th scope="col" style={thTab}>Puissance (kW)<HelpTip label="puissance" text={HELP.puissance} /></th>
+          <th scope="col" style={thTab}>Courbe<HelpTip label="courbe" text={HELP.courbe} /></th>
+          <th scope="col" style={thTab}>CPH (L/h)<HelpTip label="CPH" text={HELP.cph} /></th>
+          <th scope="col" style={thTab}>Conso théorique (L)<HelpTip label="consommation théorique" text={HELP.conso} /></th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Stock initial (L)<HelpTip label="stocks" text={HELP.stock} /></th>
+          <th scope="col" style={thTab}>Livraisons (L)<HelpTip label="livraisons" text={HELP.livraisons} /></th>
+          <th scope="col" style={thTab}>Rajouts / retraits / vols / vidanges (L)</th>
+          <th scope="col" style={thTab}>Stock final (L)</th>
+          <th scope="col" style={thTab}>Conso stock (L)<HelpTip label="consommation stock" text={HELP.consoStock} /></th>
+          <Espace titre />
+          <th scope="col" style={thTab}>Écart (L / %)<HelpTip label="écart" text={HELP.ecart} /></th>
+          <th scope="col" style={thTab}>Statut<HelpTip label="statut" text={regle.unique ? HELP.statutUnique : regle.analyse ? HELP.statutAnalyse : HELP.statut} /></th>
+          <th scope="col" style={thTab}>Motifs</th>
         </tr>
       </thead>
       <tbody>
@@ -1089,63 +1123,66 @@ function LegacyTable({ rows, onDetail }: { rows: CphSiteRow[]; onDetail: (siteId
           const motifs = [r.data_issue, ...(r.curve ? [] : [r.curve_reason]), ...r.motifs, ...(rec?.motifs ?? []), ...(!rec ? ["Aucune observation de stock sur la période"] : [])].filter(Boolean) as string[];
           const moves = rec ? [rec.rajouts_l, rec.retraits_l, rec.vols_l, rec.vidanges_l].map((v) => nf(v, 0) ?? "—").join(" / ") : null;
           return (
-            <tr key={r.site_id} style={{ background: i % 2 === 0 ? "#fff" : FT.cardAlt }}>
-              <td style={{ ...td, textAlign: "left" }}>
-                <button type="button" onClick={() => setDetailSite(r.site_id)} aria-label={`Détail jour par jour de ${r.site_id}`} style={{ border: "none", background: "transparent", padding: 0, cursor: "pointer", color: FT.blue, fontWeight: 800, fontFamily: "ui-monospace, Menlo, monospace", textDecoration: "underline" }}>
+            <tr key={r.site_id} style={{ background: i % 2 ? FT.cardAlt : FT.card }}>
+              <td style={{ ...tdTab, position: "sticky", left: 0, zIndex: 1, background: i % 2 ? FT.cardAlt : FT.card }}>
+                <button type="button" onClick={() => setDetailSite(r.site_id)} aria-label={`Détail jour par jour de ${r.site_id}`} style={lienSite}>
                   {r.site_id}
                 </button>
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.site_name ?? "—"} · {r.kind ?? "type ?"} · {r.zone ?? "zone ?"}</div>
+                <div style={sousLigne}>{r.site_name ?? "—"} · {r.kind ?? "type ?"} · {r.zone ?? "zone ?"}</div>
               </td>
-              <td style={td}>{fmtDate(r.start)} → {fmtDate(r.end)}<div style={{ fontSize: 11, color: FT.textSub }}>{r.days} j</div></td>
-              <td style={td}>
-                <Num value={r.runtime_total_h} digits={1} reason="Aucune source de runtime ne passe les contrôles sur la période." />
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.runtime_days}/{r.days} j</div>
+              <td style={tdTab}>{fmtDate(r.start)} → {fmtDate(r.end)}<div style={sousLigne}>{r.days} j</div></td>
+              <Espace />
+              <td style={tdTab}>
+                <Val value={r.runtime_total_h} digits={1} reason="Aucune source de runtime ne passe les contrôles sur la période." />
+                <div style={sousLigne}>{r.runtime_days}/{r.days} j</div>
               </td>
-              <td style={td} title={Object.entries(r.sources).map(([k, v]) => `${RUNTIME_SOURCE_LABELS[k]} : ${v.availability_pct} %${v.rejection ? ` — ${v.rejection}` : ""}`).join("\n")}>
+              <td style={tdTab} title={Object.entries(r.sources).map(([k, v]) => `${RUNTIME_SOURCE_LABELS[k]} : ${v.availability_pct} %${v.rejection ? ` — ${v.rejection}` : ""}`).join("\n")}>
                 {r.runtime_source_main ? RUNTIME_SOURCE_LABELS[r.runtime_source_main] : "—"}
-                <div style={{ fontSize: 11, color: FT.textSub }}>
+                <div style={sousLigne}>
                   {(["DSE", "REDRESSEUR", "DAY_DG_ON", "COMPTEUR_TERRAIN"] as const).map((k) => `${k === "COMPTEUR_TERRAIN" ? "Cpt" : k === "DAY_DG_ON" ? "DGOn" : k === "REDRESSEUR" ? "Red" : "DSE"} ${r.sources[k]?.availability_pct ?? 0}%`).join(" · ")}
                 </div>
               </td>
-              <td style={td}>
-                <Num value={r.p_ge_moy_kw} digits={2} reason="Aucun jour avec puissance GE qualifiée et CPH calculé." />
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.power_source_main ? POWER_SOURCE_LABELS[r.power_source_main] : "—"}</div>
+              <td style={tdTab}>
+                <Val value={r.p_ge_moy_kw} digits={2} reason="Aucun jour avec puissance GE qualifiée et CPH calculé." />
+                <div style={sousLigne}>{r.power_source_main ? POWER_SOURCE_LABELS[r.power_source_main] : "—"}</div>
               </td>
-              <td style={td} title={r.curve ? `${r.curve.label} · a=${r.curve.a} b=${r.curve.b} c=${r.curve.c}` : r.curve_reason ?? undefined}>
+              <td style={tdTab} title={r.curve ? `${r.curve.label} · a=${r.curve.a} b=${r.curve.b} c=${r.curve.c}` : r.curve_reason ?? undefined}>
                 <CorrespondanceCell c={r.correspondance} fallbackCurveId={r.curve?.curve_id} />
-                <div style={{ fontSize: 11, color: FT.textSub }}>{r.ge_label ?? "GE inconnu"}</div>
+                <div style={sousLigne}>{r.ge_label ?? "GE inconnu"}</div>
               </td>
-              <td style={td}>
-                <Num value={r.cph_moy_l_h} digits={2} reason="Aucun jour avec runtime, puissance et courbe validée." />
+              <td style={tdTab}>
+                <Val value={r.cph_moy_l_h} digits={2} reason="Aucun jour avec runtime, puissance et courbe validée." />
                 {r.extrapolated_days > 0 && <div><Tag tone={FT.orange}>{r.extrapolated_days} j &lt; 50 %</Tag></div>}
               </td>
-              <td style={td}>
+              <td style={tdTab}>
                 {r.conso_theorique_l !== null ? (
-                  <Num value={r.conso_theorique_l} digits={1} />
+                  <Val value={r.conso_theorique_l} digits={1} />
                 ) : r.conso_partielle_l !== null ? (
                   <span title="Somme partielle : certains jours n'ont pas de consommation calculée">
                     <span style={{ color: FT.textSub }}>—</span>
                     <div style={{ fontSize: 11, color: FT.orange }}>partiel {nf(r.conso_partielle_l, 1)} L ({r.conso_days}/{r.days} j)</div>
                   </span>
                 ) : (
-                  <Num value={null} reason="Aucun jour calculé." />
+                  <Val value={null} reason="Aucun jour calculé." />
                 )}
-                <div style={{ fontSize: 11, color: FT.textSub }}>{CPH_STATUS_LABELS[r.cph_status]}</div>
+                <div style={sousLigne}>{CPH_STATUS_LABELS[r.cph_status]}</div>
               </td>
-              <td style={td}><Num value={rec?.stock_initial_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
-              <td style={td}>
-                <Num value={rec?.livraisons_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} />
+              <Espace />
+              <td style={tdTab}><Val value={rec?.stock_initial_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
+              <td style={tdTab}>
+                <Val value={rec?.livraisons_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} />
                 {rec?.livraisons_statut === "LIVRAISONS_ENOC_A_CONTROLER" && <div><Tag tone={FT.orange}>à contrôler</Tag></div>}
               </td>
-              <td style={td}>{moves ?? <Num value={null} reason="Aucune observation." />}</td>
-              <td style={td}><Num value={rec?.stock_final_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
-              <td style={td}><Num value={rec?.conso_stock_l} digits={0} reason="Rapprochement non effectué (voir motifs)." /></td>
-              <td style={td}>
-                <Num value={rec?.ecart_l} digits={0} reason="Rapprochement non effectué (voir motifs)." />
-                <div style={{ fontSize: 11 }}><Num value={rec?.ecart_pct} digits={1} suffix=" %" /></div>
+              <td style={tdTab}>{moves ?? <Val value={null} reason="Aucune observation." />}</td>
+              <td style={tdTab}><Val value={rec?.stock_final_l} digits={0} reason={rec ? "Absent du fichier d'observation." : "Aucune observation."} /></td>
+              <td style={tdTab}><Val value={rec?.conso_stock_l} digits={0} reason="Rapprochement non effectué (voir motifs)." /></td>
+              <Espace />
+              <td style={{ ...tdTab, fontWeight: 800, color: r.rapprochement_statut === "NON_CERTIFIE" ? FT.red : FT.text }}>
+                <Val value={rec?.ecart_l} digits={0} reason="Rapprochement non effectué (voir motifs)." />
+                <div style={{ ...sousLigne, fontWeight: 400 }}><Val value={rec?.ecart_pct} digits={1} suffix=" %" /></div>
               </td>
-              <td style={td}><StatutBadge statut={r.rapprochement_statut} /></td>
-              <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 280, maxWidth: 420, fontSize: 11.5, color: FT.textMid }}>
+              <td style={tdTab}><StatutBadge statut={r.rapprochement_statut} /></td>
+              <td style={{ ...tdTab, textAlign: "left", whiteSpace: "normal", minWidth: 280, maxWidth: 420, fontSize: 11.5, color: FT.textMid }}>
                 {motifs.length === 0 ? "—" : motifs.slice(0, 3).join(" · ")}
                 {motifs.length > 3 && (
                   <button type="button" onClick={() => setDetailSite(r.site_id)} style={{ border: "none", background: "transparent", color: FT.blue, cursor: "pointer", fontSize: 11, fontWeight: 800, padding: 0, marginLeft: 4 }}>
@@ -1175,39 +1212,32 @@ function periodPresets() {
   ];
 }
 
-const pill: CSSProperties = {
-  display: "inline-flex", alignItems: "center", gap: 7, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text,
-  cursor: "pointer", fontSize: 12.5, fontWeight: 800, borderRadius: 10, padding: "9px 14px", boxShadow: FT.shadow,
-};
+// Boutons du bandeau bleu : mêmes tailles que Suivi Conso Fuel et Commande Fuel.
+const actionBandeau: CSSProperties = { height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" };
+const actionPleine: CSSProperties = { ...actionBandeau, border: "none", background: "#fff", color: FT.navy };
+const actionContour: CSSProperties = { ...actionBandeau, border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" };
+const lienBandeau: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, padding: "10px 12px", border: "none", background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: FT.textOnDark };
 
 function VerdictButtons({ value, onChange, s }: { value: string; onChange: (v: string) => void; s: CphSynthesis | undefined }) {
-  const n = (v: number | undefined) => (v === undefined ? "" : ` (${v.toLocaleString("fr-FR")})`);
-  const options: Array<{ key: string; label: string }> = [
-    { key: "", label: `Tous${n(s?.sites)}` },
-    { key: "CERTIFIE", label: `${s?.analyse ? "Écart dans le seuil" : s?.certification_unique ? "Certifiés parmi les sites comparés" : "Certifiés"}${n(s?.certifies)}` },
-    { key: "NON_CERTIFIE", label: `${s?.analyse ? "Écart hors seuil" : s?.certification_unique ? "Non certifiés parmi les sites comparés" : "Non certifiés"}${n(s?.non_certifies)}` },
-    { key: "DONNEES_INCOMPLETES", label: `Données incomplètes${n(s?.donnees_incompletes)}` },
-    { key: "CPH_NON_CALCULE", label: `CPH non calculé${n(s?.rapprochement_cph_non_calcule)}` },
+  const options: Array<{ key: string; label: string; n: number | undefined }> = [
+    { key: "", label: "Tous", n: s?.sites },
+    { key: "CERTIFIE", label: s?.analyse ? "Écart dans le seuil" : s?.certification_unique ? "Certifiés parmi les sites comparés" : "Certifiés", n: s?.certifies },
+    { key: "NON_CERTIFIE", label: s?.analyse ? "Écart hors seuil" : s?.certification_unique ? "Non certifiés parmi les sites comparés" : "Non certifiés", n: s?.non_certifies },
+    { key: "DONNEES_INCOMPLETES", label: "Données incomplètes", n: s?.donnees_incompletes },
+    { key: "CPH_NON_CALCULE", label: "CPH non calculé", n: s?.rapprochement_cph_non_calcule },
   ];
   return (
-    <div role="group" aria-label="Verdict du rapprochement" style={{ display: "inline-flex", flexWrap: "wrap", gap: 3, padding: 4, borderRadius: 10, background: FT.slateL, border: `1px solid ${FT.border}` }}>
+    <div role="group" aria-label="Verdict du rapprochement"
+      style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 4, padding: 4, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12, boxShadow: FT.shadow }}>
       {options.map((opt) => {
-        const active = opt.key === value;
-        const dot = opt.key ? STATUT_COLORS[opt.key as CphReconciliationStatus] : null;
+        const actif = opt.key === value;
         return (
-          <button
-            key={opt.key || "all"}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(opt.key)}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px", borderRadius: 7, border: "none",
-              background: active ? "#fff" : "transparent", color: active ? FT.navy : FT.textMid,
-              boxShadow: active ? FT.shadow : "none", fontSize: 11.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap",
-            }}
-          >
-            {dot && <span aria-hidden style={{ width: 7, height: 7, borderRadius: 4, background: dot }} />}
+          <button key={opt.key || "all"} type="button" aria-pressed={actif} onClick={() => onChange(opt.key)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 9, cursor: "pointer", fontSize: 13, border: "none",
+                     fontWeight: 800, color: actif ? "#fff" : FT.textMid, background: actif ? FT.navy : "transparent" }}>
             {opt.label}
+            {opt.n !== undefined && <span style={{ fontSize: 11.5, fontWeight: 700, padding: "1px 7px", borderRadius: 999, fontVariantNumeric: "tabular-nums",
+                                                   background: actif ? "rgba(255,255,255,.2)" : FT.slateL, color: actif ? "#fff" : FT.textMid }}>{opt.n.toLocaleString("fr-FR")}</span>}
           </button>
         );
       })}
@@ -1223,7 +1253,7 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: Cp
   const warnStyle: CSSProperties = { marginBottom: 10, padding: "8px 12px", borderRadius: 6, background: "#fffbe6", border: "1px solid #ffe58f", color: "#ad6800", fontSize: 12 };
   const warnLink: CSSProperties = { ...linkBtn, color: "#ad6800" };
   return (
-    <div style={{ background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: 14 }}>
+    <div>
       {meta.curves_total === 0 ? (
         <div role="note" style={warnStyle}>⚠ Abaque CPH non importé — aucun CPH ne peut être calculé. <button type="button" onClick={handlers.onAbaque} style={warnLink}>Importer l'abaque</button></div>
       ) : meta.mappings_validated === 0 ? (
@@ -1231,27 +1261,18 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: Cp
       ) : null}
       <FreshnessWarning meta={meta} />
       <PerimetreGeLine p={perimetre} />
-      <div role="group" aria-label="Indicateurs du contrôle CPH" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", border: `1px solid ${FT.border}`, borderRadius: FT.radius, overflow: "hidden" }}>
-        {([
-          { c: FT.blue, label: "Sites avec GE", value: s.sites.toLocaleString("fr-FR"), sub: "inventaire Snowflake (DG_COUNT > 0)" },
-          { c: FT.violet, label: "CPH calculé", value: s.cph_calcules.toLocaleString("fr-FR"), sub: `${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période` },
-          { c: FT.green, label: "Comparés au stock", value: s.rapprochements_calcules.toLocaleString("fr-FR"), sub: s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}` : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}` },
-          { c: FT.slate, label: "Sans verdict", value: sansVerdict.toLocaleString("fr-FR"), sub: `${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé` },
-          ...(cible ? [{
-            c: cible.atteinte ? FT.green : FT.orange, label: "Sites avec GE ayant un verdict",
-            value: cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`,
-            sub: `${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`,
-          }] : []),
-        ]).map((k, i) => (
-          <div key={k.label} style={{ padding: "12px 14px", borderTop: `3px solid ${k.c}`, borderLeft: i === 0 ? "none" : `1px solid ${FT.border}`, display: "grid", gap: 4, alignContent: "start", minWidth: 0 }}>
-            <div style={{ fontSize: 10, fontWeight: 800, color: FT.textSub, textTransform: "uppercase", letterSpacing: ".04em" }}>{k.label}</div>
-            <div style={{ fontSize: 21, fontWeight: 800, color: FT.text, fontVariantNumeric: "tabular-nums" }}>{k.value}</div>
-            <div style={{ fontSize: 11, color: FT.textMid, lineHeight: 1.35 }}>{k.sub}</div>
-          </div>
-        ))}
-      </div>
-      <details style={{ marginTop: 10 }}>
-        <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: FT.text }}>
+      <GrilleKpi label="Indicateurs du contrôle CPH">
+        <CarteKpi label="Sites avec GE" valeur={s.sites.toLocaleString("fr-FR")} sous="inventaire Snowflake (DG_COUNT > 0)" />
+        <CarteKpi label="CPH calculé" valeur={s.cph_calcules.toLocaleString("fr-FR")} sous={`${pct(s.cph_calcules)} des sites · ${s.conso_theorique_complete.toLocaleString("fr-FR")} complets sur la période`} />
+        <CarteKpi label="Comparés au stock" valeur={s.rapprochements_calcules.toLocaleString("fr-FR")}
+          sous={s.certification_unique ? `${s.certification_unique.sites_certifies.toLocaleString("fr-FR")} sites certifiés sur le mois : bilans terrain, le même compteur que Suivi Conso Fuel${s.non_certifiables ? ` · dont ${s.non_certifiables.toLocaleString("fr-FR")} comparés mais non certifiables` : ""}` : s.analyse ? `${s.certifies} écarts dans le seuil · ${s.non_certifies} hors seuil, pour information` : `${s.certifies} certifiés · ${s.non_certifies} non certifiés${s.changent_de_statut != null ? ` · ${s.changent_de_statut} changent de statut vs l'ancienne règle` : ""}`} />
+        <CarteKpi label="Sans verdict" valeur={sansVerdict.toLocaleString("fr-FR")} ton={FT.orange}
+          sous={`${s.donnees_incompletes} données incomplètes · ${s.rapprochement_cph_non_calcule} CPH non calculé`} />
+        {cible && <CarteKpi label="Sites avec GE ayant un verdict" valeur={cible.pct == null ? "n.d." : `${cible.pct.toLocaleString("fr-FR")} %`} ton={cible.atteinte ? FT.green : FT.orange}
+          sous={`${cible.sites_avec_verdict.toLocaleString("fr-FR")} / ${cible.sites_avec_ge.toLocaleString("fr-FR")} · cible ${cible.cible_pct} % (${cible.cible_statut.toLowerCase()})`} />}
+      </GrilleKpi>
+      <details style={{ marginTop: 14, background: FT.card, borderRadius: FT.radius, border: `1px solid ${FT.border}`, boxShadow: FT.shadow, padding: "14px 18px" }}>
+        <summary style={{ cursor: "pointer", fontSize: 13.5, fontWeight: 800, color: FT.text }}>
           Qualité du calcul CPH et préparation des données ({items.filter((i) => i.ready).length}/{items.length} prêts)
         </summary>
         {s.couvertures && <div style={{ marginTop: 10 }}><CoverageKpis items={s.couvertures} /></div>}
@@ -1269,8 +1290,10 @@ function CphKpis({ s, meta, onPreparation, handlers, perimetre, cible }: { s: Cp
   );
 }
 
-export function ControleCphSheet() {
+export function ControleCphSheet({ sources, onActualiser, actualisation }: { sources?: FuelConsommationSources; onActualiser?: () => void; actualisation?: boolean } = {}) {
   const qc = useQueryClient();
+  const actu = useActualisation();
+  const [datesLibres, setDatesLibres] = useState(false);
   const [period, setPeriod] = useState(defaultPeriod);
   const [filters, setFilters] = useState<Omit<CphFilters, "start" | "end">>({ perimetre: "GE" });
   const [siteInput, setSiteInput] = useState("");
@@ -1328,6 +1351,12 @@ export function ControleCphSheet() {
   const sortedRuntimeSources = useMemo(() => data?.filters.runtime_sources ?? [], [data?.filters.runtime_sources]);
   const advancedCount = [filters.country, filters.zone, filters.runtime_source, filters.power_source, filters.cph_status].filter(Boolean).length;
   const presetActive = presets.find((p) => p.start === period.start && p.end === period.end)?.label ?? "";
+  const finMois = isoDate(new Date(Number(period.start.slice(0, 4)), Number(period.start.slice(5, 7)), 0));
+  const titrePeriode = presetActive === "Mois en cours" && period.end !== finMois ? `${periodLabel(period.start, finMois)} (en cours)` : periodLabel(period.start, period.end);
+  const moisAffiche = !periodError && !titrePeriode.includes("→");   // dates libres : elles sont déjà dans la ligne du dessous
+  const montrerDates = datesLibres || !presetActive;
+  const dateChamp: CSSProperties = { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontWeight: 700, color: FT.text };
+  const caseBandeau: CSSProperties = { display: "flex", alignItems: "center", gap: 7, border: `1px solid ${FT.border}`, background: FT.slateL, borderRadius: 9, padding: "5px 10px" };
   const blocages = s?.blocages ?? [];
   const sansVerdict = s ? s.donnees_incompletes + s.rapprochement_cph_non_calcule : undefined;
 
@@ -1335,67 +1364,84 @@ export function ControleCphSheet() {
 
   return (
     <RegleCph.Provider value={regle}>
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
-      {data?.comparaison && (
-        <div role="note" style={{ fontSize: 12.5, color: FT.textMid, padding: "8px 12px", borderRadius: 10, background: data.comparaison.source === "CONSO_RETENUE" ? FT.blueL : FT.cardAlt, border: `1px solid ${FT.border}` }}>
-          <b>Base de comparaison :</b> {data.comparaison.libelle}.{data.comparaison.motif ? ` ${data.comparaison.motif}.` : " Même conso retenue et même règle que Suivis Consommations."}
-          {data.comparaison.source === "STOCK_CPH" && " Choisir un mois entier pour comparer à la conso retenue."}
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <header style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "16px 20px 0", display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <div style={{ flex: "1 1 320px" }}>
+            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "inherit" }}>ESCO SN · Contrôle CPH{moisAffiche ? ` — ${titrePeriode}` : ""}</h1>
+            <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
+              {periodError ? "Période n.d." : `Du ${fmtDate(period.start)} au ${fmtDate(period.end)}`}
+              {data?.pagination ? ` · ${data.pagination.total.toLocaleString("fr-FR")} sites` : ""} · conso théorique (heures de marche × CPH) comparée au stock
+            </div>
+          </div>
+          <div style={{ background: "#fff", borderRadius: 10, color: FT.text, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <label style={caseBandeau} title="Période du contrôle (92 jours au plus)">
+              <CalendarRange size={14} color={FT.textSub} aria-hidden />
+              <select aria-label="Période" value={montrerDates ? "libre" : presetActive} style={{ ...dateChamp, cursor: "pointer" }}
+                onChange={(e) => {
+                  if (e.target.value === "libre") { setDatesLibres(true); return; }
+                  setDatesLibres(false);
+                  const p = presets.find((x) => x.label === e.target.value);
+                  if (p) choosePeriod(p.start, p.end);
+                }}>
+                {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+                <option value="libre">Période personnalisée…</option>
+              </select>
+            </label>
+            {montrerDates && (
+              <div style={caseBandeau}>
+                <input aria-label="Date de début" type="date" value={period.start} max={period.end} onChange={(e) => choosePeriod(e.target.value, period.end)} style={dateChamp} />
+                <span aria-hidden style={{ color: FT.textSub, fontSize: 12 }}>→</span>
+                <input aria-label="Date de fin" type="date" value={period.end} min={period.start} onChange={(e) => choosePeriod(period.start, e.target.value)} style={dateChamp} />
+              </div>
+            )}
+          </div>
+          <SourcePill label="Snowflake" status={sources?.snowflake} />
+          <SourcePill label="ENOC" status={sources?.enoc} />
+          {onActualiser && <button type="button" onClick={() => actu.lancer(onActualiser)} style={actionContour}>{actualisation || q.isFetching ? "Actualisation…" : "Actualiser"}</button>}
+          {actu.modal}
+          <button type="button" onClick={() => handleExport("anomalies")} disabled={!!exporting || !!periodError} style={{ ...actionContour, opacity: exporting ? 0.6 : 1 }} title="Export CSV des anomalies Fuel">
+            {exporting === "anomalies" ? "Export en cours…" : "Anomalies Fuel"}
+          </button>
+          <button type="button" onClick={() => handleExport("controle")} disabled={!!exporting || !!periodError} style={{ ...actionPleine, opacity: exporting ? 0.6 : 1 }} title="Export CSV du contrôle complet">
+            {exporting === "controle" ? "Export en cours…" : "Exporter le contrôle"}
+          </button>
         </div>
-      )}
+        <nav aria-label="Aides du contrôle CPH" style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 4, borderTop: "1px solid rgba(255,255,255,.16)" }}>
+          <button type="button" onClick={() => setModal("blocages")} disabled={!s} style={lienBandeau}>
+            <HelpCircle size={14} aria-hidden /> Pourquoi des sites sans verdict ?{sansVerdict !== undefined ? ` (${sansVerdict.toLocaleString("fr-FR")})` : ""}
+          </button>
+          <button type="button" onClick={() => setModal("preparation")} disabled={!meta} style={lienBandeau}>
+            <ListChecks size={14} aria-hidden /> Préparation des données{meta ? ` (${prepItems(meta, handlers).filter((i) => i.ready).length}/5)` : ""}
+          </button>
+          <button type="button" onClick={() => setModal("how")} style={lienBandeau}>
+            <Info size={14} aria-hidden /> Comment c'est calculé ?
+          </button>
+        </nav>
+      </header>
+      {periodError && <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>{periodError}</div>}
+      {exportError && <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>Export impossible : {exportError}</div>}
+
+      <CphKpis s={s} meta={meta} perimetre={data?.perimetre_ge} cible={data?.cible_verdict} onPreparation={() => setModal("preparation")} handlers={handlers} />
+      <div role="note" style={{ fontSize: 12.5, color: FT.textMid, lineHeight: 1.5, padding: "10px 16px", borderRadius: FT.radius, background: data?.comparaison?.source === "CONSO_RETENUE" ? FT.blueL : FT.card, border: `1px solid ${FT.border}` }}>
+        {data?.comparaison && <div>
+          <b>Base de comparaison :</b> {data.comparaison.libelle}.{data.comparaison.motif ? ` ${data.comparaison.motif.charAt(0).toUpperCase()}${data.comparaison.motif.slice(1)}.` : " Même conso retenue et même règle que Suivis Consommations."}
+          {data.comparaison.source === "STOCK_CPH" && " Choisir un mois entier pour comparer à la conso retenue."}
+        </div>}
+        <div><b>Conso théorique :</b> calculée ici jour par jour, pour contrôler le CPH. Elle peut différer de celle de Suivi Conso Fuel, calculée sur toute la période.</div>
+      </div>
       {!periodError && <FilePlaquesPanel start={period.start} end={period.end} />}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <button type="button" onClick={() => setModal("blocages")} disabled={!s} style={pill}>
-          <HelpCircle size={14} color={FT.blue} aria-hidden /> Pourquoi des sites sans verdict ?{sansVerdict !== undefined ? ` (${sansVerdict.toLocaleString("fr-FR")})` : ""}
-        </button>
-        <button type="button" onClick={() => setModal("preparation")} disabled={!meta} style={pill}>
-          <ListChecks size={14} color={FT.blue} aria-hidden /> Préparation des données{meta ? ` (${prepItems(meta, handlers).filter((i) => i.ready).length}/5)` : ""}
-        </button>
-        <button type="button" onClick={() => setModal("how")} style={pill}>
-          <Info size={14} color={FT.blue} aria-hidden /> Comment c'est calculé ?
-        </button>
-      </div>
+      <VerdictButtons value={filters.statut ?? ""} onChange={(v) => setFilter("statut", v)} s={s} />
 
-      <Card padded={false} style={{ padding: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 38, height: 38, borderRadius: 11, background: FT.blueL, display: "grid", placeItems: "center", color: FT.navy, flexShrink: 0 }}>
-              <Gauge size={17} aria-hidden />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: FT.text }}>Contrôle CPH par site — {fmtDate(period.start)} → {fmtDate(period.end)}</h2>
-              <div style={{ fontSize: 12.5, color: FT.textSub, marginTop: 3 }}>
-                Conso théorique (heures de marche × CPH de la courbe du GE) comparée au stock.
-                Elle est calculée ici jour par jour, pour contrôler le CPH : elle peut différer de celle de Suivi Conso Fuel, calculée sur toute la période.
-                {data?.pagination && ` ${data.pagination.total.toLocaleString("fr-FR")} site(s).`}
-              </div>
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <select aria-label="Période" value={presetActive} onChange={(e) => { const p = presets.find((x) => x.label === e.target.value); if (p) choosePeriod(p.start, p.end); }} style={{ ...control, cursor: "pointer" }}>
-              {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
-              <option value="" disabled>Personnalisée</option>
-            </select>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, ...control }}>
-              <CalendarRange size={14} color={FT.textSub} aria-hidden />
-              <label htmlFor="cph-start" className="sr-only">Date de début</label>
-              <input id="cph-start" type="date" value={period.start} max={period.end} onChange={(e) => choosePeriod(e.target.value, period.end)} style={{ border: "none", background: "transparent", fontWeight: 700, color: FT.text }} />
-              <span aria-hidden style={{ color: FT.textSub }}>→</span>
-              <label htmlFor="cph-end" className="sr-only">Date de fin</label>
-              <input id="cph-end" type="date" value={period.end} min={period.start} onChange={(e) => choosePeriod(period.start, e.target.value)} style={{ border: "none", background: "transparent", fontWeight: 700, color: FT.text }} />
-            </div>
-          </div>
-        </div>
-        {periodError && <div role="alert" style={{ marginBottom: 10, color: FT.red, fontSize: 12.5 }}>{periodError}</div>}
-
+      <Card padded={false} style={{ padding: "14px 0 12px" }}>
+        <div style={{ padding: "0 16px" }}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
           <select aria-label="Périmètre" value={filters.perimetre ?? ""} onChange={(e) => setFilter("perimetre", e.target.value)} style={{ ...control, cursor: "pointer" }}>
             <option value="GE">Sites avec GE (calculés){s ? ` (${s.sites})` : ""}</option>
             <option value="SANS_GE">Sans GE confirmé (hors calcul){s?.sites_sans_ge !== undefined ? ` (${s.sites_sans_ge})` : ""}</option>
             <option value="">Tout le parc{s?.sites_total !== undefined ? ` (${s.sites_total})` : ""}</option>
           </select>
-          <VerdictButtons value={filters.statut ?? ""} onChange={(v) => setFilter("statut", v)} s={s} />
           <select aria-label="Point bloquant" value={filters.blocage ?? ""} onChange={(e) => setFilter("blocage", e.target.value)} style={{ ...control, cursor: "pointer", maxWidth: 300 }}>
             <option value="">Point bloquant : tous</option>
             {blocages.map((b) => <option key={b.code} value={b.code}>{b.label} ({b.sites})</option>)}
@@ -1411,12 +1457,6 @@ export function ControleCphSheet() {
           </button>
           <button type="button" aria-pressed={detailedView} onClick={() => setDetailedView((v) => !v)} style={{ ...btn, ...(detailedView ? { background: FT.navy, color: "#fff", borderColor: FT.navy } : {}) }}>
             <Columns3 size={13} aria-hidden /> {detailedView ? "Vue simple" : "Toutes les colonnes"}
-          </button>
-          <button type="button" onClick={() => handleExport("controle")} disabled={!!exporting || !!periodError} style={{ ...btn, opacity: exporting ? 0.6 : 1 }} title="Export CSV du contrôle complet">
-            <Download size={13} color={FT.blue} aria-hidden /> {exporting === "controle" ? "Export…" : "Contrôle complet"}
-          </button>
-          <button type="button" onClick={() => handleExport("anomalies")} disabled={!!exporting || !!periodError} style={{ ...btn, color: FT.red, borderColor: FT.redL, opacity: exporting ? 0.6 : 1 }} title="Export CSV des anomalies">
-            <Download size={13} aria-hidden /> {exporting === "anomalies" ? "Export…" : "Anomalies Fuel"}
           </button>
         </div>
         {(showMoreFilters || advancedCount > 0) && (
@@ -1459,20 +1499,21 @@ export function ControleCphSheet() {
             </select>
           </div>
         )}
-        {exportError && <div role="alert" style={{ color: FT.red, fontSize: 12.5, marginBottom: 10 }}>Export impossible : {exportError}</div>}
+        </div>
 
         {q.isLoading ? (
-          <Skeleton h={420} />
+          <div style={{ padding: "0 16px" }}><Skeleton h={420} /></div>
         ) : q.isError ? (
-          <div role="alert" style={{ color: FT.red, fontSize: 13 }}>Calcul impossible : {apiError(q.error)}</div>
+          <div role="alert" style={{ color: FT.red, fontSize: 13, padding: "0 16px" }}>Calcul impossible : {apiError(q.error)}</div>
         ) : rows.length === 0 ? (
           <EmptyState icon={<Gauge size={20} />} title="Aucun site" subtitle={filters.statut || filters.blocage || advancedCount || siteInput ? "Aucun site ne correspond à ces filtres." : "Aucun site avec GE sur ce périmètre, ou les données Snowflake ne sont pas encore synchronisées."} />
         ) : (
           <>
-            <div style={{ overflow: "auto", maxHeight: 620, borderRadius: 12, border: `1px solid ${FT.border}`, opacity: q.isFetching ? 0.6 : 1 }} aria-busy={q.isFetching}>
+            <div style={{ overflow: "auto", maxHeight: 640, borderTop: `1px solid ${FT.border}`, borderBottom: `1px solid ${FT.border}`, opacity: q.isFetching ? 0.6 : 1 }} aria-busy={q.isFetching}>
               {detailedView ? <LegacyTable rows={rows} onDetail={setDetailSite} /> : <SimpleTable rows={rows} onDetail={setDetailSite} />}
             </div>
             {data && (
+              <div style={{ padding: "0 16px" }}>
               <Pager
                 page={data.pagination.page}
                 totalPages={data.pagination.totalPages}
@@ -1484,6 +1525,7 @@ export function ControleCphSheet() {
                 onPageSizeChange={(n) => { setLimit(n); setPage(1); }}
                 pageSizeOptions={[25, 50, 100, 200]}
               />
+              </div>
             )}
           </>
         )}

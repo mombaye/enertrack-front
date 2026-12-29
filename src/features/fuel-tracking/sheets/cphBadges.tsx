@@ -180,7 +180,7 @@ export function CorrespondanceCell({ c, fallbackCurveId }: { c: CphCorrespondanc
   ].filter(Boolean).join(" · ");
   const curveId = c.courbe_id ?? fallbackCurveId;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center" }}>
       <span style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
         <MatchBadge statut={c.statut} title={tip} />
         {c.score !== null && c.score !== undefined && <span style={{ fontSize: 10.5, color: FT.textSub }}>{c.score} %</span>}
