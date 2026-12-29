@@ -1367,6 +1367,7 @@ export function ControleCphSheet() {
               <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: FT.text }}>Contrôle CPH par site — {fmtDate(period.start)} → {fmtDate(period.end)}</h2>
               <div style={{ fontSize: 12.5, color: FT.textSub, marginTop: 3 }}>
                 Conso théorique (heures de marche × CPH de la courbe du GE) comparée au stock.
+                Elle est calculée ici jour par jour, pour contrôler le CPH : elle peut différer de celle de Suivi Conso Fuel, calculée sur toute la période.
                 {data?.pagination && ` ${data.pagination.total.toLocaleString("fr-FR")} site(s).`}
               </div>
             </div>

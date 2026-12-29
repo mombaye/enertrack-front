@@ -44,9 +44,13 @@ describe("menu GRID / FUEL", () => {
     expect(domaineCourant("/pilotage-grid/changements-de-tarif")).toBe("GRID");
     expect(domaineCourant("/modules/suivi-carburant/estimation-commande")).toBe("FUEL");
     expect(liens.some((l) => l.label === "Estimation commande" || l.label === "Suivi Pénalités")).toBe(false);
-    // Menu FUEL (22/12/2026) : Dashboard, Suivi Conso Fuel, Suivi Stock Fuel, Commande Fuel ; Contrôle CPH et Validation conso masqués.
-    expect(liens.filter((l) => l.label === "Suivi Conso Fuel" || l.label === "Suivi Stock Fuel" || l.label === "Commande Fuel").length).toBe(3);
-    expect(liens.some((l) => l.label === "Contrôle CPH" || l.label === "Validation conso")).toBe(false);
+    // Menu FUEL (22/12/2026), avec Contrôle CPH remis le 29/12/2026 ; Validation conso reste masqué.
+    expect(DOMAINES.find((d) => d.id === "FUEL")!.rubriques[0].liens.map((l) => l.label))
+      .toEqual(["Dashboard", "Suivi Conso Fuel", "Suivi Stock Fuel", "Contrôle CPH", "Commande Fuel"]);
+    const cph = "/modules/suivi-carburant/controle-cph";
+    expect(liens.filter((l) => lienActif(l, cph)).map((l) => l.label)).toEqual(["Contrôle CPH"]);
+    expect(domaineCourant(cph)).toBe("FUEL");
+    expect(liens.some((l) => l.label === "Validation conso")).toBe(false);
     expect(fusionDe("/modules/suivi-carburant/consommations")).toBeUndefined();
     expect(fusionDe("/modules/suivi-carburant/stock")).toBeUndefined();
   });
