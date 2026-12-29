@@ -46,7 +46,7 @@ function Ligne({ x, peut, gelee, onDone }: { x: CommandeLigne; peut: boolean; ge
       <td style={num}>{L(x.stock_debut_l)}</td>
       <td style={num}>{L(x.besoin_rationnel_l)}</td>
       <td style={num}>{L(x.commande_sans_marge_l)}</td>
-      <td style={num}>{L(x.marge_l)}{x.marge_prevue_l != null && <div style={petit}>prévue {L(x.marge_prevue_l)}</div>}</td>
+      <td style={num}>{L(x.marge_l)}{!!x.marge_prevue_l && <div style={petit}>prévue {L(x.marge_prevue_l)}</div>}</td>
       <td style={{ ...num, fontWeight: 700, color: x.besoin_l ? FT.blue : undefined }}>{L(x.besoin_l)}{x.plafonne_cuve && <div style={{ ...petit, color: FT.orange }}>plafonnée cuve</div>}</td>
       <td style={{ ...num, color: x.stock_final_estime_l != null && x.stock_final_estime_l < 0 ? FT.red : undefined }}>{L(x.stock_final_estime_l)}</td>
       <td style={num}>{L(x.ref_ops_l)}</td>
@@ -58,6 +58,7 @@ function Ligne({ x, peut, gelee, onDone }: { x: CommandeLigne; peut: boolean; ge
             <button type="button" onClick={() => m.mutate()} disabled={m.isPending} style={{ ...btn(), padding: "2px 8px", fontSize: 11.5 }}>Enregistrer</button>
           </div>
         ) : <span style={{ fontWeight: 700 }}>{L(x.quantite_validee_l)}</span>}
+        {x.voie && <div style={petit}>{x.voie === "EYDON" ? "camion EYDON" : "carte TOTAL"}</div>}
         {msg && <div role="status" style={{ fontSize: 11, color: FT.textMid }}>{msg}</div>}
       </td>
       <td style={td}>{x.controles.length === 0 ? "—" : x.controles.map((c) => <div key={c.code} title={c.detail} style={{ color: x.bloquant ? FT.orange : FT.textMid, fontSize: 11.5 }}>• {c.libelle}</div>)}
@@ -90,12 +91,24 @@ function BoutonBandeau({ icon, label, onClick, alerte }: { icon: ReactNode; labe
   );
 }
 
+/** Calcul lancé en tâche de fond : en cours (l'écran se met à jour tout seul) ou arrêté, avec son motif. */
+function SuiviCalcul({ d }: { d: CommandeCycle }) {
+  if (!d.calcul) return null;
+  const enCours = d.calcul.statut === "EN_COURS";
+  return (
+    <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, color: enCours ? FT.textMid : FT.red }}>
+      {enCours ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <AlertTriangle size={15} aria-hidden />}
+      {enCours ? "Calcul en cours : les mois de référence sont relus, l'écran se met à jour tout seul." : `Calcul arrêté : ${d.calcul.detail}`}
+    </span>
+  );
+}
+
 function Kpi({ label, value, sub, tone }: { label: string; value: ReactNode; sub: ReactNode[]; tone?: string }) {
   return (
     <div style={{ background: FT.card, border: `1px solid ${FT.border}`, borderRadius: FT.radius, padding: "12px 14px" }}>
       <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em" }}>{label}</div>
       <div style={{ fontSize: 24, fontWeight: 800, color: tone ?? FT.text, margin: "4px 0 2px" }}>{value}</div>
-      {sub.map((x, i) => <div key={i} style={{ fontSize: 11.5, color: FT.textMid }}>{x}</div>)}
+      {sub.filter((x) => x != null).map((x, i) => <div key={i} style={{ fontSize: 11.5, color: FT.textMid }}>{x}</div>)}
     </div>
   );
 }
@@ -108,7 +121,8 @@ function Kpis({ d }: { d: CommandeCycle }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
       <Kpi label="TOTAL COMMANDE" tone={FT.blue} value={L(t?.total_l ?? k.besoin_total_l)}
            sub={[t ? `${t.ecart_qte_l > 0 ? "+" : ""}${Math.round(t.ecart_qte_l).toLocaleString("fr-FR")} L vs ${prev}` : "—", "ajustements compris"]} />
-      <Kpi label="SITES" value={k.sites.toLocaleString("fr-FR")} sub={[t ? `${t.ecart_sites > 0 ? "+" : ""}${t.ecart_sites} vs ${prev}` : "—"]} />
+      <Kpi label="SITES" value={k.sites.toLocaleString("fr-FR")} sub={[k.sites_commandes == null ? null : `${k.sites_commandes.toLocaleString("fr-FR")} à commander`, t ? `${t.ecart_sites > 0 ? "+" : ""}${t.ecart_sites} vs ${prev}` : "—"]} />
+      {k.eydon_total_l != null && <Kpi label="VOIE DE LIVRAISON" value={L(k.eydon_total_l)} sub={["camion EYDON", `carte TOTAL ${L(k.carte_total_l)}`]} />}
       <Kpi label="SANS MARGE" value={L(k.sans_marge_total_l)} sub={[`avec marge ${L(k.besoin_total_l)}`]} />
       <Kpi label="STOCK DÉBUT LIVRAISON" value={L(k.stock_debut_total_l)} sub={[`dont commandé non livré ${L(k.non_livre_total_l)}`]} />
       <Kpi label="STOCK FINAL ESTIMÉ" value={L(k.stock_final_total_l)} sub={[`fin ${monthLabel(d.mois)}`]} />
@@ -131,10 +145,11 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
       if (a === "geler") return gelerCommande(mois);
       return cloturerCommande(mois, "");
     },
-    onSuccess: () => { setMsg("Fait."); onDone(); },
+    onSuccess: (r) => { setMsg((r as { en_cours?: boolean } | undefined)?.en_cours ? null : "Fait."); onDone(); },
     onError: (e) => setMsg(err(e)),
   });
-  const k = d.kpis;
+  const k = d.kpis, pr = d.parametres;
+  const enFond = d.calcul?.statut === "EN_COURS";
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <ol aria-label="Étapes du cycle" style={{ display: "flex", gap: 6, flexWrap: "wrap", listStyle: "none", padding: 0, margin: 0 }}>
@@ -147,12 +162,13 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
         ))}
       </ol>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {d.droits.calculer && !d.gelee && <button type="button" style={btn(true)} disabled={act.isPending} onClick={() => act.mutate("calculer")}>{d.existe ? "Recalculer le besoin" : "Calculer le besoin"}</button>}
+        {d.droits.calculer && !d.gelee && <button type="button" style={btn(true)} disabled={act.isPending || enFond} onClick={() => act.mutate("calculer")}>{d.existe ? "Recalculer le besoin" : "Calculer le besoin"}</button>}
         {d.existe && d.droits.valider && !d.gelee && <button type="button" style={btn()} disabled={act.isPending} onClick={() => act.mutate("valider")}>Valider (Ops)</button>}
         {d.existe && d.droits.geler && !d.gelee && <button type="button" style={btn()} disabled={act.isPending} onClick={() => act.mutate("geler")}>Émettre le bon et geler</button>}
         {d.gelee && <button type="button" style={btn()} onClick={() => telechargerBonCommande(mois).catch((e) => setMsg(err(e)))}><Download size={13} aria-hidden /> Bon fournisseur (CSV)</button>}
         {d.gelee && d.droits.cloturer && <button type="button" style={btn()} disabled={act.isPending} onClick={() => act.mutate("cloturer")}>Clôturer le rapprochement</button>}
         {act.isPending && <Loader2 size={15} className="animate-spin" aria-label="En cours" />}
+        <SuiviCalcul d={d} />
         {msg && <span role="status" style={{ fontSize: 12.5, color: FT.textMid }}>{msg}</span>}
       </div>
       {(d.controles_typologie ?? []).length > 0 && (
@@ -177,9 +193,11 @@ function CycleActions({ d, onDone }: { d: CommandeCycle; onDone: () => void }) {
         </div>
       )}
       <div style={{ fontSize: 11.5, color: FT.textSub }}>
-        Méthode du fichier du Fuel Manager : conso du dernier mois complet certifié, stock relevé projeté à la fin du mois précédent + commandé non livré,
-        marge fixe du site (fichiers Ops), sinon {Math.round(100 * (d.parametres?.marge_pct ?? 0))} %. Paramètres : arrondi {d.parametres?.arrondi_l} L, écart Ops {Math.round(100 * (d.parametres?.ecart_ops_pct ?? 0))} %,
-        rapprochement {Math.round(100 * (d.parametres?.ecart_rappro_pct ?? 0))} % — marge, arrondi et seuil de rapprochement à valider par le PO.
+        Règles du fichier du Fuel Manager : conso par jour du dernier mois complet ; stock de clôture de ce mois, ou « avant + livré » du dernier ticket ENOC reçu depuis,
+        ramené à la fin du mois précédent, plus les tickets validés non livrés. Besoin net jusqu'à {pr?.seuil_commande_l ?? 100} L : + {pr?.marge_petite_l ?? 75} L de marge ;
+        au-delà : + {pr?.marge_moyenne_l ?? 150} L ; à partir de {(pr?.palier_camion_l ?? 1000).toLocaleString("fr-FR")} L : + {pr?.marge_grande_l ?? 300} L, par camion EYDON et par milliers entiers.
+        Quantités arrondies à {pr?.arrondi_l ?? 100} L. Une commande de mois commencé est arrêtée au 25 du mois précédent. Écart Ops {Math.round(100 * (pr?.ecart_ops_pct ?? 0))} %,
+        rapprochement {Math.round(100 * (pr?.ecart_rappro_pct ?? 0))} % (à valider).
         {d.calcule_le && ` Calculé le ${new Date(d.calcule_le).toLocaleString("fr-FR")} par ${d.calcule_par ?? "n.d."}.`}
       </div>
     </div>
@@ -229,9 +247,11 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
   const [mois, setMois] = useState(moisCourant);
   const [fenetre, setFenetre] = useState<{ f: Fenetre; filtre?: Filtre } | null>(null);
   // Accueil : seuls les totaux, la synthèse et les blocs du tableau de bord sont lus (une ligne de détail suffit).
-  const q = useQuery({ queryKey: ["commande-cycle", mois, "accueil"], queryFn: () => getCommandeCycle({ mois, page: 1, limit: 1 }), placeholderData: keepPreviousData });
+  const q = useQuery({ queryKey: ["commande-cycle", mois, "accueil"], queryFn: () => getCommandeCycle({ mois, page: 1, limit: 1 }), placeholderData: keepPreviousData,
+    refetchInterval: (x) => (x.state.data?.calcul?.statut === "EN_COURS" ? 5000 : false) });
   const d = q.data;
   const refresh = () => qc.invalidateQueries({ queryKey: ["commande-cycle"] });
+  const lancer = useMutation({ mutationFn: () => calculerCommandeCycle(mois), onSettled: refresh });
   const titres: Record<Fenetre, string> = {
     CYCLE: `Cycle de commande — ${monthLabel(mois)}`, SITES: `Détail par site — ${monthLabel(mois)}`, LIVRAISONS: "Suivi des livraisons",
     ZONES: "Zones de livraison et stock en excès", OPS: "Référence Ops — fichier de commande importé (jusqu'à la bascule)",
@@ -247,11 +267,11 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
           <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
             Synthèse Commande du Fuel Manager · {d?.existe && k ? `${k.sites.toLocaleString("fr-FR")} sites` : "besoin non calculé"}
             {d?.calcule_le ? ` · calculé le ${new Date(d.calcule_le).toLocaleDateString("fr-FR")}` : ""}{d?.gelee ? " · commande gelée" : ""}
-            {retro ? ` · mois passé : refait au ${new Date(retro).toLocaleDateString("fr-FR")} avec les relevés et livraisons connus à cette date` : ""}
+            {retro ? ` · commande arrêtée au ${new Date(retro).toLocaleDateString("fr-FR")}, avec les relevés et livraisons connus à cette date` : ""}
           </div>
         </div>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700 }}>
-          Mois <input type="month" value={mois} onChange={(e) => e.target.value && setMois(e.target.value)} aria-label="Mois de la commande"
+          Mois <input type="month" value={mois} onChange={(e) => { if (e.target.value) { lancer.reset(); setMois(e.target.value); } }} aria-label="Mois de la commande"
                       style={{ height: 34, borderRadius: 8, border: "none", padding: "0 8px", fontSize: 13, color: FT.text }} />
         </label>
         <SourcePill label="Snowflake" ok={sources?.snowflake?.connected} />
@@ -282,9 +302,18 @@ export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?:
       {q.isLoading && <div style={{ display: "grid", gap: 12 }}><Skeleton h={90} /><Skeleton h={320} /></div>}
       {q.isError && !d && <ErrorState />}
       {d && !d.existe && (
-        <EmptyState icon={<ShoppingCart size={18} />} title={`Aucun besoin calculé pour ${monthLabel(mois)}`}
-                    subtitle={d.droits.calculer ? "Ouvrir « Cycle & actions » puis « Calculer le besoin »." : "Le calcul n'a pas encore été lancé par le Fuel Manager."} />
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, paddingBottom: 24 }}>
+          <EmptyState icon={<ShoppingCart size={18} />} title={`Aucun besoin calculé pour ${monthLabel(mois)}`}
+                      subtitle={d.droits.calculer ? "Le calcul reprend les règles du fichier du Fuel Manager." : "Le calcul n'a pas encore été lancé par le Fuel Manager."} />
+          {d.droits.calculer && d.calcul?.statut !== "EN_COURS" && (
+            <button type="button" style={btn(true)} disabled={lancer.isPending} onClick={() => lancer.mutate()}>
+              {lancer.isPending ? "Calcul en cours…" : `Calculer la commande de ${monthLabel(mois)}`}</button>
+          )}
+          {lancer.isError && <span role="alert" style={{ fontSize: 12.5, color: FT.red }}>{err(lancer.error)}</span>}
+          <SuiviCalcul d={d} />
+        </div>
       )}
+      {d?.existe && d.calcul && <SuiviCalcul d={d} />}
       {d?.existe && k && <Kpis d={d} />}
       {d?.existe && d.synthese && <SyntheseCommande key={`${d.mois}-${JSON.stringify(d.synthese.ajustements)}`} d={d} peut={d.droits.valider} />}
 

@@ -2882,6 +2882,8 @@ export type CommandeLigne = {
   batch: string | null; typologie_resumee: string | null; zone: string | null; mois_ref: string | null; conso_mois_ref_l: number | null; conso_fin_mois_l: number | null; non_livre_l: number | null;
   stock_debut_l: number | null; besoin_rationnel_l: number | null; commande_sans_marge_l: number | null; marge_prevue_l: number | null;
   capacite_exploitable_l: number | null; plafonne_cuve: boolean;
+  /** Voie du fichier : milliers entiers par camion EYDON, le reste par carte TOTAL ; null = rien à livrer. */
+  voie?: "EYDON" | "CARTE" | null;
 };
 /** Ligne de la Synthèse Commande du Fuel Manager (saison hivernale : null = non calculée). */
 export type CommandeSyntheseFM = CommandeSyntheseLigne & {
@@ -2898,7 +2900,10 @@ export type CommandeCycle = {
   droits: { calculer: boolean; valider: boolean; geler: boolean; cloturer: boolean };
   parametres?: Record<string, number>; parametres_defaut: Record<string, number>; a_valider: string[]; controles_libelles: Record<string, string>;
   calcule_le?: string | null; calcule_par?: string | null;
+  /** Calcul lancé en tâche de fond (mois de référence pas encore calculés) : en cours, ou arrêté avec son motif. */
+  calcul?: { statut: "EN_COURS" | "ERREUR"; detail: string } | null;
   kpis?: {
+    sites_commandes?: number; eydon_total_l?: number; carte_total_l?: number;
     sites: number; par_statut: Record<string, number>; par_controle: Record<string, number>; bloquants: number; besoin_total_l: number;
     ref_ops_total_l: number; quantite_validee_total_l: number; bouclage_l: number; livre_total_l: number | null; tickets_rapprochement: number;
     sans_marge_total_l?: number; non_livre_total_l?: number; stock_debut_total_l?: number; stock_final_total_l?: number; plafonnes_cuve?: number;
@@ -2929,7 +2934,7 @@ export async function getCommandeCycle(params: { mois?: string; statut?: string;
   return data;
 }
 export async function calculerCommandeCycle(mois: string) {
-  const { data } = await api.post(`${BASE}/commandes/cycle/calculer/`, { mois });
+  const { data } = await api.post<{ mois: string; lignes?: number; en_cours?: boolean }>(`${BASE}/commandes/cycle/calculer/`, { mois });
   return data;
 }
 export async function saisirCommandeLigne(id: number, body: { quantite_l?: string; justification?: string }) {
