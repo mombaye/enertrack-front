@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Fuel, Scale } from "lucide-react";
 import { getBilanMois, getCuvesCritiques } from "@/services/fuelTracking";
 import { Card, EmptyState, SheetTitle, Skeleton } from "../ui";
+import { choisirPeriode, usePeriodeBilan } from "../periodePartagee";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { fmtDateTime, tdStyle, thStyle } from "./stockRegistryUi";
@@ -15,17 +16,9 @@ const L = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v
 
 const jm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function moisPrecedent(): { debut: string; fin: string } {
-  const d = new Date();
-  const a = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-  const b = new Date(d.getFullYear(), d.getMonth(), 0);
-  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-  return { debut: iso(a), fin: iso(b) };
-}
-
 export function BilanMoisCard() {
-  const [p, setP] = useState(moisPrecedent);
-  const q = useQuery({ queryKey: ["bilan-mois", p], queryFn: () => getBilanMois({ date_debut: p.debut, date_fin: p.fin }), placeholderData: (x) => x });
+  const { periode: p, prete } = usePeriodeBilan();
+  const q = useQuery({ queryKey: ["bilan-mois", p], queryFn: () => getBilanMois({ date_debut: p.debut, date_fin: p.fin }), placeholderData: (x) => x, enabled: prete });
   const d = q.data;
   const t = d?.totaux;
   const lignes: Array<[string, number | null | undefined, string?]> = t ? [
@@ -39,10 +32,10 @@ export function BilanMoisCard() {
       <SheetTitle icon={<Scale size={17} />} title="Bilan du mois (périmètre identique au début et à la fin)"
         subtitle="Stock début + livré ± transferts − stock fin = sorties de cuve = conso retenue + pertes qualifiées. Mêmes valeurs que Suivis Consommations." />
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "10px 0" }}>
-        <label style={{ fontSize: 12, color: FT.textMid }}>Du <input type="date" value={p.debut} onChange={(e) => setP((x) => ({ ...x, debut: e.target.value }))} aria-label="Début du bilan" /></label>
-        <label style={{ fontSize: 12, color: FT.textMid }}>au <input type="date" value={p.fin} onChange={(e) => setP((x) => ({ ...x, fin: e.target.value }))} aria-label="Fin du bilan" /></label>
+        <label style={{ fontSize: 12, color: FT.textMid }}>Du <input type="date" value={p.debut} onChange={(e) => e.target.value && choisirPeriode({ ...p, debut: e.target.value })} aria-label="Début du bilan" /></label>
+        <label style={{ fontSize: 12, color: FT.textMid }}>au <input type="date" value={p.fin} onChange={(e) => e.target.value && choisirPeriode({ ...p, fin: e.target.value })} aria-label="Fin du bilan" /></label>
       </div>
-      {q.isLoading && <Skeleton h={200} />}
+      {(q.isLoading || !prete) && <Skeleton h={200} />}
       {q.isError && <div role="alert" style={{ color: FT.red, fontSize: 13 }}>Bilan du mois indisponible.</div>}
       {d && !d.calcule && <EmptyState icon={<Scale size={20} />} title="Bilan non calculé" subtitle={d.detail ?? "Aucun bilan de stock pour cette période."} />}
       {d?.calcule && t && d.check && d.perimetre && (

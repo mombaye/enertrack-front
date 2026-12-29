@@ -18,6 +18,7 @@ import {
   type EnocMovementRow,
 } from "@/services/fuelTracking";
 import { Card, EmptyState, Modal, Pager, Skeleton } from "../ui";
+import { useMoisPartage } from "../periodePartagee";
 import { FT } from "../theme";
 import { thCompact, tdCompact } from "./SuivisConsoVues";
 import { inputStyle } from "./stockRegistryUi";
@@ -135,11 +136,6 @@ function versExcel(l: LigneRefueling) {
     v.quantite, v.apresL, v.apresCm, v.compteurAvant, v.compteurApres, l.technicien, l.validePar, l.statut, l.preuves, l.commentaire, v.explication, corriges];
 }
 
-function moisCourant() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function bornes(mois: string) {
   const [a, m] = mois.split("-").map(Number);
   const fin = new Date(a, m, 0).getDate();
@@ -245,7 +241,7 @@ function Correction({ l, onClose }: { l: LigneRefueling; onClose: () => void }) 
 }
 
 export function StockRefueling() {
-  const [mois, setMois] = useState(moisCourant);
+  const [mois, setMois] = useMoisPartage();
   const [zone, setZone] = useState("");
   const [source, setSource] = useState("");
   const [site, setSite] = useState("");

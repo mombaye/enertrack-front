@@ -19,6 +19,7 @@ import {
   type VStatut,
 } from "@/services/fuelValidation";
 import { Card, EmptyState, KpiCard, Modal, Pager, Pill, SheetTitle, Skeleton } from "../ui";
+import { useMoisPartage } from "../periodePartagee";
 import { FT, type Tone } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { actionBtn, fmtDateTime, tdStyle, thStyle } from "./stockRegistryUi";
@@ -37,13 +38,6 @@ const L = (v: number | null | undefined, d = 0) =>
   v === null || v === undefined ? "n.d." : `${v.toLocaleString("fr-FR", { maximumFractionDigits: d })} L`;
 const N = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? "n.d." : v.toLocaleString("fr-FR", { maximumFractionDigits: d }));
 
-function prevMonth(): string {
-  const d = new Date();
-  d.setDate(1);
-  d.setMonth(d.getMonth() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -60,7 +54,7 @@ function errText(e: unknown): string {
 
 export function ValidationConsoSheet() {
   const qc = useQueryClient();
-  const [mois, setMois] = useState(prevMonth());
+  const [mois, setMois] = useMoisPartage();
   const [runId, setRunId] = useState<number | null>(null);
   const [statut, setStatut] = useState("");
   const [q, setQ] = useState("");
@@ -147,7 +141,7 @@ export function ValidationConsoSheet() {
           <div style={{ flex: 1 }} />
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: FT.textMid }}>
             Mois
-            <input type="month" value={mois} onChange={(e) => setMois(e.target.value)} aria-label="Mois validé"
+            <input type="month" value={mois} onChange={(e) => e.target.value && setMois(e.target.value)} aria-label="Mois validé"
               style={{ border: `1px solid ${FT.border}`, borderRadius: 8, padding: "5px 8px", fontSize: 12.5 }} />
           </label>
           <select value={runId ?? ""} onChange={(e) => setRunId(Number(e.target.value))} aria-label="Run" disabled={!runs.length}

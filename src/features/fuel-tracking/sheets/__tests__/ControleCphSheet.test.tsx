@@ -47,7 +47,15 @@ const rendu = (onActualiser = vi.fn()) => {
   return onActualiser;
 };
 
+/** Mois entier d'il y a n mois (0 = en cours), comme le renvoie le serveur. */
+const moisN = (n: number) => {
+  const d = new Date(), iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  return { debut: iso(new Date(d.getFullYear(), d.getMonth() - n, 1)), fin: iso(new Date(d.getFullYear(), d.getMonth() - n + 1, 0)) };
+};
+
 beforeEach(() => {
+  sessionStorage.clear();
+  vi.spyOn(API, "getConsommationsPeriodes").mockResolvedValue({ periodes: [], defaut: moisN(0) } as never);
   periode = vi.spyOn(API, "getCphPeriod").mockResolvedValue(reponse);
   vi.spyOn(API, "getCphFilePlaques").mockResolvedValue({ lignes: [], a_valider: 0, sites_concernes: 0, can_validate: false } as never);
 });
@@ -149,23 +157,23 @@ describe("Contrôle CPH au design des écrans Fuel", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
-  it("ouverture sur le dernier mois entier, comme Suivi Conso Fuel ; le mois en cours complet est proposé ; le technique est en bas", async () => {
+  it("ouverture sur le mois en cours complet, comme Suivi Conso Fuel ; le mois choisi est gardé ; le technique est en bas", async () => {
     rendu();
     await screen.findByText("AAA_0001");
     const qualite = screen.getByText(/Qualité du calcul, préparation des données et plaques à valider/).closest("details")!;
     expect(qualite.open).toBe(false);
     for (const x of ["Sites avec GE", "CPH calculé", "Comparés au stock", "Sites avec GE ayant un verdict", "Base de comparaison", "Préparation", "Relevés : Suivi Conso Fuel"]) expect(qualite.textContent).toContain(x);
-    const p = periode.mock.calls[0][0];
-    expect([p.start.slice(0, 7), p.start.slice(8), new Date(Date.parse(p.end) + 86_400_000).getUTCDate()]).toEqual([p.end.slice(0, 7), "01", 1]);
-    const select = screen.getByLabelText("Période") as HTMLSelectElement;
-    expect(select.value).toBe("Mois précédent");
-    const enCours = [...select.options].find((o) => o.textContent?.endsWith("(en cours)"))!;
-    fireEvent.change(select, { target: { value: enCours.value } });
-    await waitFor(() => expect(periode.mock.calls.at(-1)?.[0].start.slice(8)).toBe("01"));
-    const q = periode.mock.calls.at(-1)![0];
-    expect(new Date(Date.parse(q.end) + 86_400_000).getUTCDate()).toBe(1);          // mois complet, la même période que Suivi Conso Fuel
-    expect(q.start > p.start).toBe(true);
+    const demandee = (p?: API.CphFilters) => ({ debut: p?.start, fin: p?.end });
+    expect(periode.mock.calls.map(([p]) => demandee(p))).toEqual([moisN(0)]);          // mois complet, et rien demandé pour un autre mois
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("(en cours)");
+    const select = screen.getByLabelText("Période") as HTMLSelectElement;
+    expect(select.value.endsWith("(en cours)")).toBe(true);
+    fireEvent.change(select, { target: { value: "Mois précédent" } });
+    await waitFor(() => expect(demandee(periode.mock.calls.at(-1)?.[0])).toEqual(moisN(1)));
+    cleanup();
+    rendu();                                                                            // page quittée puis rouverte
+    await screen.findByText("AAA_0001");
+    expect((screen.getByLabelText("Période") as HTMLSelectElement).value).toBe("Mois précédent");
   });
 
   it("aucun verdict ou serveur pas encore à jour : « n.d. », jamais 0", async () => {

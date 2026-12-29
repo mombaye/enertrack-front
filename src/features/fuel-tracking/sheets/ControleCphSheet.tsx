@@ -38,6 +38,7 @@ import {
   type CphCibleVerdict,
 } from "@/services/fuelTracking";
 import { Card, EmptyState, KpiCard, Modal, Pager, Skeleton } from "../ui";
+import { choisirPeriode, usePeriodeBilan } from "../periodePartagee";
 import { FT } from "../theme";
 import { PerimetreGeLine } from "./PerimetreGeLine";
 import { FilePlaquesPanel } from "./FilePlaquesPanel";
@@ -203,12 +204,6 @@ function fmtDate(iso: string) {
 
 function isoDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** Dernier mois entier terminé : la période d'ouverture de Suivi Conso Fuel aussi. */
-function dernierMoisEntier() {
-  const auj = new Date();
-  return { start: isoDate(new Date(auj.getFullYear(), auj.getMonth() - 1, 1)), end: isoDate(new Date(auj.getFullYear(), auj.getMonth(), 0)) };
 }
 
 function daysBetween(start: string, end: string) {
@@ -1490,7 +1485,8 @@ export function ControleCphSheet({ sources, onActualiser, actualisation, onSuivi
   const qc = useQueryClient();
   const actu = useActualisation();
   const [datesLibres, setDatesLibres] = useState(false);
-  const [period, setPeriod] = useState(dernierMoisEntier);
+  const { periode, prete } = usePeriodeBilan();                         // la même période que les autres pages Fuel
+  const period = { start: periode.debut, end: periode.fin };
   const [filters, setFilters] = useState<Omit<CphFilters, "start" | "end">>({ perimetre: "GE" });
   const [siteInput, setSiteInput] = useState("");
   const [page, setPage] = useState(1);
@@ -1512,7 +1508,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation, onSuivi
   const q = useQuery({
     queryKey: ["cph-period", params, parEcart, page, limit],
     queryFn: () => getCphPeriod({ ...params, ...(parEcart ? { tri: "priorite" as const } : {}), page, limit }),
-    enabled: !periodError,
+    enabled: prete && !periodError,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
     // Relevés ENOC encore lus en tâche de fond : la page se relit seule toutes les 15 s, 20 min au plus (comme Suivi Conso Fuel)
@@ -1538,7 +1534,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation, onSuivi
     setPage(1);
   };
   const effacerFiltres = () => { setFilters({ perimetre: "GE" }); setSiteInput(""); setPage(1); };
-  const choosePeriod = (start: string, end: string) => { setPeriod({ start, end }); setPage(1); };
+  const choosePeriod = (start: string, end: string) => { choisirPeriode({ debut: start, fin: end }); setPage(1); };
 
   async function handleExport(kind: "controle" | "anomalies") {
     setExporting(kind);
@@ -1739,7 +1735,7 @@ export function ControleCphSheet({ sources, onActualiser, actualisation, onSuivi
         )}
         </div>
 
-        {q.isLoading ? (
+        {q.isLoading || !prete ? (
           <div style={{ padding: "0 16px" }}><Skeleton h={420} /></div>
         ) : q.isError ? (
           <div role="alert" style={{ color: FT.red, fontSize: 13, padding: "0 16px" }}>Calcul impossible : {apiError(q.error)}</div>

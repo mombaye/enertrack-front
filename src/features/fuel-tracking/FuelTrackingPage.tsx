@@ -26,6 +26,7 @@ import {
   type FuelSourceStatus,
 } from "@/services/fuelTracking";
 
+import { choisirPeriode as memoriserPeriode, usePeriodeChoisie } from "./periodePartagee";
 import { FT } from "./theme";
 import { GLOBAL_STYLES } from "./ui";
 import { ConsoPeriodPicker, periodLabel, type ConsoPeriod } from "./sheets/ConsoPeriodPicker";
@@ -58,6 +59,8 @@ export const FUEL_TAB_SLUGS: Array<{ tab: MainTab; slug: string }> = [
 ];
 const TAB_BY_SLUG: Record<string, MainTab> = Object.fromEntries(FUEL_TAB_SLUGS.map((x) => [x.slug, x.tab]));
 const SLUG_BY_TAB = Object.fromEntries(FUEL_TAB_SLUGS.map((x) => [x.tab, x.slug])) as Record<MainTab, string>;
+
+const SANS_CHOIX: ConsoPeriod = { debut: "", fin: "" };
 
 /** Mois calendaire précédent le mois courant réel (pas lié aux données),
  * ex: le 2026-09-02 → "2026-08" — la plage de dates du header ne doit
@@ -110,10 +113,10 @@ export default function FuelTrackingPage() {
   // L'onglet actif vient de l'adresse (sous-rubriques de la barre latérale : /modules/suivi-carburant/<onglet>).
   const { tab: tabSlug } = useParams();
   const consoFetching = useIsFetching({ queryKey: ["consommations"] }) > 0;
-  const [consoPeriod, setConsoPeriod] = useState<ConsoPeriod>({ debut: "", fin: "" });   // période unique de Suivis Consommations
+  const consoPeriod: ConsoPeriod = usePeriodeChoisie() ?? SANS_CHOIX;   // commune à toutes les pages ; sans choix, le serveur prend le mois en cours
   // changement de période : fenêtre de chargement avec pourcentage, comme le bouton Actualiser
   const actuPeriode = useActualisation("Chargement de la période");
-  const choisirPeriode = (p: ConsoPeriod) => actuPeriode.lancer(() => setConsoPeriod(p));
+  const choisirPeriode = (p: ConsoPeriod) => actuPeriode.lancer(() => memoriserPeriode(p));
   const navigate = useNavigate();
   const activeTab: MainTab = TAB_BY_SLUG[tabSlug ?? ""] ?? "DASHBOARD";
   const setActiveTab = (t: MainTab) => {

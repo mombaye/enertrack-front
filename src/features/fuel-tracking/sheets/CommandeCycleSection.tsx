@@ -13,6 +13,7 @@ import {
   type CommandeControle, type CommandeCycle, type CommandeLigne, type FuelConsommationSources,
 } from "@/services/fuelTracking";
 import { EmptyState, ErrorState, Modal, Pager, Skeleton } from "../ui";
+import { useMoisPartage } from "../periodePartagee";
 import { FT } from "../theme";
 import { monthLabel } from "../helpers";
 import { SuiviLivraisons, SyntheseCommande, Zones } from "./CommandeTableauBord";
@@ -22,7 +23,6 @@ const LJ = (v: number | null | undefined) => (v == null ? "—" : `${v.toLocaleS
 const petit = { fontSize: 11, color: FT.textSub } as const;
 const err = (e: unknown) => (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? "Erreur inconnue";
 const controlesRefuses = (e: unknown) => (e as { response?: { data?: { controles?: CommandeControle[] } } })?.response?.data?.controles ?? [];
-const moisCourant = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const STATUTS: Record<string, string> = { CALCULE: "Calculé", RELEVE_REQUIS: "Relevé requis", ABERRANT: "Aberrant", SANS_HISTORIQUE: "Sans historique" };
 const btn = (primary = false) => ({ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 8, cursor: "pointer",
   border: primary ? "none" : `1px solid ${FT.borderStrong}`, background: primary ? FT.blue : FT.card, color: primary ? "#fff" : FT.text });
@@ -259,7 +259,7 @@ function DetailSites({ mois, initial, onDone }: { mois: string; initial: Filtre;
 
 export function CommandeCycleSection({ referenceOps, sources }: { referenceOps?: ReactNode; sources?: FuelConsommationSources }) {
   const qc = useQueryClient();
-  const [mois, setMois] = useState(moisCourant);
+  const [mois, setMois] = useMoisPartage();
   const [fenetre, setFenetre] = useState<{ f: Fenetre; filtre?: Filtre } | null>(null);
   // Gardées ici : une validation Ops refusée n'enregistre rien, et la fenêtre se ferme pour aller justifier les sites.
   const [typoJ, setTypoJ] = useState<Record<string, string>>({});

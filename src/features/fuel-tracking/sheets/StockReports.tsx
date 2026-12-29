@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { downloadStockReport, getBalancePeriods, getStockReports } from "@/services/fuelTracking";
 import { Card, SheetTitle, Skeleton } from "../ui";
+import { usePeriodeChoisie } from "../periodePartagee";
 import { FT } from "../theme";
 import { actionBtn, Field, fmtDateTime, inputStyle } from "./stockRegistryUi";
 
@@ -17,7 +18,9 @@ export function StockReportsCard({ only }: { only?: string[] }) {
   const [lot, setLot] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const current = period || (periods.data?.[0] ? `${periods.data[0].observation_start}|${periods.data[0].observation_end}` : "");
+  const choix = usePeriodeChoisie();
+  const duChoix = choix && periods.data?.find((x) => x.observation_start.slice(0, 10) === choix.debut && x.observation_end.slice(0, 10) === choix.fin);
+  const current = period || (duChoix ? `${duChoix.observation_start}|${duChoix.observation_end}` : "") || (periods.data?.[0] ? `${periods.data[0].observation_start}|${periods.data[0].observation_end}` : "");
   const [a, b] = current ? current.split("|") : ["", ""];
 
   const run = async (kind: string, label: string) => {
