@@ -16,8 +16,8 @@ export function Panel({ title, note, children, style }: { title: string; note?: 
 }
 
 /** Indicateurs : une carte par chiffre, bordure gauche bleue, libellé en capitales (comme les KPI Fuel). */
-export function KpiRow({ items }: { items: Array<[string, string, string]> }) {
-  return <GrilleKpi nb={items.length}>{items.map(([label, value, sub]) => <CarteKpi key={label} label={label} valeur={value} sous={sub} />)}</GrilleKpi>;
+export function KpiRow({ items, expliquer }: { items: Array<[string, string, string]>; expliquer?: (i: number, valeur: string) => void }) {
+  return <GrilleKpi nb={items.length}>{items.map(([label, value, sub], i) => <CarteKpi key={label} label={label} valeur={value} sous={sub} onExpliquer={expliquer ? () => expliquer(i, value) : undefined} />)}</GrilleKpi>;
 }
 
 export function StateBox({ kind, children }: { kind: "loading" | "error" | "empty"; children: ReactNode }) {

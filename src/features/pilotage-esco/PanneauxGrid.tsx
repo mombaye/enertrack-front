@@ -5,6 +5,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FT } from "@/features/fuel-tracking/theme";
 import { telechargerExcel } from "@/features/fuel-tracking/exportExcel";
+import { useExpliquer } from "@/components/Explication";
+import { explicationSynthese } from "@/features/suivi-conso/explications";
 import { KpiRow, Panel, STYLE_ACTION, StateBox, smallBtn, td, tdn, th, thn } from "@/features/pilotage-grid/PgUi";
 import { f1, fmtN, ml, money } from "@/features/pilotage-grid/format";
 import { fetchCandidats, fetchConsoSynthese, fetchControlesPaiements, fetchEcartsReferentiel, fetchPenalitesSynthese, fetchQualite, fetchReclamations,
@@ -130,9 +132,12 @@ const champ: CSSProperties = { height: 32, borderRadius: 8, border: `1px solid $
 const problemeConso = (e: ExceptionConso, p: string) =>
   `${e.diagnostic} sur ${ml(p)} : facturé ${n(e.facturee_kwh, " kWh")}, Snowflake ${n(e.efms_kwh, " kWh")}, target ${n(e.target_kwh, " kWh")}.`;
 
+const CLES_SYNTHESE = ["facturee", "mesuree", "solaire", "hors_target", "sans_target"] as const;     // même ordre que les cartes
+
 export function SyntheseConso() {
   const [periode, setPeriode] = useState<string>();
   const [zone, setZone] = useState("");
+  const expliquer = useExpliquer();
   const q = useQuery({ queryKey: ["esco", "conso", periode ?? "", zone], queryFn: () => fetchConsoSynthese(periode, zone || undefined), placeholderData: keepPreviousData, staleTime: 300_000 });
   if (q.isLoading) return <StateBox kind="loading">Synthèse du mois…</StateBox>;
   if (q.isError || !q.data) return <StateBox kind="error">Synthèse du mois indisponible.</StateBox>;
@@ -151,7 +156,7 @@ export function SyntheseConso() {
         </select>
       </div>
       {k ? (
-        <KpiRow items={[
+        <KpiRow expliquer={expliquer ? (i, valeur) => expliquer(explicationSynthese(CLES_SYNTHESE[i], d, valeur, `${ml(p)}${zone ? ` · région ${zone}` : ""}`)) : undefined} items={[
           ["Facturé Sénélec", n(k.facturee_kwh, " kWh"), `${fmtN(k.nb_facturee)} sites facturés sur ${fmtN(k.nb_sites)}`],
           ["Mesuré Snowflake", n(k.efms_kwh, " kWh"), `${fmtN(k.nb_efms)} sites mesurés · Grid, sinon ACM`],
           ["Solaire", n(k.solaire_kwh, " kWh"), k.solaire_cible_kwh != null ? `cible ${n(k.solaire_cible_kwh, " kWh")} · ${fmtN(k.nb_solaire)} sites mesurés` : `${fmtN(k.nb_solaire)} sites mesurés`],

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { validerS, type EstimationBatch, type RapportBatch as Rapport } from "@/features/estimation/api";
 import { card, Info, Kpi, td, th } from "./ui";
 
-const MOTIFS: Record<string, string> = {
+export const MOTIFS: Record<string, string> = {
   AUCUNE_SOURCE: "Aucune source (mesure, historique, load, cible)",
   CONTRAT_ABSENT: "Contrat SENELEC absent du référentiel",
   FACTURE_ABSENTE: "Aucune facture de référence (tarif)",

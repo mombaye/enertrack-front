@@ -53,4 +53,17 @@ describe("DetailCalculTab", () => {
     expect(fiche).toContain("prime fixe 73 824 F");
     expect(fiche).toContain("558 824 F HTVA");
   });
+
+  it("un clic sur un chiffre du lot explique sa source et son calcul", async () => {
+    rendre();
+    fireEvent.click((await screen.findByText("K réseau (FMS → Senelec)")).closest("button")!);
+    const k = await screen.findByRole("dialog", { name: "K réseau" });
+    expect(k.textContent).toContain("facture ÷ mesure FMS");
+    expect(k.textContent).toContain("Sites utilisés812");
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.click(screen.getByText("Historique Senelec").closest("button")!);
+    const h = await screen.findByRole("dialog", { name: "Historique Senelec" });
+    expect(h.textContent).toContain("2 sites sur 3");
+    expect(h.textContent).toContain("Sans cette source1");
+  });
 });

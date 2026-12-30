@@ -14,7 +14,9 @@ import * as XLSX from "xlsx";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
-import DetailCalculTab from "@/features/estimation/DetailCalculTab";
+import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/DetailCalculTab";
+import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
+import { explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import ComparaisonFactureBloc from "@/features/estimation/ComparaisonFactureBloc";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -629,6 +631,7 @@ export default function EstimationPage() {
   const [launchMonth, setLaunchMonth] = useState(now.getMonth() + 1);
   const [selectedBatch, setSelectedBatch] = useState<EstimationBatch | null>(null);
   const [resultPage,  setResultPage]  = useState(1);
+  const [fiche, setFiche] = useState<EstimationResult | null>(null);
   const [filterSource, setFilterSource] = useState("");
 
   const [showImport,    setShowImport]    = useState(false);
@@ -832,7 +835,7 @@ export default function EstimationPage() {
   };
 
   // ── Résumé du batch sélectionné
-  const batchKpis = useMemo(() => {
+  const batchKpis = useMemo((): { label: SourceLot; value: number; color: string; pct: number }[] | null => {
     if (!selectedBatch || !selectedBatch.total) return null;
     const t = selectedBatch.total;
     return [
@@ -851,7 +854,7 @@ export default function EstimationPage() {
   );
 
   return (
-    <>
+    <ExplicationProvider>
       <style>{`
         .ep * { box-sizing: border-box; }
         @keyframes spin { to { transform: rotate(360deg); } }
@@ -1122,7 +1125,7 @@ export default function EstimationPage() {
                 {batchKpis && (
                   <div className="ep-card" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
                     {batchKpis.map(k => (
-                      <div key={k.label} style={{
+                      <CarteCliquable key={k.label} e={() => explicationSourceLot(k.label, selectedBatch, k.value)} style={{
                         background: "white", borderRadius: 10, padding: "14px 16px",
                         border: "1px solid rgba(30,58,138,.08)",
                         boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
@@ -1137,7 +1140,7 @@ export default function EstimationPage() {
                           <ProgressBar done={k.value} total={selectedBatch.total} color={k.color} />
                           <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{k.pct.toFixed(0)}%</span>
                         </div>
-                      </div>
+                      </CarteCliquable>
                     ))}
                   </div>
                 )}
@@ -1287,7 +1290,8 @@ export default function EstimationPage() {
                             <tr><td colSpan={7} style={{ padding: "32px", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Aucun résultat</td></tr>
                           ) : (
                             results.map(r => (
-                              <tr key={r.id} className="ep-row" style={{ borderBottom: "1px solid rgba(30,58,138,.05)" }}>
+                              <tr key={r.id} className="ep-row" onClick={() => setFiche(r)} tabIndex={0} onKeyDown={e => { if (e.key === "Enter") setFiche(r); }}
+                                  title="Voir la source et le calcul" style={{ borderBottom: "1px solid rgba(30,58,138,.05)", cursor: "pointer" }}>
                                 {/* Site */}
                                 <td style={{ padding: "10px 14px", minWidth: 160 }}>
                                   <div style={{ fontWeight: 700, fontSize: 13, color: "#0f172a" }}>{r.site_id}</div>
@@ -1337,6 +1341,8 @@ export default function EstimationPage() {
                         </tbody>
                       </table>
                     </div>
+
+                    <FicheCalculDialog r={fiche} batch={selectedBatch} onClose={() => setFiche(null)} />
 
                     {/* Pagination */}
                     <div style={{ padding: "12px 18px", borderTop: "1px solid rgba(30,58,138,.06)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -1707,6 +1713,6 @@ export default function EstimationPage() {
           </DialogContent>
         </Dialog>
       )}
-    </>
+    </ExplicationProvider>
   );
 }

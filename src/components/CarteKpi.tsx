@@ -18,13 +18,16 @@ export type CarteKpiProps = {
   aide?: string;
   tendance?: ReactNode;
   onClick?: () => void;
+  /** Ouvre la source et le calcul du chiffre (voir Explication.tsx) : l'icône « ? » le signale, sans flèche. */
+  onExpliquer?: () => void;
   /** Carte servant de filtre : état enfoncé. */
   actif?: boolean;
   /** Carte basse, pour une rangée unique au-dessus d'un tableau. */
   compact?: boolean;
 };
 
-export function CarteKpi({ label, valeur, sous, ton, aide, tendance, onClick, actif, compact }: CarteKpiProps) {
+export function CarteKpi({ label, valeur, sous, ton, aide, tendance, onClick: ouvrir, onExpliquer, actif, compact }: CarteKpiProps) {
+  const onClick = ouvrir ?? onExpliquer;
   const texte = typeof valeur === "string" || typeof valeur === "number" ? String(valeur) : null;
   const absent = texte !== null && ABSENT.test(texte);
   const couleur = absent ? FT.textSub : texte !== null && ZERO.test(texte) ? FT.navy : ton ?? FT.navy;
@@ -37,12 +40,15 @@ export function CarteKpi({ label, valeur, sous, ton, aide, tendance, onClick, ac
       <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase", lineHeight: 1.3 }}>
         <span>{label}</span>
         {aide && <span title={aide} aria-label={aide} role="img" style={{ display: "inline-flex", cursor: "help", flexShrink: 0 }}><HelpCircle size={13} aria-hidden /></span>}
+        {!aide && onExpliquer && <HelpCircle size={13} aria-hidden style={{ flexShrink: 0 }} />}
       </span>
       <span style={{ display: "block", fontSize: taille, fontWeight: 800, color: couleur, margin: compact ? "3px 0 1px" : "8px 0 4px", lineHeight: 1.2, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{valeur}</span>
-      {(sous || tendance) && <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: compact ? 12 : 12.5, color: FT.textMid, lineHeight: 1.4 }}>{sous && <span>{sous}{onClick && actif === undefined ? " →" : ""}</span>}{tendance}</span>}
+      {(sous || tendance) && <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: compact ? 12 : 12.5, color: FT.textMid, lineHeight: 1.4 }}>{sous && <span>{sous}{ouvrir && actif === undefined ? " →" : ""}</span>}{tendance}</span>}
     </>
   );
-  return onClick ? <button type="button" className="carte-kpi" aria-pressed={actif} onClick={onClick} style={style}>{corps}</button> : <div className="carte-kpi" style={style}>{corps}</div>;
+  // Un bouton centre son contenu en hauteur : en colonne, les libellés restent alignés d'une carte à l'autre.
+  if (onClick) Object.assign(style, { display: "flex", flexDirection: "column", justifyContent: "flex-start" });
+  return onClick ? <button type="button" className="carte-kpi" aria-pressed={actif} title={!ouvrir ? "Voir la source et le calcul" : undefined} onClick={onClick} style={style}>{corps}</button> : <div className="carte-kpi" style={style}>{corps}</div>;
 }
 
 /** Grille régulière : lignes complètes autant que possible, 2 colonnes sur écran moyen, 1 sur mobile.

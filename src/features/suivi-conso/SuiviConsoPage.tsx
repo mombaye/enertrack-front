@@ -54,6 +54,10 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FT } from "@/features/fuel-tracking/theme";
 import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 import { ActionsBandeau } from "@/components/ActionsBandeau";
+import { useSyncFreshness } from "@/components/SyncFreshnessBanner";
+import { ExplicationProvider, useExpliquer, type Explication } from "@/components/Explication";
+import { MONTHS_FR, deltaPct, fmtDuree, fmtInt, fmtKwh, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow } from "./calculs";
+import { explicationCellule, explicationKpi, type AnalyseBo, type CleCellule, type CleKpi } from "./explications";
 
 const C = {
   blue: { 950: "#010E2A", 900: "#021A40", 800: "#032566", 700: "#0A3D96", 600: "#1A56C4", 500: "#3272E0", 400: "#5B91F0", 300: "#91B9F8", 200: "#C0D8FB", 100: "#E4EFFE", 50: "#F2F6FE" },
@@ -65,8 +69,6 @@ const C = {
   solar: { main: "#F59E0B", light: "#FEF3C7", dark: "#B45309" },
   estim: { main: "#8B5CF6", light: "#EDE9FE", dark: "#5B21B6" },
 };
-
-const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 
 /** Zones telles qu'enregistrées sur les sites (code à 3 lettres, préfixe du site). L'ancienne liste (« THIES », « KOLDA »…) ne trouvait rien, sauf Dakar. */
 const ZONES: Record<string, string> = { BKL: "Bakel", DBL: "Diourbel", DKR: "Dakar", KDG: "Kédougou", KLD: "Kolda", KLK: "Kaolack", MBR: "Thiès (Mbour)", NDM: "Ndioum",
@@ -96,48 +98,8 @@ const SOURCE_COLORS: Record<string, string> = {
   NONE: C.slate[400],
 };
 
-type TargetStatus = "OK" | "NOK" | "NO_TARGET" | "NO_DATA";
-type TargetSource = "FACTUREE" | "FMS" | "ESTIMATION" | "NONE";
-const LIBELLE_SOURCE: Record<TargetSource, string> = { FACTUREE: "facturée", FMS: "Snowflake", ESTIMATION: "estimée", NONE: "aucune" };
 type TabKey =  "table" | "chart" | "synthese";
 type ChartMode = "global" | "sites";
-
-type ConsoRow = {
-  site_id: string;
-  site_name: string | null;
-  zone: string | null;
-  year: number;
-  month: number;
-  period?: string;
-  nb_jours: number | null;
-
-  conso_kwh: string | null;
-  conso_facturee_kwh?: string | null;
-
-  fms_grid_kwh: string | null;
-  fms_grid_src: string | null;
-  fms_acm_kwh: string | null;
-  fms_acm_src: string | null;
-
-  solar_kwh: string | null;
-  solar_target: string | null;
-  solar_target_kwh?: string | null;
-  unavail_hours: number | null;
-
-  conso_estimee_kwh?: string | null;
-  source_estimation?: string | null;
-  estimation_available?: boolean;
-  est_acm_kwh?: string | null;
-  est_grid_kwh?: string | null;
-  est_histo_kwh?: string | null;
-  est_target_kwh?: string | null;
-  est_theorique_kwh?: string | null;
-
-  conso_target: string | null;
-  typology: string | null;
-  load_w: number | null;
-  hors_catalogue?: boolean;
-};
 
 type ApiListResponse<T> = {
   count: number;
@@ -169,8 +131,6 @@ type ChartPoint = {
 
 const periodKey = (y: number, m: number) => y * 100 + m;
 const keyToYM = (k: number) => ({ year: Math.floor(k / 100), month: k % 100 });
-const fmtPeriod = (y: number, m: number) => `${MONTHS_FR[m - 1]} ${y}`;
-
 function buildMonthRange(startKey: number, endKey: number) {
   const out: { year: number; month: number; key: number; label: string; period: string }[] = [];
   let { year, month } = keyToYM(Math.min(startKey, endKey));
@@ -193,25 +153,6 @@ const n = (v: string | number | null | undefined): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const maybeNum = (v: string | number | null | undefined): number | null => {
-  if (v === null || v === undefined || v === "") return null;
-  const parsed = typeof v === "number" ? v : Number(String(v).replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const fmtInt = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
-
-const fmtKwh = (v: string | number | null | undefined): string => {
-  const value = maybeNum(v);
-  if (value === null) return "—";
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} kWh`;
-};
-
-const fmtPct = (v: number | null): string => {
-  if (v === null || !Number.isFinite(v)) return "—";
-  return `${v > 0 ? "+" : ""}${v.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
-};
-
 const mwhTick = (v: number) => `${Math.round(v).toLocaleString("fr-FR")} kWh`;
 
 const rowFacturee = (r: ConsoRow) => n(r.conso_facturee_kwh ?? r.conso_kwh);
@@ -222,45 +163,6 @@ const rowSolar = (r: ConsoRow) => n(r.solar_kwh);
 const rowSolarTarget = (r: ConsoRow) => n(r.solar_target_kwh ?? r.solar_target);
 const rowEstim = (r: ConsoRow) => n(r.conso_estimee_kwh);
 const rowTarget = (r: ConsoRow) => n(r.conso_target);
-
-/** Somme d'une colonne ; null si aucune ligne n'a de valeur (affiché « — », jamais « 0 kWh » : null ≠ 0). */
-function sommeOuNull(rows: ConsoRow[], valeur: (r: ConsoRow) => string | number | null | undefined): number | null {
-  let total: number | null = null;
-  for (const r of rows) {
-    const v = maybeNum(valeur(r));
-    if (v !== null) total = (total ?? 0) + v;
-  }
-  return total;
-}
-
-function deltaPct(actual: string | number | null | undefined, ref: string | number | null | undefined): number | null {
-  const a = maybeNum(actual);
-  const b = maybeNum(ref);
-  if (a === null || b === null || b === 0) return null;
-  return (a / b - 1) * 100;
-}
-
-function getReferenceConso(r: ConsoRow): { value: number | null; source: TargetSource } {
-  const facturee = maybeNum(r.conso_facturee_kwh ?? r.conso_kwh);
-  const fms = maybeNum(r.fms_grid_kwh) ?? maybeNum(r.fms_acm_kwh);
-  const estimation = maybeNum(r.conso_estimee_kwh);
-
-  if (facturee !== null && facturee > 0) return { value: facturee, source: "FACTUREE" };
-  if (fms !== null && fms > 0) return { value: fms, source: "FMS" };
-  if (estimation !== null && estimation > 0) return { value: estimation, source: "ESTIMATION" };
-  return { value: null, source: "NONE" };
-}
-
-function getTargetStatus(r: ConsoRow): { status: TargetStatus; source: TargetSource; gapPct: number | null; reference: number | null; target: number | null } {
-  const target = maybeNum(r.conso_target);
-  const ref = getReferenceConso(r);
-
-  if (target === null || target <= 0) return { status: "NO_TARGET", source: ref.source, gapPct: null, reference: ref.value, target };
-  if (ref.value === null) return { status: "NO_DATA", source: ref.source, gapPct: null, reference: null, target };
-
-  const gapPct = (ref.value / target - 1) * 100;
-  return { status: ref.value <= target ? "OK" : "NOK", source: ref.source, gapPct, reference: ref.value, target };
-}
 
 function matchesTargetFilter(row: ConsoRow, filter: string) {
   if (!filter) return true;
@@ -345,8 +247,9 @@ function TypoBadge({ typo }: { typo: string | null }) {
   return <span title={typo} style={{ display: "inline-block", padding: "3px 7px", borderRadius: 7, fontSize: 10, fontWeight: 800, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", background: C.blue[50], color: C.blue[700], border: `1px solid ${C.blue[200]}`, whiteSpace: "nowrap", maxWidth: 118, overflow: "hidden", textOverflow: "ellipsis" }}>{short}</span>;
 }
 
-function KpiCard({ label, value, sub, accent, help }: { label: string; value: string; sub?: string; accent: string; help?: string }) {
-  return <CarteKpi compact label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
+function KpiCard({ label, value, sub, accent, explication }: { label: string; value: string; sub?: string; accent: string; explication: () => Explication }) {
+  const expliquer = useExpliquer();
+  return <CarteKpi compact label={label} valeur={value} sous={sub} onExpliquer={expliquer ? () => expliquer(explication()) : undefined} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
@@ -431,6 +334,16 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
     columns: [
       { key: "fms_grid_kwh", label: "Snowflake Grid kWh" },
       { key: "fms_acm_kwh", label: "Snowflake ACM kWh" },
+    ],
+  },
+  {
+    title: "Réseau",
+    columns: [
+      { key: "grid_dispo_h_jour", label: "Disponibilité réseau (h/jour)" },
+      { key: "grid_coupures", label: "Nombre de coupures" },
+      { key: "grid_coupures_min", label: "Durée des coupures (min)" },
+      { key: "grid_jours_mesures", label: "Jours mesurés" },
+      { key: "grid_motif", label: "Motif si vide" },
     ],
   },
   {
@@ -736,27 +649,33 @@ export default function SuiviConsoPage() {
     return params;
   }, [ys, ms, ye, me, zone, search, typoFilter]);
 
-  const fetchRows = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  // Numéro de la dernière demande : une réponse arrivée après un changement de filtre est ignorée.
+  const demande = useRef({ lignes: 0, totaux: 0 });
+
+  // `silencieux` : relecture après une synchro Snowflake, sans vider l'écran ni montrer d'erreur (les chiffres affichés restent).
+  const fetchRows = useCallback(async (silencieux = false) => {
+    const n = ++demande.current.lignes;
+    if (!silencieux) { setLoading(true); setError(null); }
     try {
       const res = await api.get<ApiListResponse<ConsoRow>>("/financial/suivi-conso/", { params: { ...baseParams, page, page_size: pageSize } });
+      if (n !== demande.current.lignes) return;
       setRows(res.data.results || []);
       setTotal(res.data.count || 0);
       setPages(res.data.pages || Math.max(1, Math.ceil((res.data.count || 0) / pageSize)));
     } catch (e: any) {
+      if (n !== demande.current.lignes || silencieux) return;
       setError(e?.response?.data?.detail || e?.message || "Erreur lors du chargement du suivi conso.");
       setRows([]);
       setTotal(0);
       setPages(1);
     } finally {
-      setLoading(false);
+      if (n === demande.current.lignes) setLoading(false);
     }
   }, [baseParams, page, pageSize]);
 
-  const fetchChartRows = useCallback(async () => {
-    setChartLoading(true);
-    setChartLimited(false);
+  const fetchChartRows = useCallback(async (silencieux = false) => {
+    const n = ++demande.current.totaux;
+    if (!silencieux) { setChartLoading(true); setChartLimited(false); }
     try {
       // Un seul appel avec un grand page_size — le backend recalcule tout
       // result_rows à chaque requête (coûteux), donc paginer par petits lots
@@ -766,20 +685,32 @@ export default function SuiviConsoPage() {
       const chartPageSize = 20000;
       // Graphiques : seulement les site×mois avec une donnée (le tableau liste tous les sites de Gestion des sites).
       const res = await api.get<ApiListResponse<ConsoRow>>("/financial/suivi-conso/", { params: { ...baseParams, page: 1, page_size: chartPageSize, avec_sites_sans_donnees: 0 } });
+      if (n !== demande.current.totaux) return;
       const all = res.data.results || [];
-      if ((res.data.count || 0) > chartPageSize) setChartLimited(true);
+      setChartLimited((res.data.count || 0) > chartPageSize);
       setChartRows(all);
       setTotauxKo(false);
     } catch {
+      if (n !== demande.current.totaux || silencieux) return;
       setChartRows([]);
       setTotauxKo(true);
     } finally {
-      setChartLoading(false);
+      if (n === demande.current.totaux) setChartLoading(false);
     }
   }, [baseParams]);
 
   useEffect(() => { fetchRows(); }, [fetchRows]);
   useEffect(() => { fetchChartRows(); }, [fetchChartRows]);
+
+  // Une nouvelle synchro Snowflake s'est terminée (toutes les 30 min) : l'écran ouvert reprend les chiffres modifiés, sans clic.
+  const derniereSynchro = useSyncFreshness().data?.sources.find((s) => s.cle === "financial_conso")?.dernier_succes ?? null;
+  const synchroVue = useRef<string | null>(null);
+  useEffect(() => {
+    if (!derniereSynchro || synchroVue.current === derniereSynchro) return;
+    const nouvelle = synchroVue.current !== null;
+    synchroVue.current = derniereSynchro;
+    if (nouvelle) { fetchRows(true); fetchChartRows(true); }
+  }, [derniereSynchro, fetchRows, fetchChartRows]);
 
   useEffect(() => {
     fetchBORequests({ status: "done", page_size: 200 })
@@ -909,11 +840,17 @@ export default function SuiviConsoPage() {
   const topTargetNok = useMemo(() => statRows.map((r) => ({ row: r, st: getTargetStatus(r) })).filter((x) => x.st.status === "NOK").sort((a, b) => (b.st.gapPct || 0) - (a.st.gapPct || 0)).slice(0, 10), [statRows]);
 
   const inputStyle: CSSProperties = { padding: "9px 12px", borderRadius: 12, border: `1px solid ${C.slate[200]}`, background: "#fff", fontSize: 12, color: C.slate[700], outline: "none", boxShadow: "0 1px 2px rgba(0,0,0,.04)" };
+  const expliquerKpi = (cle: CleKpi, valeur: string) => () => explicationKpi(cle, {
+    rows: statRows, valeur: total1(valeur), etat: chartLoading ? "calcul" : totauxKo ? "echec" : "pret", limite: chartLimited,
+    periode: minKey === maxKey ? fmtPeriod(ys, ms) : `${fmtPeriod(ys, ms)} → ${fmtPeriod(ye, me)}`,
+    filtres: [zone && `zone ${zone}`, typoFilter && `typologie ${typoFilter}`, targetStatusFilter && `statut ${{ OK: "Target OK", NOK: "Target NOK", NO_TARGET: "Sans target", NO_DATA: "Sans donnée" }[targetStatusFilter]}`, search.trim() && `recherche « ${search.trim()} »`].filter(Boolean) as string[],
+  });
   // Totaux de toute la période : « … » pendant le calcul, « n.d. » s'il échoue (jamais le total de la seule page affichée).
   const total1 = (v: string) => (chartLoading ? "…" : totauxKo ? "n.d." : v);
   const buttonStyle: CSSProperties = { border: "none", borderRadius: 9, height: 34, padding: "0 12px", fontSize: 12.5, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" };
 
   return (
+    <ExplicationProvider>
     <div style={{ display: "flex", flexDirection: "column", color: C.slate[800] }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } } .suivi-row:hover { background: #EFF6FF !important; } .suivi-table th { position: sticky; top: 0; z-index: 20; } .suivi-table thead tr:nth-child(1) th { height: 26px; box-sizing: border-box; } .suivi-table thead tr:nth-child(2) th { top: 26px; } .sticky-site { position: sticky; left: 0; z-index: 12; box-shadow: 12px 0 18px rgba(15,23,42,.04); } .sticky-site-head { position: sticky !important; left: 0; z-index: 30 !important; }`}</style>
 
@@ -923,12 +860,12 @@ export default function SuiviConsoPage() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <GrilleKpi surUneLigne label="Consommation de la période">
-          <KpiCard label="Facturée" value={total1(fmtKwh(stats.fact))} sub="Conso Sénélec" accent={C.blue[600]} help="Consommation issue des factures Sénélec." />
-          <KpiCard label="Snowflake" value={total1(fmtKwh(stats.fms))} sub={total1(`${fmtInt(stats.withFms)} lignes`)} accent={C.teal.main} help="Consommation mesurée, lue dans Snowflake : Grid si disponible, sinon ACM." />
-          <KpiCard label="Solaire" value={total1(fmtKwh(stats.solar))} sub={stats.solarTarget ? total1(`Cible ${fmtKwh(stats.solarTarget)}`) : "Donnée solaire"} accent={C.solar.main} help="Données solaires récupérées pour la période." />
-          <KpiCard label="Estimée" value={total1(fmtKwh(stats.estim))} sub={total1(`${fmtInt(stats.withEstim)} lignes`)} accent={C.estim.main} help="Consommation des lots d'estimation." />
-          <KpiCard label="Target NOK" value={total1(fmtInt(stats.nok))} sub={total1(`${fmtInt(stats.ok)} OK · ${fmtInt(stats.noTarget)} sans target`)} accent={stats.nok ? C.nok.main : C.ok.main} help="Nombre de lignes (un site, un mois) dont la consommation de référence dépasse la target." />
-          <KpiCard label="Écart target" value={total1(fmtPct(stats.avgGapTarget))} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} help="Écart moyen entre la consommation de référence et la target." />
+          <KpiCard label="Facturée" value={total1(fmtKwh(stats.fact))} sub="Conso Sénélec" accent={C.blue[600]} explication={expliquerKpi("facturee", fmtKwh(stats.fact))} />
+          <KpiCard label="Snowflake" value={total1(fmtKwh(stats.fms))} sub={total1(`${fmtInt(stats.withFms)} lignes`)} accent={C.teal.main} explication={expliquerKpi("mesuree", fmtKwh(stats.fms))} />
+          <KpiCard label="Solaire" value={total1(fmtKwh(stats.solar))} sub={stats.solarTarget ? total1(`Cible ${fmtKwh(stats.solarTarget)}`) : "Donnée solaire"} accent={C.solar.main} explication={expliquerKpi("solaire", fmtKwh(stats.solar))} />
+          <KpiCard label="Estimée" value={total1(fmtKwh(stats.estim))} sub={total1(`${fmtInt(stats.withEstim)} lignes`)} accent={C.estim.main} explication={expliquerKpi("estimee", fmtKwh(stats.estim))} />
+          <KpiCard label="Target NOK" value={total1(fmtInt(stats.nok))} sub={total1(`${fmtInt(stats.ok)} OK · ${fmtInt(stats.noTarget)} sans target`)} accent={stats.nok ? C.nok.main : C.ok.main} explication={expliquerKpi("nok", fmtInt(stats.nok))} />
+          <KpiCard label="Écart target" value={total1(fmtPct(stats.avgGapTarget))} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} explication={expliquerKpi("ecart", fmtPct(stats.avgGapTarget))} />
         </GrilleKpi>
 
         <Card>
@@ -973,6 +910,7 @@ export default function SuiviConsoPage() {
           {chartLoading ? <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: C.slate[500], fontWeight: 800 }}><span style={{ width: 13, height: 13, border: `2px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} /> Calcul des totaux…</span> : null}
           {chartLimited ? <Badge tone="warn">Totaux et graphes limités aux 20 000 premières lignes</Badge> : null}
           {totauxKo && !chartLoading ? <Badge tone="warn">Totaux non disponibles : actualiser</Badge> : null}
+          {activeTab === "table" ? <span style={{ fontSize: 12, color: C.slate[500] }}>Cliquer sur un chiffre : sa source et son calcul</span> : null}
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button onClick={() => setHelpModalOpen(true)} type="button" style={{ ...buttonStyle, background: "transparent", color: C.blue[700] }}><Info size={14} /> Comprendre le statut</button>
             <button onClick={() => { fetchRows(); fetchChartRows(); }} type="button" style={{ ...buttonStyle, background: "#fff", color: C.slate[700], border: `1px solid ${C.slate[200]}` }}><RefreshCw size={14} /> Actualiser</button>
@@ -1004,6 +942,7 @@ export default function SuiviConsoPage() {
         {!loading && !error && activeTab === "table" ? <TableView tableRows={tableRows} pages={pages} page={page} setPage={setPage} buttonStyle={buttonStyle} boBySite={boBySite} boSnapshotBySite={boSnapshotBySite} /> : null}
       </div>
     </div>
+    </ExplicationProvider>
   );
 }
 
@@ -1199,20 +1138,21 @@ function TableView({ tableRows, pages, page, setPage, buttonStyle, boBySite, boS
   return (
     <Card style={{ overflow: "hidden" }}>
       <div ref={ref} style={{ overflow: "auto", maxHeight }}>
-        <table className="suivi-table" style={{ width: "100%", minWidth: 1480, borderCollapse: "separate", borderSpacing: 0, fontSize: 11.5, lineHeight: 1.3 }}>
+        <table className="suivi-table" style={{ width: "100%", minWidth: 1660, borderCollapse: "separate", borderSpacing: 0, fontSize: 11.5, lineHeight: 1.3 }}>
           <thead>
-            <tr style={{ background: C.blue[900] }}><th className="sticky-site-head" colSpan={3} style={groupTh(C.blue[900])}>Site</th><th colSpan={3} style={groupTh(C.blue[800])}>Facturée</th><th colSpan={4} style={groupTh(C.teal.dark)}>Snowflake</th><th colSpan={3} style={groupTh(C.solar.dark)}>Solaire</th><th colSpan={2} style={groupTh(C.estim.dark)}>Estimation</th><th colSpan={4} style={groupTh(C.blue[800])}>Target</th><th colSpan={1} style={groupTh(C.slate[700])}>BO</th></tr>
+            <tr style={{ background: C.blue[900] }}><th className="sticky-site-head" colSpan={3} style={groupTh(C.blue[900])}>Site</th><th colSpan={3} style={groupTh(C.blue[800])}>Facturée</th><th colSpan={4} style={groupTh(C.teal.dark)}>Snowflake</th><th colSpan={2} style={groupTh(C.slate[700])}>Réseau</th><th colSpan={3} style={groupTh(C.solar.dark)}>Solaire</th><th colSpan={2} style={groupTh(C.estim.dark)}>Estimation</th><th colSpan={4} style={groupTh(C.blue[800])}>Target</th><th colSpan={1} style={groupTh(C.slate[700])}>BO</th></tr>
             <tr style={{ background: C.blue[700] }}>
               <TH sticky><THLabel label="Site" help="Identifiant et nom du site." /></TH><TH><THLabel label="Zone" help="Zone opérationnelle du site." /></TH><TH><THLabel label="Période" help="Mois de consolidation de la ligne." /></TH>
-              <TH right><THLabel label="Jours" help="Nombre de jours couverts par le mois ou la facture." /></TH><TH right><THLabel label="Conso facturée" help="Consommation issue des factures Sénélec." /></TH><TH center><THLabel label="Réf." help="La facturée est prioritaire pour le statut target si elle existe." /></TH>
+              <TH right><THLabel label="Jours" help="Nombre de jours du mois." /></TH><TH right><THLabel label="Conso facturée" help="Consommation issue des factures Sénélec." /></TH><TH center><THLabel label="Réf." help="La facturée est prioritaire pour le statut target si elle existe." /></TH>
               <TH right><THLabel label="Grid" help="Consommation mesurée sur le réseau (Grid Report), lue dans Snowflake." /></TH><TH right><THLabel label="ACM" help="Consommation mesurée par le compteur AC (AC Meter), lue dans Snowflake." /></TH><TH center><THLabel label="Δ Mesuré/Fact" help="Écart entre la conso mesurée (Grid, sinon ACM) et la conso facturée." /></TH><TH center><THLabel label="Source" help="D'où vient la mesure : synchro Snowflake (remote) ou lot d'estimation (estimation)." /></TH>
+              <TH right><THLabel label="Disponibilité" help="Heures de réseau par jour en moyenne sur le mois, lues dans Snowflake. Seuls les jours vraiment mesurés comptent : un jour où le compteur est muet n'est pas une panne." /></TH><TH right><THLabel label="Coupures" help="Nombre de coupures du réseau relevées sur les jours mesurés du mois, et leur durée totale." /></TH>
               <TH right><THLabel label="Solar kWh" help="Donnée solaire réelle sur la période." /></TH><TH right><THLabel label="Solar Target" help="Cible solaire calculée selon typologie, load et jours." /></TH><TH center><THLabel label="Δ Sol/Cible" help="Écart entre le solaire réel et la cible solaire." /></TH>
               <TH right><THLabel label="Conso estimée" help="Consommation estimée depuis EstimationResult." /></TH><TH center><THLabel label="Source estim." help="Source utilisée pour l’estimation : ACM, GRID, HISTO, TARGET, etc." /></TH>
               <TH><THLabel label="Typologie" help="Typologie utilisée pour les règles de target." /></TH><TH right><THLabel label="Conso Target" help="Cible de consommation utilisée pour le statut target." /></TH><TH center><THLabel label="Statut target" help="OK si la consommation de référence est <= target. NOK si elle dépasse la target." /></TH><TH center><THLabel label="Δ vs Target" help="Écart entre la consommation de référence et la target." /></TH>
               <TH center><THLabel label="Analyse BO" help="Analyse BO du site (catégorie, owner, commentaire) : la plus récente soumise via le workflow in-app, sinon celle importée depuis l'historique Analyse Marge.xlsx." /></TH>
             </tr>
           </thead>
-          <tbody>{!tableRows.length ? <tr><td colSpan={20}><EmptyState title="Aucune donnée" subtitle="Aucune ligne ne correspond aux filtres sélectionnés." /></td></tr> : tableRows.map((r, i) => <ConsoTableRow key={`${r.site_id}-${r.year}-${r.month}-${i}`} r={r} i={i} bo={boBySite[r.site_id]} snapshot={boSnapshotBySite[r.site_id]} />)}</tbody>
+          <tbody>{!tableRows.length ? <tr><td colSpan={22}><EmptyState title="Aucune donnée" subtitle="Aucune ligne ne correspond aux filtres sélectionnés." /></td></tr> : tableRows.map((r, i) => <ConsoTableRow key={`${r.site_id}-${r.year}-${r.month}-${i}`} r={r} i={i} bo={boBySite[r.site_id]} snapshot={boSnapshotBySite[r.site_id]} />)}</tbody>
         </table>
       </div>
       {pages > 1 ? <div style={{ padding: "7px 16px", borderTop: `1px solid ${C.slate[200]}`, background: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between" }}><div style={{ fontSize: 12, color: C.slate[500] }}>Page {page} / {pages}</div><div style={{ display: "flex", gap: 8 }}><button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} style={{ ...buttonStyle, background: page <= 1 ? C.slate[100] : C.blue[50], color: page <= 1 ? C.slate[400] : C.blue[700], border: `1px solid ${C.slate[200]}` }}><ChevronLeft size={14} /> Précédent</button><button type="button" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))} style={{ ...buttonStyle, background: page >= pages ? C.slate[100] : C.blue[700], color: page >= pages ? C.slate[400] : "#fff" }}>Suivant <ChevronRight size={14} /></button></div></div> : null}
@@ -1220,8 +1160,30 @@ function TableView({ tableRows, pages, page, setPage, buttonStyle, boBySite, boS
   );
 }
 
+/** Disponibilité et coupures du réseau ; sans mesure : « n.d. » avec son motif, jamais 0. */
+function CellulesReseau({ r }: { r: ConsoRow }) {
+  const e = (cle: CleCellule) => () => explicationCellule(cle, r);
+  if (r.grid_etat !== "MESURE" || r.grid_dispo_h_jour == null) {
+    const hors = r.grid_etat === "HORS_RESEAU";
+    const aide = r.grid_motif ?? "État du réseau pas encore lu sur Snowflake.";
+    const vide = <span title={aide} style={{ color: C.slate[400], cursor: "help" }}>{hors ? "Hors réseau" : "n.d."}</span>;
+    return <><TD right e={e("dispo")}>{vide}</TD><TD right e={e("coupures")}>{hors ? <span style={{ color: C.slate[400] }}>—</span> : vide}</TD></>;
+  }
+  const jours = r.grid_jours_mesures;
+  const petit: CSSProperties = { fontSize: 10, color: C.slate[400] };
+  return (
+    <>
+      <TD right e={e("dispo")}><strong style={{ fontFamily: "monospace" }}>{r.grid_dispo_h_jour.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h/j</strong>{jours != null ? <div style={petit}>{jours} j mesuré{jours > 1 ? "s" : ""}</div> : null}</TD>
+      <TD right e={e("coupures")}>{r.grid_coupures == null ? <span title="Nombre de coupures absent de Snowflake pour ce mois." style={{ color: C.slate[400], cursor: "help" }}>n.d.</span> : <><strong style={{ fontFamily: "monospace" }}>{fmtInt(r.grid_coupures)}</strong>{r.grid_coupures > 0 && r.grid_coupures_min != null ? <div style={petit}>{fmtDuree(r.grid_coupures_min)}</div> : null}</>}</TD>
+    </>
+  );
+}
+
 function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BOAnalysisRequest; snapshot?: BOMarginSnapshot }) {
   const st = getTargetStatus(r);
+  const analyse: AnalyseBo = bo?.analysis ? { origine: "application", categorie: bo.analysis.categorie_bo_display, porteur: bo.analysis.action_owner_display, commentaire: bo.analysis.commentaire || bo.analysis.commentaire_bo || null }
+    : snapshot?.categorie_bo_display ? { origine: "import", categorie: snapshot.categorie_bo_display, porteur: snapshot.action_owner_display ?? "", commentaire: snapshot.commentaire || snapshot.commentaire_bo || null } : null;
+  const e = (cle: CleCellule) => () => explicationCellule(cle, r, analyse);
   const fmsMain = r.fms_grid_kwh || r.fms_acm_kwh;
   const dFms = deltaPct(fmsMain, r.conso_facturee_kwh ?? r.conso_kwh);
   const dSol = deltaPct(r.solar_kwh, r.solar_target_kwh ?? r.solar_target);
@@ -1231,23 +1193,24 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD sticky><div style={{ fontFamily: "monospace", fontSize: 11.5, fontWeight: 950, color: C.blue[700] }}>{r.site_id}</div><div style={{ fontSize: 10.5, color: C.slate[500], marginTop: 2, maxWidth: 170, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.site_name || "—"}</div></TD>
       <TD><Badge tone="blue">{r.zone || "—"}</Badge></TD>
       <TD><span style={{ fontFamily: "monospace", fontWeight: 900, color: C.blue[800] }}>{r.year}-{String(r.month).padStart(2, "0")}</span><div style={{ color: C.slate[400], fontSize: 10 }}>{fmtPeriod(r.year, r.month)}</div></TD>
-      <TD right>{r.nb_jours ?? "—"}</TD>
-      <TD right><strong style={{ color: C.blue[800], fontFamily: "monospace" }}>{fmtKwh(r.conso_facturee_kwh ?? r.conso_kwh)}</strong></TD>
-      <TD center>{st.source === "FACTUREE" ? <Badge tone="blue">Référence</Badge> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD right>{r.fms_grid_kwh ? <><strong style={{ color: C.blue[700], fontFamily: "monospace" }}>{fmtKwh(r.fms_grid_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_grid_src} />Grid</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD right>{r.fms_acm_kwh ? <><strong style={{ color: C.teal.dark, fontFamily: "monospace" }}>{fmtKwh(r.fms_acm_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_acm_src} />ACM</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD center><DeltaBadge value={dFms} /></TD>
-      <TD center><span style={{ fontSize: 10.5, color: C.slate[500], fontWeight: 800 }}>{r.fms_grid_src || r.fms_acm_src || "—"}</span></TD>
-      <TD right>{r.solar_kwh ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 950, fontFamily: "monospace" }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD right>{fmtKwh(r.solar_target_kwh ?? r.solar_target)}</TD>
-      <TD center><DeltaBadge value={dSol} /></TD>
-      <TD right>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD center><SourceBadge source={r.source_estimation} /></TD>
-      <TD><span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}><TypoBadge typo={r.typology} />{r.load_w ? <span style={{ fontSize: 10, color: C.slate[400] }}>{fmtInt(r.load_w)} W</span> : null}</span></TD>
-      <TD right>{fmtKwh(r.conso_target)}</TD>
-      <TD center><TargetStatusBadge row={r} /></TD>
-      <TD center><DeltaBadge value={st.gapPct} /></TD>
-      <TD>
+      <TD right e={e("jours")}>{r.nb_jours ?? "—"}</TD>
+      <TD right e={e("facturee")}><strong style={{ color: C.blue[800], fontFamily: "monospace" }}>{fmtKwh(r.conso_facturee_kwh ?? r.conso_kwh)}</strong></TD>
+      <TD center e={e("reference")}>{st.source === "FACTUREE" ? <Badge tone="blue">Référence</Badge> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("grid")}>{r.fms_grid_kwh ? <><strong style={{ color: C.blue[700], fontFamily: "monospace" }}>{fmtKwh(r.fms_grid_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_grid_src} />Grid</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("acm")}>{r.fms_acm_kwh ? <><strong style={{ color: C.teal.dark, fontFamily: "monospace" }}>{fmtKwh(r.fms_acm_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_acm_src} />ACM</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD center e={e("ecart_mesure")}><DeltaBadge value={dFms} /></TD>
+      <TD center e={e("source_mesure")}><span style={{ fontSize: 10.5, color: C.slate[500], fontWeight: 800 }}>{r.fms_grid_src || r.fms_acm_src || "—"}</span></TD>
+      <CellulesReseau r={r} />
+      <TD right e={e("solaire")}>{r.solar_kwh ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 950, fontFamily: "monospace" }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("cible_solaire")}>{fmtKwh(r.solar_target_kwh ?? r.solar_target)}</TD>
+      <TD center e={e("ecart_solaire")}><DeltaBadge value={dSol} /></TD>
+      <TD right e={e("estimee")}>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD center e={e("source_estimation")}><SourceBadge source={r.source_estimation} /></TD>
+      <TD e={e("typologie")}><span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}><TypoBadge typo={r.typology} />{r.load_w ? <span style={{ fontSize: 10, color: C.slate[400] }}>{fmtInt(r.load_w)} W</span> : null}</span></TD>
+      <TD right e={e("target")}>{fmtKwh(r.conso_target)}</TD>
+      <TD center e={e("statut")}><TargetStatusBadge row={r} /></TD>
+      <TD center e={e("ecart_target")}><DeltaBadge value={st.gapPct} /></TD>
+      <TD e={e("bo")}>
         {bo?.analysis ? (
           <div title={bo.analysis.commentaire || bo.analysis.commentaire_bo || undefined}>
             <Badge tone="slate">{bo.analysis.categorie_bo_display}</Badge>
@@ -1275,6 +1238,10 @@ function TH({ children, right, center, sticky }: { children: ReactNode; right?: 
   return <th className={sticky ? "sticky-site-head" : undefined} style={{ padding: "9px 10px", background: "#1F3864", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: right ? "right" : center ? "center" : "left", borderBottom: "1px solid #8EA9DB", borderRight: "1px solid rgba(255,255,255,.10)", whiteSpace: "nowrap", verticalAlign: "middle", left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</th>;
 }
 
-function TD({ children, right, center, sticky }: { children: ReactNode; right?: boolean; center?: boolean; sticky?: boolean }) {
-  return <td className={sticky ? "sticky-site" : undefined} style={{ padding: "8px 10px", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.slate[200]}`, borderRight: `1px solid ${C.slate[100]}`, verticalAlign: "middle", whiteSpace: right ? "nowrap" : undefined, background: sticky ? "inherit" : undefined, left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</td>;
+/** `e` : le clic sur la cellule ouvre la source et le calcul de sa valeur (le bouton la rend aussi accessible au clavier). */
+function TD({ children, right, center, sticky, e }: { children: ReactNode; right?: boolean; center?: boolean; sticky?: boolean; e?: () => Explication }) {
+  const expliquer = useExpliquer();
+  return <td className={sticky ? "sticky-site" : e ? "cellule-expl" : undefined} onClick={e && expliquer ? () => expliquer(e()) : undefined} style={{ padding: "8px 10px", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.slate[200]}`, borderRight: `1px solid ${C.slate[100]}`, verticalAlign: "middle", whiteSpace: right ? "nowrap" : undefined, background: sticky ? "inherit" : undefined, left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>
+    {e ? <button type="button" className="valeur-expl" title="Voir la source et le calcul">{children}</button> : children}
+  </td>;
 }

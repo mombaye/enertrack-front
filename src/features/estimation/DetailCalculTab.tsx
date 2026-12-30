@@ -7,10 +7,13 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, CheckCircle2, XCircle, ArrowRight, AlertTriangle, Info, Search, FileSpreadsheet } from "lucide-react";
+import { Loader2, AlertTriangle, Info, Search, FileSpreadsheet } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EstimationBatch, EstimationResult, fetchAllResults } from "@/features/estimation/api";
 import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
+import { LignesCalcul } from "@/features/estimation/LignesCalcul";
+import { explicationLot, type CleLot } from "@/features/estimation/explicationsLot";
+import { ExplicationProvider, CarteCliquable } from "@/components/Explication";
 import { exporterDetailCalcul } from "@/features/estimation/exportDetailCalcul";
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
@@ -85,23 +88,26 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
     setFiltre(cur => (cur && cur.type === f.type && cur.v === f.v ? null : f));
     setPage(1);
   };
-  const kpi = (label: string, valeur: string, sous?: string) => (
-    <div style={{ ...card, background: "#f8fafc", border: "none" }}>
+  const expliquer = (cle: CleLot, valeur: string) => () => explicationLot(cle, batch, stats, valeur);
+  const carteCliquable: React.CSSProperties = { width: "100%" };
+  const kpi = (cle: CleLot, label: string, valeur: string, sous?: string) => (
+    <CarteCliquable e={expliquer(cle, valeur)} style={{ ...card, ...carteCliquable, background: "#f8fafc", border: "none" }}>
       <div style={{ fontSize: 11.5, color: "#64748b" }}>{label}</div>
       <div style={{ fontSize: 18, fontWeight: 800, color: "#0f172a" }}>{valeur}</div>
       {sous && <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{sous}</div>}
-    </div>
+    </CarteCliquable>
   );
-  const sourceCard = (label: string, n: number, sous?: string) => (
-    <div style={card}>
+  const sourceCard = (cle: CleLot, label: string, n: number, sous?: string) => (
+    <CarteCliquable e={expliquer(cle, `${nf0.format(n)} sites sur ${nf0.format(stats.perimetre)}`)} style={{ ...card, ...carteCliquable }}>
       <div style={{ fontSize: 11.5, color: "#475569" }}>{label}</div>
       <div style={{ fontSize: 15, fontWeight: 800, color: "#0f172a" }}>{nf0.format(n)} <span style={{ fontSize: 11, fontWeight: 500, color: "#94a3b8" }}>/ {nf0.format(stats.perimetre)}</span></div>
       {sous && <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{sous}</div>}
-    </div>
+    </CarteCliquable>
   );
   const origine = (o?: string) => (o === "CALCULE" ? "calculé" : o === "FORCE" ? "forcé" : o === "DEFAUT" ? "valeur par défaut" : o || "");
 
   return (
+    <ExplicationProvider>
     <div style={{ padding: "6px 18px 20px", fontFamily: "'DM Sans', sans-serif" }}>
       {stats.sansEtape > 0 && (
         <div style={{ margin: "12px 0 0", padding: "8px 12px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", fontSize: 12 }}>
@@ -121,20 +127,20 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
         </button>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
-        {kpi("K réseau (FMS → Senelec)", dec(batch.k_reseau), batch.k_reseau ? `${origine(batch.k_origine)}${batch.k_nb_sites ? ` · ${nf0.format(batch.k_nb_sites)} sites` : ""}` : undefined)}
-        {kpi("S saison (historique)", dec(batch.s_saison), batch.s_saison ? `${origine(batch.s_origine)}${batch.s_nb_sites ? ` · ${nf0.format(batch.s_nb_sites)} sites` : ""}` : undefined)}
-        {kpi("Conso estimée", mwh(stats.conso), `${nf0.format(rows.length)} sites dans le lot`)}
-        {kpi("Montant HTVA", mF(stats.montant), batch.version_algo ? `algorithme ${batch.version_algo}` : undefined)}
+        {kpi("k", "K réseau (FMS → Senelec)", dec(batch.k_reseau), batch.k_reseau ? `${origine(batch.k_origine)}${batch.k_nb_sites ? ` · ${nf0.format(batch.k_nb_sites)} sites` : ""}` : undefined)}
+        {kpi("s", "S saison (historique)", dec(batch.s_saison), batch.s_saison ? `${origine(batch.s_origine)}${batch.s_nb_sites ? ` · ${nf0.format(batch.s_nb_sites)} sites` : ""}` : undefined)}
+        {kpi("conso", "Conso estimée", mwh(stats.conso), `${nf0.format(rows.length)} sites dans le lot`)}
+        {kpi("montant", "Montant HTVA", mF(stats.montant), batch.version_algo ? `algorithme ${batch.version_algo}` : undefined)}
       </div>
       {batch.fms_erreur && <div style={{ marginTop: 8, fontSize: 12, color: "#b91c1c" }}>Erreur FMS au calcul : {batch.fms_erreur}</div>}
 
       <div style={titre}>1. Sources disponibles par site <span style={{ fontWeight: 500, color: "#94a3b8", fontSize: 11.5 }}>(sites dans le périmètre)</span></div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
-        {sourceCard("Mesure FMS Grid reçue", stats.mesureRecue, `dont ≥ 20 jours : ${nf0.format(stats.mesure20)}`)}
-        {sourceCard("ACM (≥ 20 jours)", stats.acm)}
-        {sourceCard("Historique Senelec", stats.histo, "factures non nulles, 3 max")}
-        {sourceCard("Conso théorique", stats.theoTotal, Object.entries(stats.theo).map(([k, v]) => `${SOURCE_THEO[k] ?? k} ${v}`).join(" · ") || undefined)}
-        {sourceCard("Cible Aktivco", stats.cible)}
+        {sourceCard("mesure", "Mesure FMS Grid reçue", stats.mesureRecue, `dont ≥ 20 jours : ${nf0.format(stats.mesure20)}`)}
+        {sourceCard("acm", "ACM (≥ 20 jours)", stats.acm)}
+        {sourceCard("histo", "Historique Senelec", stats.histo, "factures non nulles, 3 max")}
+        {sourceCard("theorique", "Conso théorique", stats.theoTotal, Object.entries(stats.theo).map(([k, v]) => `${SOURCE_THEO[k] ?? k} ${v}`).join(" · ") || undefined)}
+        {sourceCard("cible", "Cible Aktivco", stats.cible)}
       </div>
 
       <div style={titre}>2. Contrôles déclenchés <span style={{ fontWeight: 500, color: "#94a3b8", fontSize: 11.5 }}>(cliquer pour lister les sites)</span></div>
@@ -230,15 +236,12 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
 
       <FicheCalculDialog r={fiche} batch={batch} onClose={() => setFiche(null)} />
     </div>
+    </ExplicationProvider>
   );
 }
 
 // ─── Fiche de calcul d'un site ────────────────────────────────────────────────
 /** « a **b** c » → a <b>b</b> c (valeur mise en avant). */
-function Gras({ t }: { t: string }) {
-  return <>{t.split("**").map((p, i) => (i % 2 ? <b key={i}>{p}</b> : <span key={i}>{p}</span>))}</>;
-}
-
 function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; batch: EstimationBatch; onClose: () => void }) {
   return (
     <Dialog open={!!r} onOpenChange={o => { if (!o) onClose(); }}>
@@ -270,16 +273,7 @@ function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; 
               Ce site a été calculé avant l'algorithme v1 : les étapes ne sont pas enregistrées. Conso retenue {kwh(r.conso_estimee_kwh)}, montant {fcfa(r.montant_estime)}. Relancez le mois pour obtenir le détail.
             </div>
           ) : (
-            <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 6 }}>
-              {lignesCalcul(r, batch).map((l, i) => (
-                <div key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: "#0f172a", lineHeight: 1.5 }}>
-                  <span style={{ marginTop: 2, flexShrink: 0 }}>
-                    {l.ok === true ? <CheckCircle2 size={14} color="#059669" /> : l.ok === false ? <XCircle size={14} color="#dc2626" /> : <ArrowRight size={14} color="#7c3aed" />}
-                  </span>
-                  <span><Gras t={l.texte} /></span>
-                </div>
-              ))}
-            </div>
+            <LignesCalcul lignes={lignesCalcul(r, batch)} />
           )}
 
           {r.error_message && (
