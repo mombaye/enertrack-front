@@ -88,6 +88,9 @@ const bilanHorsSeuil = (r: ConsoRow, ecart: number | null, seuil: number | null)
 };
 const bilanDates = (b: BilanTerrainCourt) => `du ${dateFr(b.debut).slice(0, 5)} au ${dateFr(b.fin).slice(0, 5)}`;
 
+/** D3 : un seul sens de « variation négative », le statut du site ; le même compte dans la vue Direction, le filtre, le tableau et l'export. */
+export const estNegatif = (r: ConsoRow) => r.analyse_variation?.certification?.statut_terrain === "VARIATION_NEGATIVE" || r.moteur?.conso_negative_l != null;
+
 /** Valeurs d'un site lues dans la ligne de l'API (aucun calcul de règle). */
 export function valeursSite(r: ConsoRow) {
   const av = r.analyse_variation, rv = r.ravitaillement, et = r.estimation_theorique;
@@ -107,7 +110,7 @@ export function valeursSite(r: ConsoRow) {
   const borneEstimee = !!mu && mu.conso_l != null && !!mu.borne_estimee;
   return {
     borneEstimee, theo, retenue, brute, regul, pertesQ, pertesP, ecart, nonMesurable, estimee: !!mu?.conso_estimee, estimeeLib: estimeeLib(mu, retenue, theo, regul), nonCertifiable: !!mu?.mesurable && !!mu.non_certifiable,
-    seuil: av?.certification?.seuil_l ?? (mu ? seuilUnique(mu.theorique_comparee_l ?? theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
+    seuil: (mu ? av?.seuil_certification_l : null) ?? av?.certification?.seuil_l ?? (mu ? seuilUnique(mu.theorique_comparee_l ?? theo) : av?.tolerance_l ?? null), statut: av?.certification?.statut ?? null, statutLib: av?.certification?.libelle ?? null, motif: av?.certification?.motif ?? (mu && av?.certification?.statut === "CERTIFIE" ? null : av?.alerte_motif) ?? null,
     region: r.inventaire?.region ?? r.zone ?? null, typeGe: et?.type_ge ?? r.modele_ge ?? null, kw: et?.prp_kw?.[0] ?? null,
     heures: et?.tm_retenu_h ?? r.cph?.runtime_h ?? null, srcH: et?.tm_source ?? r.cph?.runtime_source ?? null, cph: et?.cph_l_h ?? r.cph?.cph_l_h ?? null,
   };
@@ -237,6 +240,7 @@ export function EtatTousSites({ loading, error, rows, total }: { loading: boolea
 
 // ─────────────────────────────── « Sites qui composent le chiffre » (drill) ───────────────────────────────
 export type DrillKey = "cert" | "ecart" | "neg" | "ncalc" | "vole";
+const titreDrill = (cle: DrillKey, rows: ConsoRow[] | undefined) => (cle === "ncalc" && rows?.some((r) => r.moteur) ? "Non certifiables, période ouverte ou non calculables" : DRILL_TITRES[cle]);
 const DRILL_TITRES: Record<DrillKey, string> = { cert: "Certifiés automatiquement", ecart: "Non certifiés · écart hors seuil", neg: "Variation négative (livraison absente d'ENOC ?)",
   ncalc: "Non calculables", vole: "Quantité probablement volée" };
 
@@ -244,13 +248,14 @@ export function drillSites(rows: ConsoRow[], key: DrillKey) {
   const out = rows.map((r) => ({ r, v: valeursSite(r) })).filter(({ v, r }) => {
     if (key === "cert") return v.statut === "CERTIFIE";
     if (key === "ncalc") return v.statut === "NON_CALCULABLE" || (!v.statut && (v.theo == null || v.retenue == null));
-    if (key === "neg" && r.moteur) return r.moteur.conso_negative_l != null;       // conso n.d. : la valeur négative est donnée à part
+    if (key === "neg" && r.moteur) return estNegatif(r);
+    if (key === "ecart" && r.moteur) return v.statut === "NON_CERTIFIE" && !estNegatif(r);
     if (key === "vole" && r.moteur) return (r.moteur.vols_a_instruire_l ?? 0) > 0;  // déclarés, pas encore validés : le même total que la ligne
     if (key === "neg") return v.statut === "NON_CERTIFIE" && v.retenue != null && v.retenue < 0;
     if (key === "ecart") return v.statut === "NON_CERTIFIE" && !(v.retenue != null && v.retenue < 0);
     return (r.ravitaillement?.vole_l ?? 0) > 0;
   }).map(({ r, v }) => ({ r, v, dernier: key === "vole" ? (r.moteur ? r.moteur.vols_a_instruire_l : r.ravitaillement?.vole_l) ?? null
-    : key === "neg" && r.moteur ? r.moteur.conso_negative_l ?? null : v.ecart }));
+    : key === "neg" && r.moteur ? r.moteur.conso_negative_l ?? r.analyse_variation?.variation_mesuree_l ?? null : v.ecart }));
   return out.sort((a, b) => Math.abs(b.dernier ?? 0) - Math.abs(a.dernier ?? 0));
 }
 
@@ -262,11 +267,11 @@ export function DrillSites({ cle, rows, onClose, onSite }: { cle: DrillKey; rows
   const vis = liste.filter((x) => (!reg || x.v.region === reg) && (!q || `${x.r.site_id} ${x.r.site_name ?? ""}`.toLowerCase().includes(q.toLowerCase())));
   const dern = cle === "vole" ? (rows?.some((r) => r.moteur) ? "À instruire (L)" : "Volé (L)") : cle === "neg" && rows?.some((r) => r.moteur) ? "Conso calculée (L)" : "Écart (L)";
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Sites qui composent le chiffre : ${DRILL_TITRES[cle]}`} onClick={onClose}
+    <div role="dialog" aria-modal="true" aria-label={`Sites qui composent le chiffre : ${titreDrill(cle, rows)}`} onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.35)", zIndex: 60, display: "grid", placeItems: "center", padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ ...card, width: "min(880px, 100%)", maxHeight: "86vh", display: "grid", gridTemplateRows: "auto auto 1fr auto", gap: 8 }}>
         <Titre sub={rows ? `${liste.length.toLocaleString("fr-FR")} sites` : "Chargement…"} right={<button type="button" onClick={onClose} aria-label="Fermer" style={{ ...lien, fontSize: 18, color: FT.textSub }}>×</button>}>
-          Sites qui composent le chiffre — {DRILL_TITRES[cle]}
+          Sites qui composent le chiffre — {titreDrill(cle, rows)}
         </Titre>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input aria-label="Rechercher" placeholder="⌕ Rechercher" value={q} onChange={(e) => setQ(e.target.value)} style={{ fontSize: 12.5, padding: "6px 8px", borderRadius: 8, border: `1px solid ${FT.border}` }} />
@@ -339,6 +344,7 @@ const REGLES: Array<[string, string, string, string]> = [
 const REGLES_TERRAIN: Array<[string, string, string, string]> = [
   ["Certifié", "Bilan fermé par un relevé réel : l'écart entre la théorique et la conso mesurée reste sous max(50 L ; 5 % de la théorique).", FT.green, "contrôle de l'écart"],
   ["À qualifier", "Écart hors seuil entre deux relevés réels. Le validateur traite le bilan dans la vue Direction, « Bilans terrain à traiter ».", FT.red, "à traiter"],
+  ["Non certifié · variation négative", "La cuve finit plus haut que tout ce qui y est entré : livraison absente d'ENOC ou relevé faux.", FT.red, "à traiter"],
   ["Période ouverte", "Aucun relevé réel ne ferme la période : conso estimée, écart non mesurable. Un relevé est à faire.", FT.orange, "relevé à faire"],
   ["Non certifiable ou non calculable", "Borne ou livraison non confirmée, ou aucun stock utilisable : donnée à compléter, pas un écart.", "#8C97A8", "donnée à compléter"],
 ];
@@ -352,9 +358,11 @@ export function OngletCertification({ d, rows: toutes, peutProposer, perimetre }
   const p = reglages ?? REGLE_ACTIVE;
   // Un site estimé (écart non mesurable) ou non certifiable n'entre jamais dans « dans le seuil » : il est compté à part, comme dans les indicateurs.
   const { paires, nMes, nCertif } = useMemo(() => {
-    const vs = (rows ?? []).map((r) => ({ v: valeursSite(r), mu: r.moteur }));
+    const vs = (rows ?? []).map((r) => { const a = r.analyse_variation;
+      return { v: valeursSite(r), mu: r.moteur, m: a?.delta_mesure_l != null && a.theorique_mesuree_l != null ? { t: a.theorique_mesuree_l, d: a.delta_mesure_l } : { t: null, d: null } }; });
     const ok = vs.filter(({ v, mu }) => (mu ? v.theo != null && v.ecart != null && !v.nonCertifiable : v.theo != null && v.retenue != null));
-    return { paires: ok.map(({ v, mu }) => (mu ? [v.theo!, v.theo! - v.ecart!] : [v.theo!, v.retenue!]) as [number, number]),
+    // D1 : moteur unique, l'écart et la théorique du verdict (entre deux relevés réels), pas la part du mois
+    return { paires: ok.map(({ v, mu, m }) => (mu ? [m.t ?? v.theo!, (m.t ?? v.theo!) - (m.t != null ? m.d! : v.ecart!)] : [v.theo!, v.retenue!]) as [number, number]),
       nMes: vs.filter(({ v }) => v.nonMesurable && v.estimee).length, nCertif: vs.filter(({ v }) => v.nonCertifiable).length };
   }, [rows]);
   const nx = (rows?.length ?? 0) - paires.length - nMes - nCertif;
@@ -828,7 +836,8 @@ export function aQualifier(rows: ConsoRow[]) {
     // fin estimée ou site non certifiable : l'écart n'est pas une perte à qualifier (P1-14, A2)
     // moteur unique : un bilan certifié n'a rien à qualifier ; le reste à qualifier est l'écart lui-même, pertes déjà validées et
     // régularisations d'un mois déjà envoyé déduites
-    .filter(({ r, v }) => !v.nonMesurable && !v.nonCertifiable && !(r.moteur && v.statut === "CERTIFIE")
+    // D3 : une variation négative n'est pas une perte, elle a son propre statut
+    .filter(({ r, v }) => !v.nonMesurable && !v.nonCertifiable && !(r.moteur && (v.statut === "CERTIFIE" || estNegatif(r)))
       && v.brute != null && v.theo != null && v.seuil != null && (!r.moteur || v.ecart != null))
     // un bilan terrain qui commence avant le mois peut dépasser son seuil alors que la part du mois tient dans le sien : le bilan décide
     .map(({ r, v }) => { const bt = bilanHorsSeuil(r, v.ecart, v.seuil); return { r, v, bt, plafond: bt ? bt.ecart_l : r.moteur ? -v.ecart! : v.brute! - v.theo! }; })
@@ -976,6 +985,7 @@ const f1 = (v: number | null | undefined, dec = 1) => fr(v, "", dec);
 const verdictStock = (r: ConsoRow): Alerte => {
   const av = r.analyse_variation, mu = r.moteur;
   if (!mu) return av?.alerte;
+  if (mu.type === "ANALYSE" && av?.dans_seuil != null) return av.dans_seuil ? "Conforme" : "En écart";
   if (mu.type === "ANALYSE") {                    // règle § 15.3, jamais le seuil choisi dans le tableau détaillé
     const s = seuilUnique(mu.theorique_comparee_l ?? av?.conso_theorique_retenue_l ?? mu.conso_theorique_l);
     return mu.mesurable && !mu.non_certifiable && mu.ecart_l != null && s != null ? (Math.abs(mu.ecart_l) <= s ? "Conforme" : "En écart") : null;
@@ -986,14 +996,14 @@ const detailStock = (r: ConsoRow) => {
   const av = r.analyse_variation, c = av?.certification;
   if (!r.moteur || !c) return av?.alerte_detail ?? av?.alerte_motif;
   const lu = r.moteur.type === "ANALYSE" ? verdictStock(r) : null;
-  if (lu) return `${lu === "Conforme" ? "Écart dans le seuil" : "Écart hors seuil"} · écart ${signe(-r.moteur.ecart_l!)} · seuil ${fr(seuilUnique(r.moteur.theorique_comparee_l ?? av?.conso_theorique_retenue_l ?? r.moteur.conso_theorique_l))}`;
+  if (lu) return `${lu === "Conforme" ? "Écart dans le seuil" : "Écart hors seuil"} · écart ${signe(av?.delta_mesure_l ?? -r.moteur.ecart_l!)} · seuil ${fr(av?.seuil_certification_l ?? seuilUnique(r.moteur.theorique_comparee_l ?? av?.conso_theorique_retenue_l ?? r.moteur.conso_theorique_l))}`;
   return [c.libelle, c.motif && c.motif !== c.libelle ? c.motif : null, r.moteur.mesurable && r.moteur.ecart_l != null ? `écart ${signe(-r.moteur.ecart_l)}` : null].filter(Boolean).join(" · ");
 };
 const ANALYSES: Array<{ num: number; id: string; titre: string; q: string; get: (r: ConsoRow) => Alerte; detail: (r: ConsoRow) => string | null | undefined; cols: Col[] }> = [
   { num: 1, id: "a1", titre: "Stock vs théorique", q: "La variation de stock est-elle dans le seuil de la conso théorique ?", get: verdictStock,
     detail: detailStock,
     cols: [["Théorique retenue (L)", (r) => f1(r.analyse_variation?.conso_theorique_retenue_l)], ["Variation de stock (L)", (r) => f1(r.analyse_variation?.variation_l)],
-      ["Grande différence ?", (r) => r.analyse_variation?.grande_difference ?? "n.d."], ["Delta théo − observée (L)", (r) => f1(r.analyse_variation?.delta_l)],
+      ["Grande différence ?", (r) => r.analyse_variation?.grande_difference ?? "n.d."], ["Delta théo − observée (L)", (r) => f1((r.moteur ? r.analyse_variation?.delta_mesure_l : null) ?? r.analyse_variation?.delta_l)],
       ["Seuil (L)", (r) => f1(r.moteur ? valeursSite(r).seuil : r.analyse_variation?.tolerance_l)]] },
   { num: 2, id: "a2", titre: "Mois vs mois précédent (information)", q: "La conso du mois est-elle proche de celle du mois précédent ?", get: (r) => r.analyse_mensuelle?.alerte,
     detail: (r) => r.analyse_mensuelle?.alerte_detail ?? r.analyse_mensuelle?.alerte_motif,
@@ -1557,7 +1567,9 @@ export function VueDirection({ d, liens = {}, filtre = false }: { d: ConsoRespon
       ...(rg ? [["dont transition, relevé après le 1er (L)", rg.TRANSITION.litres, `${rg.TRANSITION.sites.toLocaleString("fr-FR")} site(s)`, false, "comptable"],
         ["dont relevé reporté, R6 (L)", rg.R6.litres, `${rg.R6.sites.toLocaleString("fr-FR")} site(s)`, false, "comptable"]] : []),
       ["Régularisation de livraisons (L)", parc.totaux.regularisation_livraisons_l ?? null, "livraisons d'un mois envoyé, corrigées depuis", false, "comptable"],
-      ["Rajouts − retraits du mois (L)", parc.totaux.rajouts_retraits_l, "ponctions entre sites et GE mobiles, hors livraisons", false, "comptable"],
+      // D5 : tout le parc, comme le tableau détaillé ; la part des sites non calculables est dite à la ligne suivante
+      ["Rajouts − retraits du mois (L)", parc.totaux_parc?.rajouts_retraits_l ?? parc.totaux.rajouts_retraits_l, "ponctions entre sites et GE mobiles, hors livraisons", false, "comptable"],
+      ...(parc.totaux_parc?.rajouts_retraits_l != null && nc?.rajouts_retraits_l ? [["dont rajouts − retraits des sites non calculables, hors de l'addition (L)", nc.rajouts_retraits_l, "sur des sites sans conso calculable", false, "comptable"] as [string, number, string, boolean, string]] : []),
     ] as Array<[string, number | null, string, boolean?, string?]> : []),
     [`Estimation Conso Fuel ${M} Sites ESCO (Litres)`, conso, partiel("estimation_conso_mois_l") ?? (clotureImportee ? "clôture Excel, verrouillée"
       : ch("estimation_conso_mois_l") === "comptable" ? "stock au 1er + entrées − pertes − stock au dernier jour" : "conso ESCO = conso retenue"), false, ch("estimation_conso_mois_l")],

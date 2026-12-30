@@ -37,6 +37,19 @@ vi.mock("../SuivisConsoVues", () => ({ card: {}, fr: (v: number | null) => (v ==
 import { ChaineComptablePanel } from "../ChaineComptablePanel";
 import * as svc from "@/services/fuelTracking";
 
+describe("D4, D10 (version 6) : mêmes nombres et mêmes libellés que le filtre et l'export", () => {
+  it("statuts en sites, avec leur libellé ; tickets clôturés sans quantité dits à part", async () => {
+    const certification = { bilans: { A_QUALIFIER: 3 }, sites: 2, sites_certifies: 0, statuts: { A_QUALIFIER: 1, VARIATION_NEGATIVE: 1 }, libelles: { A_QUALIFIER: "À qualifier", VARIATION_NEGATIVE: "Non certifié · variation négative" } };
+    vi.mocked(svc.getChaineComptable).mockResolvedValueOnce({ ...chaine, certification, livraisons_non_confirmees: { sites: 1, litres: 100, demandes: 1, sans_quantite: { demandes: 2, sites: 2, litres: 320 } } } as never);
+    vi.mocked(svc.getBilansTerrain).mockResolvedValueOnce({ ...bilans, compteurs: certification } as never);
+    const { container } = render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);
+    await screen.findByText(/nombre de sites : à qualifier : 1 · non certifié · variation négative : 1/);
+    expect(container.textContent).toContain("clôturées sans quantité réalisée : 2 demande(s), 320 L");
+    expect(container.textContent).not.toContain("a qualifier : 3");
+    expect(vi.mocked(svc.getBilansTerrain).mock.calls.at(-1)![1]).toContain("VARIATION_NEGATIVE");
+  });
+});
+
 describe("Chaîne comptable (addendum v1.2.1)", () => {
   it("affiche les totaux, les contrôles, l'estimé non certifié et pas de bouton Certifier sur un bilan à qualifier", async () => {
     render(<QueryClientProvider client={new QueryClient()}><ChaineComptablePanel mois="2026-12" /></QueryClientProvider>);

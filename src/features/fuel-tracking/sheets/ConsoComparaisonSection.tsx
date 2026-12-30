@@ -416,6 +416,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const alertCount = (d?.fraicheur && (d.fraicheur.perime || d.fraicheur.synchro_en_echec || d.fraicheur.periode_incomplete) ? 1 : 0) + ((d?.kpis.sans_correspondance?.sites ?? 0) > 0 ? 1 : 0);
 
   const cnt = d?.facettes.statuts_compte ?? {};
+  const horsTableau = d?.facettes.statuts_hors_tableau;
   const cntTotal = Object.values(cnt).reduce((t, n) => t + n, 0);
   const box: CSSProperties = { display: "flex", alignItems: "center", gap: 6, border: `1px solid ${FT.border}`, borderRadius: 9, padding: "6px 10px", background: FT.card };
   const filtre: CSSProperties = { height: 38, border: `1px solid ${FT.border}`, borderRadius: 10, padding: "0 10px", fontSize: 13, fontWeight: 600, background: FT.card, color: FT.text, cursor: "pointer" };
@@ -456,7 +457,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
         onglets={[["ensemble", "Vue d'ensemble", null],
                   ["certification", "Certification", d?.vue_ensemble && !enAnalyse ? `${d.vue_ensemble.certification.certifies?.toLocaleString("fr-FR") ?? "n.d."} / ${d.vue_ensemble.certification.sites.toLocaleString("fr-FR")}` : null],
                   ["repartition", "Répartition", null], ["sites", "Sites à traiter", d ? nbSitesPerimetre(d.total, perimetre) + (perimetre && perimetre.hors_tableau > 0 ? perimetre.hors_chaine?.sites ?? 0 : 0) : null],
-                  ["qualifier", "À qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
+                  ["qualifier", "Pertes à qualifier", tous.data ? aQualifier(tous.data.rows).length : null], ["boostes", "Sites boostés", d?.facettes.types_site?.booste ?? null],
                   ["enoc", "Contrôle des données ENOC", null]]}
         periodPicker={periodPicker} sources={sources} actualisation={q.isFetching}
         onActualiser={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ["conso-periods"] }); if (besoinTous) void tous.refetch(); }}
@@ -516,9 +517,11 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
           <select aria-label="Statut du bilan" value={f.statut_bilan ?? ""} onChange={(e) => set("statut_bilan", e.target.value)} style={filtre}>
             <option value="">Tous les statuts ({nf(cntTotal)})</option>
             {(d?.facettes.statuts_bilan ?? []).filter((o) => (cnt[o] ?? 0) > 0 || f.statut_bilan === o).map((o) => (
-              <option key={o} value={o}>{d?.facettes.statuts_libelles?.[o] ?? STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)})</option>
+              <option key={o} value={o}>{d?.facettes.statuts_libelles?.[o] ?? STATUT_PILL[o as ConsoStatutBilan]?.label ?? o} ({nf(cnt[o] ?? 0)}{horsTableau?.[o] ? `, dont ${nf(horsTableau[o].sites)} hors tableau` : ""})</option>
             ))}
           </select>
+          {f.statut_bilan && horsTableau?.[f.statut_bilan] && <span role="note" style={{ flex: "1 1 100%", order: 9, fontSize: 12, color: FT.textMid }}>
+            Aussi dans ce statut, sans ligne dans le tableau : {horsTableau[f.statut_bilan].ids.join(", ")}{horsTableau[f.statut_bilan].sites > horsTableau[f.statut_bilan].ids.length ? "…" : ""}.</span>}
           <select aria-label="Zone" value={f.zone ?? ""} onChange={(e) => set("zone", e.target.value)} style={filtre}>
             <option value="">Toutes les zones</option>{(d?.facettes.zones ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
           </select>

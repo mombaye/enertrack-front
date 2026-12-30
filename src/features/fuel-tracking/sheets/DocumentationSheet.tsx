@@ -189,10 +189,12 @@ function Formula() {
 const STATUS: Array<{ label: string; etat: Etat; text: string }> = [
   { label: "Certifié", etat: "ok", text: "Écart dans le seuil entre deux relevés réels ; ou écart expliqué par une perte validée." },
   { label: "À qualifier", etat: "erreur", text: "Écart hors seuil : le validateur indique la nature (vol, vidange, fuite, erreur de relevé)." },
+  { label: "Non certifié · variation négative", etat: "erreur", text: "La cuve finit plus haut que tout ce qui y est entré : livraison absente d'ENOC ou relevé faux." },
   { label: "Avec réserve, à valider", etat: "partiel", text: "Une conversion de cuve est incertaine : le validateur confirme ou refuse." },
   { label: "Période ouverte", etat: "partiel", text: "Aucun relevé réel ne ferme encore la période : stock et conso estimés." },
   { label: "Non certifiable", etat: "inactif", text: "Une borne est une estimation, ou une livraison n'est pas confirmée dans ENOC." },
-  { label: "Non calculable", etat: "inactif", text: "Donnée absente : aucune valeur affichée, le motif est donné." },
+  { label: "Bilan terrain non calculable", etat: "inactif", text: "Conso théorique ou relevé absent : l'écart ne peut pas être contrôlé, le motif est donné." },
+  { label: "Conso non calculable", etat: "inactif", text: "Autre notion : la chaîne comptable n'a pas de stock ou de taux utilisable, la conso du mois est n.d." },
 ];
 
 function Statuses() {
@@ -228,7 +230,7 @@ function Regles({ r, chargement }: { r?: ReglesFuel; chargement: boolean }) {
   const lignes: Array<[string, string]> = [
     ["Relevé de fin de période", `Le plus proche du dernier jour, entre ${r.fenetre_avant_j} jours avant et ${r.fenetre_apres_j} jours après`],
     ["Plusieurs sources le même jour", r.ordre_sources.map((x, i) => `${i + 1}. ${x.libelle}`).join(" · ")],
-    ["Certification", `Écart d'au plus ${L(r.seuil_fixe_l)} L ou ${L(r.seuil_pct)} % de la théorique (le plus grand des deux)`],
+    ["Certification", r.seuil_formule ? `Écart d'au plus ${r.seuil_formule.replace(" %", " % de la théorique")}${r.regle_version ? ` (règle ${r.regle_version}${r.regle_du ? `, en vigueur le ${r.regle_du.split("-").reverse().join("/")}` : ""})` : ""}` : `Écart d'au plus ${L(r.seuil_fixe_l)} L ou ${L(r.seuil_pct)} % de la théorique (le plus grand des deux)`],
     ["Ticket validé, non clôturé", `Compté pendant ${r.ticket_valide_age_max_j} jours au plus, marqué « livraison non confirmée »`],
     ["Ticket incohérent", `Refusé comme relevé si niveau avant + quantité ≠ niveau après (tolérance ${L(r.ticket_tolerance_l)} L ou ${L(r.ticket_tolerance_pct)} %) ; la quantité reste comptée`],
     ["Régularisation", `Commentaire obligatoire au-delà de ${L(r.commentaire_regularisation_l)} L`],

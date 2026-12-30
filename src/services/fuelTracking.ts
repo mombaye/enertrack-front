@@ -484,7 +484,7 @@ export interface Certification {
   statut_terrain?: string | null;
 }
 /** Compteur unique d'un mois entier (§ 15.3) : bilans terrain, le même chiffre sur tous les écrans. null hors mois entier. */
-export type CompteurUnique = { mois: string; bilans: Record<string, number>; sites: number; sites_certifies: number };
+export type CompteurUnique = { mois: string; bilans: Record<string, number>; sites: number; sites_certifies: number; statuts?: Record<string, number>; libelles?: Record<string, string> };
 /** Résultat du moteur unique pour la ligne (périodes qui finissent après novembre 2026) ; absent avant. */
 export type MoteurLigne = {
   type: "MOIS" | "MOIS_MULTIPLES" | "ANALYSE"; statut?: string | null; motif?: string | null;
@@ -2379,6 +2379,8 @@ export type ConsoRow = {
   analyse_variation?: {
     conso_theorique_retenue_l: number | null; conso_theorique_motif: string | null; variation_l: number | null; variation_motif: string | null;
     delta_l: number | null; grande_difference: "Oui" | "Non" | null; motif: string | null; seuil_l: number | null;
+    /** Moteur unique : verdict avec la règle du process (`seuil_certification_l`), et ce que donnerait le seuil choisi à l'écran, sans toucher la certification. */
+    dans_seuil?: boolean | null; seuil_certification_l?: number | null; seuil_simule?: boolean; certifiable_avec_seuil?: "Oui" | "Non" | null; certifiable_motif?: string | null;
     /** Alerte App Fuel : « Conforme » si |DELTA| ≤ tolérance = max(50 L ; 5 % × conso théorique), « En écart » sinon ; null = n.d. */
     tolerance_l: number | null; tolerance_formule?: string | null; seuil_code?: string; alerte: "Conforme" | "En écart" | "Variation négative" | null; alerte_motif: string | null;
     /** Détail lisible de l'alerte : valeurs comparées, sens et taille de l'écart, seuil appliqué, action ; « Non calculable : … » sinon. */
@@ -2598,7 +2600,9 @@ export type CertificationFuelSensor = { code: "CERTIFIE" | "PROBABLE" | "DECALE"
   pourquoi: string; decalage_l?: number | null; periode?: string; regle?: string;
   controles?: { controle: string; resultat: string; detail: string }[] };
 
-export type SeuilAlerte = { code: string; defaut: string; options: Array<{ code: string; libelle: string }> };
+export type SeuilAlerte = { code: string; defaut: string; options: Array<{ code: string; libelle: string }>;
+  /** Décembre 2026 et après : la liste simule une alerte, elle ne change jamais la certification (phrase écrite sous la liste). */
+  simulation?: string };
 /** Mois N (période affichée) et N-1 des en-têtes du bloc d'analyse mensuelle : jamais figés. */
 export type MoisAnalyse = { mois_n: string | null; mois_n_libelle: string | null; jours_mois_n: number | null;
   mois_n1: string | null; mois_n1_libelle: string | null; jours_mois_n1: number | null };
@@ -2638,7 +2642,9 @@ export type ConsoResponse = {
   facettes: {
     pays: string[]; zones: string[]; typologies: string[]; typologies_energie: string[]; statuts_bilan: string[]; statuts_compte?: Record<string, number>;
     /** Moteur unique : libellé de chaque statut proposé, le même que la colonne Statut ; absent avant décembre 2026. */
-    statuts_libelles?: Record<string, string>; sites?: Array<{ id: string; nom: string }>; sources_stock: string[];
+    statuts_libelles?: Record<string, string>;
+    /** Sites comptés dans un statut mais sans ligne dans le tableau (GE mobiles, sortis du parc). */
+    statuts_hors_tableau?: Record<string, { sites: number; ids: string[] }>; sites?: Array<{ id: string; nom: string }>; sources_stock: string[];
     sources_runtime: string[]; sources_puissance: string[]; sources_target: string[];
     fabricants_ge?: string[]; types_ge?: string[]; sources_ge?: string[];
     /** Nombre de sites par type de site (17/12/2026) : suivi habituel, sans GE boostés, détail par sous-palier. */
@@ -3018,7 +3024,7 @@ export type SourceFuel = { cle: string; libelle: string; mode: "Automatique" | "
 /** Règles réellement appliquées par le calcul (lues dans le moteur) ; absent si l'API n'est pas à jour. */
 export type ReglesFuel = {
   version: string; mois_cloture_importe: string | null; moteur_depuis: string | null; ordre_sources: Array<{ code: string; libelle: string }>;
-  fenetre_avant_j: number; fenetre_apres_j: number; seuil_fixe_l: number; seuil_pct: number; ticket_valide_age_max_j: number;
+  fenetre_avant_j: number; fenetre_apres_j: number; seuil_fixe_l: number; seuil_pct: number; seuil_formule?: string; regle_version?: string; regle_du?: string | null; ticket_valide_age_max_j: number;
   ticket_tolerance_l: number; ticket_tolerance_pct: number; commentaire_regularisation_l: number; alerte_periode_ouverte_j: number };
 export type SourcesFuel = {
   regles?: ReglesFuel;
@@ -3219,7 +3225,10 @@ export type ChaineComptable = {
   /** Sources muettes au dernier calcul : l'envoi est bloqué et les derniers chiffres complets sont gardés. */
   sources_non_lues?: string[];
   mois: string; sites: number; totaux: ChaineTotaux; statuts_stock: Record<string, number>; confiance: Record<string, number>;
-  certification: { bilans: Record<string, number>; sites: number; sites_certifies: number };
+  /** `statuts` : nombre de SITES par statut, les mêmes nombres et libellés que le filtre et l'export ; `bilans` : nombre de bilans. */
+  certification: { bilans: Record<string, number>; sites: number; sites_certifies: number; statuts?: Record<string, number>; libelles?: Record<string, string> };
+  /** Tout le parc, sites non calculables compris (`totaux` : sites calculés). */
+  totaux_parc?: { rajouts_retraits_l?: number | null };
   periodes_ouvertes: { sites: number; conso_estimee_non_certifiee_l: number; alertes_45j: number };
   controles: { bouclage_ligne: ChaineControle; continuite: ChaineControle; cumul: ChaineControle; non_calculables: ChaineControle; commentaires_manquants: ChaineControle;
     /** C2, C3, C6 (28/12/2026) : bloquants avant l'envoi. */
@@ -3234,7 +3243,9 @@ export type ChaineComptable = {
   conso_estimee?: { litres: number; sites: number; dont_periode_ouverte_l: number; mesuree_l: number; regularisations_l: number };
   bloquant: boolean; calculable: boolean; motif: string | null; gele: boolean; premier_mois: string | null; peut_recalculer: boolean;
   lignes?: ChaineLigne[];
-  livraisons_non_confirmees?: { sites: number; litres: number; demandes?: number; retraits_l?: number; livraisons_l?: number; rajouts_l?: number; net_l?: number };
+  livraisons_non_confirmees?: { sites: number; litres: number; demandes?: number; retraits_l?: number; livraisons_l?: number; rajouts_l?: number; net_l?: number;
+    /** Clôturées dans ENOC sans quantité réalisée : pas « non confirmées », dites à part. */
+    sans_quantite?: { demandes: number; sites: number; litres: number } };
   demarrage?: null | { sites: number; ecart_chaines_l: number; sites_avec_ecart: number; ck_anciennes: number; ck_estimees: number };
 };
 export type FiltreSites = "" | "mouvements" | "hors_ge" | "depart" | "alertes" | "non_confirmees" | "non_calculables";

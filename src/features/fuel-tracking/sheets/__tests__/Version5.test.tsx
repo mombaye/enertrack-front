@@ -151,7 +151,9 @@ describe("C11, A9, A11 : totaux, cohérence, présentation", () => {
     expect(attention(BALOU)).toEqual([{ niveau: "orange", texte: "Relevé de fin à faire" }]);
     expect(attention(MESURE).map((a) => [a.niveau, a.texte])).toEqual([["rouge", "Écart au-delà du seuil"], ["orange", "1 ticket refusé"], ["bleu", "Temps de marche plafonné à la période"]]);
     expect(attention(ligne("X", { moteur: { type: "MOIS", conso_l: null, hors_chaine: "site sans cuve" } }))).toEqual([]);
-    expect(attention(ligne("X", { moteur: { type: "MOIS", conso_l: null } }))).toEqual([{ niveau: "rouge", texte: "Non calculable" }]);
+    expect(attention(ligne("X", { moteur: { type: "MOIS", conso_l: null } }))).toEqual([{ niveau: "rouge", texte: "Conso non calculable" }]);
+    // D8 : 0 h lue alors que la cuve a baissé
+    expect(attention(ligne("DBL_0069", { moteur: { type: "MOIS", conso_l: 595 }, estimation_theorique: { tm_non_fiable: true } as never }))).toEqual([{ niveau: "orange", texte: "Temps de marche non fiable" }]);
     expect(attention(ligne("ANCIEN"))).toEqual([]);
     afficher();
     expect(screen.getByRole("note", { name: "Légende du tableau" }).textContent).toContain("bloque la clôture");
@@ -165,7 +167,7 @@ describe("C11, A9, A11 : totaux, cohérence, présentation", () => {
   it("aucune colonne retirée : 132 avant (142 avec l'ID et les 9 séparations), plus les nouvelles", () => {
     const n = (mu: boolean) => blocsTableau(undefined, mu).reduce((s, b) => s + b.cols.length, 0);
     expect(n(false)).toBe(133);                                       // les 132 + cohérence inventaire
-    expect(n(true)).toBe(n(false) + 9);                               // + 2 colonnes de refus + taux de projection + 6 du dernier relevé connu
+    expect(n(true)).toBe(n(false) + 10);                              // + 2 colonnes de refus + taux de projection + 6 du dernier relevé connu + « Certifiable avec ce seuil »
   });
 });
 

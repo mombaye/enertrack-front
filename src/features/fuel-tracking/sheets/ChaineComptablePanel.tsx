@@ -115,12 +115,13 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
             <Controle label="Cumul depuis le démarrage" c={k.cumul}
               detail={`déclaré ${fr(k.cumul.declare_l ?? null)} = mesuré ${fr(k.cumul.mesure_l ?? null)} + estimé ${fr(k.cumul.estime_l ?? null)}${d.conso_estimee ? ` + régularisations ${fr(regulCumul(k.cumul))}` : ""}`} />
             <Controle label="Commentaires de régularisation (> 50 L)" c={k.commentaires_manquants} detail={`${k.commentaires_manquants.nb ?? 0} manquant(s)`} />
-            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) non calculable(s), avec leur motif dans le détail par site{(d.releves_a_faire ?? 0) > 0 ? ` · ${entier(d.releves_a_faire)} relevé(s) à faire` : ""}{(d.sites_hors_ge?.sites ?? 0) > 0 ? ` · livraisons sur sites sans GE ni cuve, hors conso ESCO : ${fr(d.sites_hors_ge!.litres)} sur ${entier(d.sites_hors_ge!.sites)} site(s)${d.sites_hors_ge!.litres_avec_stock ? `, dont ${fr(d.sites_hors_ge!.litres_avec_stock)} déjà dans les livraisons (sites avec un stock figé)` : ""}` : ""}.</div>
+            <div style={{ fontSize: 12, color: FT.textSub }}>{(k.non_calculables.nb ?? 0).toLocaleString("fr-FR")} site(s) dont la conso n'est pas calculable, avec leur motif dans le détail par site{(d.releves_a_faire ?? 0) > 0 ? ` · ${entier(d.releves_a_faire)} relevé(s) à faire` : ""}{(d.sites_hors_ge?.sites ?? 0) > 0 ? ` · livraisons sur sites sans GE ni cuve, hors conso ESCO : ${fr(d.sites_hors_ge!.litres)} sur ${entier(d.sites_hors_ge!.sites)} site(s)${d.sites_hors_ge!.litres_avec_stock ? `, dont ${fr(d.sites_hors_ge!.litres_avec_stock)} déjà dans les livraisons (sites avec un stock figé)` : ""}` : ""}.</div>
           </div>
           <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
             <div style={{ background: FT.blueL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
               <b>Certification (compteur unique)</b> : {d.certification.sites_certifies.toLocaleString("fr-FR")} site(s) certifié(s) sur {(commun ?? sitesBilan).toLocaleString("fr-FR")}{commun ? `, dont ${sitesBilan.toLocaleString("fr-FR")} avec un bilan terrain ce mois-ci` : ""}.
-              <div style={{ color: FT.textMid, marginTop: 4 }}>{Object.entries(d.certification.bilans).map(([s, n]) => `${s.replace(/_/g, " ").toLowerCase()} : ${n}`).join(" · ") || "aucun bilan"}</div>
+              <div style={{ color: FT.textMid, marginTop: 4 }}>{(d.certification.statuts ? [...parStatut(d.certification), ...(sitesBilan > d.certification.sites ? [`sans bilan terrain sur le mois : ${(sitesBilan - d.certification.sites).toLocaleString("fr-FR")}`] : [])]
+                : Object.entries(d.certification.bilans).map(([s, n]) => `${s.replace(/_/g, " ").toLowerCase()} : ${n}`)).join(" · ") || "aucun bilan"}</div>
             </div>
             <div style={{ background: FT.orangeL, borderRadius: 10, padding: 10, fontSize: 12.5 }}>
               <b>Estimé, non certifié</b> : {d.periodes_ouvertes.sites.toLocaleString("fr-FR")} site(s) en période ouverte, {fr(d.periodes_ouvertes.conso_estimee_non_certifiee_l)} de conso estimée depuis leur dernier relevé.
@@ -129,7 +130,7 @@ export function ChaineComptablePanel({ mois, perimetre }: { mois: string | null;
             </div>
           </div>
           {(d.livraisons_non_confirmees?.sites ?? 0) > 0 && <div role="note" style={{ fontSize: 12.5, background: FT.orangeL, padding: 8, borderRadius: 8, color: FT.textMid }}>
-            <b>Livraisons non confirmées :</b> {d.livraisons_non_confirmees!.demandes != null ? `${entier(d.livraisons_non_confirmees!.demandes)} demande(s), ` : ""}{fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s){d.livraisons_non_confirmees!.net_l != null ? ` : ${fr(d.livraisons_non_confirmees!.livraisons_l ?? null)} de livraisons, ${fr(d.livraisons_non_confirmees!.rajouts_l ?? null)} de rajouts, ${fr(d.livraisons_non_confirmees!.retraits_l ?? null)} de retraits, soit ${fr(d.livraisons_non_confirmees!.net_l)} net` : ""}. Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.</div>}
+            <b>Livraisons non confirmées :</b> {d.livraisons_non_confirmees!.demandes != null ? `${entier(d.livraisons_non_confirmees!.demandes)} demande(s), ` : ""}{fr(d.livraisons_non_confirmees!.litres)} sur {d.livraisons_non_confirmees!.sites.toLocaleString("fr-FR")} site(s){d.livraisons_non_confirmees!.net_l != null ? ` : ${fr(d.livraisons_non_confirmees!.livraisons_l ?? null)} de livraisons, ${fr(d.livraisons_non_confirmees!.rajouts_l ?? null)} de rajouts, ${fr(d.livraisons_non_confirmees!.retraits_l ?? null)} de retraits, soit ${fr(d.livraisons_non_confirmees!.net_l)} net` : ""}. Tickets validés depuis 15 jours au plus, pas encore clôturés dans ENOC ; un écart au réalisé sera régularisé le mois suivant.{d.livraisons_non_confirmees!.sans_quantite?.demandes ? ` À part, clôturées sans quantité réalisée : ${entier(d.livraisons_non_confirmees!.sans_quantite.demandes)} demande(s), ${fr(d.livraisons_non_confirmees!.sans_quantite.litres)}.` : ""}</div>}
           {d.demarrage && <div style={{ fontSize: 12.5, background: FT.cardAlt, padding: 8, borderRadius: 8, color: FT.textMid }}>
             <b>Départ de la chaîne :</b> écart entre le stock terrain et le stock comptable au 1er jour {fr(d.demarrage.ecart_chaines_l)}, sur {d.demarrage.sites_avec_ecart.toLocaleString("fr-FR")} site(s).
             {" "}{d.demarrage.ck_anciennes.toLocaleString("fr-FR")} relevé(s) de départ de plus de 15 jours · {d.demarrage.ck_estimees.toLocaleString("fr-FR")} stock(s) de départ estimé(s), à fiabiliser.</div>}
@@ -202,9 +203,15 @@ function Regularisations({ mois, lignes, gele, peut }: { mois: string; lignes: C
   );
 }
 
+const A_TRAITER = ["A_QUALIFIER", "VARIATION_NEGATIVE", "A_VALIDER_RESERVE", "A_RECERTIFIER"];
+const minuscule = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+/** D4 : « 19 à qualifier · 1 variation négative », avec les libellés et les nombres de sites du filtre et de l'export. */
+const parStatut = (c: { statuts?: Record<string, number>; libelles?: Record<string, string> } | undefined, codes?: string[]) => (codes ?? Object.keys(c?.libelles ?? c?.statuts ?? {}))
+  .filter((k) => c?.statuts?.[k]).map((k) => `${minuscule(c!.libelles?.[k] ?? k.replace(/_/g, " ").toLowerCase())} : ${c!.statuts![k].toLocaleString("fr-FR")}`);
+
 function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["fuel-bilans-terrain", mois], queryFn: () => getBilansTerrain(mois, "A_QUALIFIER,A_VALIDER_RESERVE,A_RECERTIFIER"), staleTime: 30_000 });
+  const q = useQuery({ queryKey: ["fuel-bilans-terrain", mois], queryFn: () => getBilansTerrain(mois, A_TRAITER.join(",")), staleTime: 30_000 });
   const [motif, setMotif] = useState<Record<number, string>>({});
   const [nature, setNature] = useState<Record<number, string>>({});
   const [litres, setLitres] = useState<Record<number, string>>({});
@@ -225,10 +232,12 @@ function BilansAValider({ mois, gele }: { mois: string; gele: boolean }) {
     <div style={{ display: "grid", gap: 6 }}>
       <div style={{ fontSize: 12, fontWeight: 800, color: FT.textSub, textTransform: "uppercase" }}>
         Bilans terrain à traiter par le validateur ({d.total.toLocaleString("fr-FR")}{d.total > d.bilans.length ? `, ${d.bilans.length} affichés` : ""})
+        {parStatut(d.compteurs, A_TRAITER).length > 0 && <span style={{ fontWeight: 600, textTransform: "none" }}> — nombre de sites : {parStatut(d.compteurs, A_TRAITER).join(" · ")}</span>}
       </div>
       <div style={{ fontSize: 12, color: FT.textSub }}>
         Sous le seuil max(50 L ; 5 %), le bilan est certifié automatiquement. « À qualifier » : qualifier l'écart (vol, vidange, fuite : les litres vont
         en pertes ; erreur de relevé : sans perte) ou refuser — pas de bouton Certifier.
+        « Variation négative » : la cuve finit plus haut que tout ce qui y est entré ; corriger la livraison dans ENOC ou refaire le relevé.
         Une période ouverte ou une borne estimée n'est jamais certifiable.
       </div>
       {!d.bilans.length ? <div style={{ fontSize: 12.5, color: FT.textSub }}>Aucun bilan à traiter.</div> : (

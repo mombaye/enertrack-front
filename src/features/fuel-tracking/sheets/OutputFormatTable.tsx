@@ -8,7 +8,7 @@ import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 
 const NAVY = "#1F3864";
 const GAP = 14;
-const TOT_H = 26;   // hauteur de la ligne de totaux (en tête, figée au défilement)   // largeur (px) de l'espace entre deux blocs du tableau
+const TOT_H = 26;   // hauteur de la ligne « Total » (en tête, seule figée au défilement)   // largeur (px) de l'espace entre deux blocs du tableau
 const fr = (v: string | null | undefined) => (v ? v.split("-").reverse().join("/") : "—");
 const num = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? <span style={{ color: "#94A0B4" }}>n.d.</span>
   : v.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -630,6 +630,7 @@ const VARIATION_CHAINES: Col[] = [
       return litres(a?.variation_mesuree_l, a?.variation_mesuree_note ?? a?.variation_mesuree_motif ?? "Entre deux relevés réels", false, NEG_VAR); } },
 ];
 const BORNE_ESTIMEE = "n.d. — borne estimée";
+const SEUIL_W = 230;      // la liste, sa mention « simulation » et la base du seuil tiennent en largeur
 const analyseVariation = (moteurUnique: boolean): Col[] => [
   { h: "Type de site (sans GE boosté)", w: 140, f: "boost.sous_palier", x: (r) => r.boost?.sous_palier ?? "—", render: (r) => r.boost
     ? <span title={boostTip(r.boost)} style={{ ...BOOST_STYLE, borderRadius: 10, padding: "1px 7px", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -667,7 +668,8 @@ const analyseVariation = (moteurUnique: boolean): Col[] => [
       const a = r.analyse_variation;
       if (!a?.grande_difference) return <span style={{ color: "#94A0B4" }} title={a?.motif ?? "DELTA non calculable"}>n.d.</span>;
       const oui = a.grande_difference === "Oui";
-      return <span title={`« Oui » si l'écart entre conso théorique et conso observée dépasse ${a.seuil_l} L (dans un sens ou dans l'autre)`}
+      return <span title={moteurUnique ? `« Oui » si l'écart affiché dépasse le seuil, dans un sens ou dans l'autre : ${a.alerte_motif ?? a.tolerance_formule ?? ""}`
+        : `« Oui » si l'écart entre conso théorique et conso observée dépasse ${a.seuil_l} L (dans un sens ou dans l'autre)`}
         style={{ fontWeight: 800, color: oui ? "#B42318" : "#1E7B3C" }}>{a.grande_difference}</span>;
     } },
   // C8.4 : l'écart se lit entre deux relevés réels, jamais sur une borne estimée
@@ -681,16 +683,24 @@ const analyseVariation = (moteurUnique: boolean): Col[] => [
       const reg = mu?.conso_l != null && mu.conso_comparee_l != null ? mu.conso_l - mu.conso_comparee_l : 0;
       return litres(a?.delta_mesure_l, a?.delta_mesure_l == null ? a?.motif ?? a?.variation_mesuree_motif ?? "n.d."
         : [`Conso théorique ${lnb(a.theorique_mesuree_l ?? 0)} − variation mesurée ${lnb(a.variation_mesuree_l ?? 0)}`, a.variation_mesuree_note,
-           a.delta_l != null && Math.abs(a.delta_l - a.delta_mesure_l) >= 1 ? `part de la période affichée, base du verdict : ${lnb(a.delta_l)}` : null,
+           a.delta_l != null && Math.abs(a.delta_l - a.delta_mesure_l) >= 1 ? `dont part de la période affichée : ${lnb(a.delta_l)}` : null,
            Math.abs(reg) >= 1 ? `sans la régularisation d'un mois déjà envoyé (${reg > 0 ? "+" : "−"}${lnb(Math.abs(reg))})` : null].filter(Boolean).join(" ; "), true, NEG_DELTA);
     } },
   // Seuil de tolérance de l'alerte : formule choisie dans la liste déroulante de l'en-tête (par défaut max(50 L ; 5 % × conso théorique))
-  { h: "Seuil de tolérance Alerte (L)", w: 150, f: "analyse_variation.tolerance_l", render: (r) => {
+  { h: "Seuil de tolérance Alerte (L)", w: moteurUnique ? SEUIL_W : 150, f: "analyse_variation.tolerance_l", render: (r) => {
     const a = r.analyse_variation;
     if (a?.tolerance_l == null) return <span style={{ color: "#94A0B4" }} title={a?.conso_theorique_motif ?? "Conso théorique n.d. : seuil non calculable"}>n.d.</span>;
     return <span title={a.tolerance_formule ?? `max(50 L ; 5 % × ${(a.conso_theorique_retenue_l ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} L)`}>
-      {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
+      {a.tolerance_l.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      {/* D2 : la base du seuil est écrite, sans survol */}
+      {moteurUnique && a.tolerance_formule && <span style={{ display: "block", fontSize: 11, color: "#5B6577", whiteSpace: "normal" }}>{a.tolerance_formule.replace(/ = [^=]*$/, "")}</span>}</span>;
   } },
+  // D11 : ce que donnerait le seuil choisi ; la certification, elle, ne lit que la règle du process
+  ...(moteurUnique ? [{ h: "Certifiable avec ce seuil", w: 110, f: "analyse_variation.certifiable_avec_seuil", tot: ["analyse_variation", "certifiable_avec_seuil"], render: (r) => {
+    const a = r.analyse_variation;
+    if (!a?.certifiable_avec_seuil) return <span style={{ color: "#94A0B4" }} title={a?.certifiable_motif ?? "Aucun écart mesuré"}>n.d.</span>;
+    return <span title={`Simulation, la certification ne change pas : ${a.certifiable_motif ?? ""}`} style={{ fontWeight: 700, color: a.certifiable_avec_seuil === "Oui" ? "#1E7B3C" : "#5B6577" }}>{a.certifiable_avec_seuil}</span>;
+  } } as Col] : []),
   // Lot R1 (17/12/2026) : règle UNIQUE de certification du module Fuel (même statut sur Suivis, Contrôle CPH et Validation conso)
   { h: "Certification (règle unique)", w: 170, f: "analyse_variation.certification.statut", x: (r) => r.analyse_variation?.certification?.libelle ?? r.analyse_variation?.certification?.statut,
     render: (r) => certificationBadge(r.analyse_variation?.certification) },
@@ -709,7 +719,7 @@ function certificationBadge(c: Certification | null | undefined) {
   if (c.statut === "NON_CALCULABLE") return <span style={{ color: "#6B7A90", fontWeight: 700 }} title={tip}>{c.libelle || "Non calculable"}</span>;
   const ok = c.statut === "CERTIFIE";
   return <span title={tip} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
-    background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓ Certifié" : "✕ Non certifié"}</span>;
+    background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓" : "✕"} {c.libelle || (ok ? "Certifié" : "Non certifié")}</span>;
 }
 const verdict = (a: { alerte?: string | null; alerte_nd?: string | null } | null | undefined) => a?.alerte ?? (a?.alerte_nd ? `n.d. — ${a.alerte_nd}` : null);
 // Badge « Alerte App Fuel » (analyse variation et analyse mensuelle) ; survol = motif / détail ; n.d. si non calculable
@@ -1031,10 +1041,13 @@ export function attention(r: ConsoRow): Attention[] {
   const mu = r.moteur, out: Attention[] = [];
   if (!mu) return out;
   const al = r.analyse_variation?.alerte, refus = r.tickets_refuses?.nb ?? 0;
-  if (mu.conso_l == null && !mu.hors_chaine && !r.boost) out.push({ niveau: "rouge", texte: "Non calculable" });
+  if (mu.conso_l == null && !mu.hors_chaine && !r.boost) out.push({ niveau: "rouge", texte: "Conso non calculable" });
   if (mu.cuve_vide) out.push({ niveau: "rouge", texte: "Cuve vide probable" });
-  if (!mu.certifie && (al === "En écart" || al === "Variation négative")) out.push({ niveau: "rouge", texte: al === "En écart" ? "Écart au-delà du seuil" : "Variation négative" });
+  // D11 : la règle du process, jamais le seuil simulé dans l'en-tête
+  const ds = r.analyse_variation?.dans_seuil, ecart = al !== "Variation négative" && (ds != null ? !ds : al === "En écart");
+  if (!mu.certifie && (ecart || al === "Variation négative")) out.push({ niveau: "rouge", texte: ecart ? "Écart au-delà du seuil" : "Variation négative" });
   if (mu.releve_a_faire || r.stock_final_terrain?.jours_ouverts != null) out.push({ niveau: "orange", texte: "Relevé de fin à faire" });
+  if (r.estimation_theorique?.tm_non_fiable) out.push({ niveau: "orange", texte: "Temps de marche non fiable" });      // D8
   if (refus > 0) out.push({ niveau: "orange", texte: `${refus} ticket${refus > 1 ? "s" : ""} refusé${refus > 1 ? "s" : ""}` });
   if (r.ravitaillement?.corrections_refueling?.length) out.push({ niveau: "bleu", texte: "Livraison corrigée d'après le relevé" });
   if (r.estimation_theorique?.tm_plafonne) out.push({ niveau: "bleu", texte: "Temps de marche plafonné à la période" });
@@ -1123,15 +1136,17 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
   const groups = useMemo(() => blocsTableau(mois, moteurUnique), [mois, moteurUnique]);
   const lignesTot: Array<{ cle: string; libelle: string; sites?: number; note?: string | null; totaux: ConsoTotaux }> = totauxLignes?.length ? totauxLignes
     : [{ cle: "tableau", libelle: "Total", sites: nbSites, totaux }];
-  const hTot = TOT_H * lignesTot.length;    // lignes de totaux, figées en haut
-  const G = 32, ID_W = 150, REPLI_W = 128;
+  // D7 (30/12/2026) : seuls « Total » et les en-têtes restent figés ; les autres totaux sont au bas du tableau, un bloc replié est une colonne étroite
+  const [ligneTot, ...autresTot] = lignesTot;
+  const hTot = TOT_H, G = 32, ID_W = 150, REPLI_W = 34;
   const th = (fond: string): CSSProperties => ({ background: fond, color: "#fff", fontSize: 11, fontWeight: 700, padding: "8px 6px", border: "1px solid rgba(255,255,255,.35)", textAlign: "center",
-    verticalAlign: "middle", lineHeight: 1.25, position: "sticky", top: hTot + G, zIndex: 2 });
-  const group = (fond: string): CSSProperties => ({ background: "#fff", color: fond, fontSize: 12.5, fontWeight: 800, padding: "4px 8px", border: `2px solid ${fond}`, textAlign: "left",
-    position: "sticky", top: hTot, zIndex: 3, height: G, boxSizing: "border-box", whiteSpace: "nowrap" });
+    verticalAlign: "middle", lineHeight: 1.25, position: "sticky", top: hTot + G - 2, zIndex: 2 });
+  // bordures dessinées en ombre : celles d'un tableau « collapse » ne suivent pas les cellules figées et laissaient passer un filet de texte
+  const group = (fond: string): CSSProperties => ({ background: "#fff", color: fond, fontSize: 12.5, fontWeight: 800, padding: "4px 8px", border: "none", boxShadow: `inset 0 0 0 2px ${fond}, 0 0 0 1px #fff`, textAlign: "left",
+    position: "sticky", top: hTot - 1, zIndex: 3, height: G, boxSizing: "border-box", whiteSpace: "nowrap" });
   // Lignes de totaux : somme sur TOUS les sites du filtre, pas seulement la page
-  const totStyle = (k: number): CSSProperties => ({ background: k ? "#FFF9E6" : "#FFF2CC", color: "#000", fontSize: 11.5, fontWeight: k ? 600 : 800, padding: "4px 6px", border: "1px solid #D9E1F2",
-    textAlign: "center", position: "sticky", top: k * TOT_H, zIndex: 3, height: TOT_H, boxSizing: "border-box", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" });
+  const totStyle = (k: number): CSSProperties => ({ background: k ? "#FFF9E6" : "#FFF2CC", color: "#000", fontSize: 11.5, lineHeight: 1.3, fontWeight: k ? 600 : 800, padding: k ? "4px 6px" : "3px 6px", border: "1px solid #D9E1F2",
+    textAlign: "center", ...(k ? {} : { position: "sticky", top: 0, zIndex: 4, boxShadow: "0 0 0 1px #fff" }), height: TOT_H, boxSizing: "border-box", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" });
   const totCell = (c: Col, l: (typeof lignesTot)[number], k: number) => {
     if (!c.tot) return <td key={c.h} style={{ ...totStyle(k), background: "#fff", border: "none" }} />;
     const x = l.totaux?.[c.tot[0]]?.[c.tot[1]], n = l.sites, sur = n ? ` / ${n.toLocaleString("fr-FR")} site(s)` : "";
@@ -1152,6 +1167,19 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
   const gap: CSSProperties = { width: GAP, minWidth: GAP, maxWidth: GAP, padding: 0, border: "none", background: "#fff" };
   const plie = (g: Bloc) => replis.includes(g.cle);
   const vueActive = VUES_PROFIL.find(([, , blocs]) => { const r = blocs ? TOUS_BLOCS.filter((b) => !blocs.includes(b)) : []; return r.length === replis.length && r.every((b) => replis.includes(b)); })?.[0];
+  const totRow = (l: (typeof lignesTot)[number], k: number) => (
+    <tr key={l.cle} aria-label={l.libelle}>
+      <th scope="row" title={[l.note, !k && autresTot.length ? `Au bas du tableau : ${autresTot.map((x) => x.libelle).join(", ")}` : null].filter(Boolean).join("\n") || undefined}
+        style={{ ...totStyle(k), position: "sticky", left: 0, zIndex: k ? 1 : 6, textAlign: "left", minWidth: ID_W, ...(k ? { whiteSpace: "normal", maxWidth: ID_W } : {}) }}>{l.libelle}</th>
+      {groups.map((g) => (
+        <Fragment key={g.cle}>
+          <td aria-hidden style={k ? gap : { ...gap, position: "sticky", top: 0, zIndex: 3 }} />
+          {plie(g) ? <td aria-hidden style={{ ...totStyle(k), background: "#F3F5F9" }} /> : g.cols.map((c) => totCell(c, l, k))}
+        </Fragment>
+      ))}
+    </tr>
+  );
+  const largeur = (c: Col) => { const w = c.f && seuilMenus[c.f]?.s?.simulation ? Math.max(c.w, SEUIL_W) : c.w; return { minWidth: w, maxWidth: w }; };
   const nbCols = 1 + groups.reduce((s, g) => s + 1 + (plie(g) ? 1 : g.cols.length), 0);
   return (
     <div>
@@ -1170,50 +1198,46 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
     <div style={{ overflow: "auto", maxHeight: "72vh" }} tabIndex={0} role="region" aria-label="Tableau des sites au format du fichier Output App Fuel">
       <table style={{ borderCollapse: "collapse", width: "max-content", minWidth: "100%" }}>
         <thead>
-          {lignesTot.map((l, k) => (
-            <tr key={l.cle} aria-label={l.libelle}>
-              <th scope="row" title={l.note ?? undefined} style={{ ...totStyle(k), left: 0, zIndex: 6, textAlign: "left", minWidth: ID_W }}>{l.libelle}</th>
-              {groups.map((g) => (
-                <Fragment key={g.cle}>
-                  <td aria-hidden style={{ ...gap, position: "sticky", top: k * TOT_H, zIndex: 3 }} />
-                  {plie(g) ? <td aria-hidden style={{ ...totStyle(k), background: "#F3F5F9" }} /> : g.cols.map((c) => totCell(c, l, k))}
-                </Fragment>
-              ))}
-            </tr>
-          ))}
+          {totRow(ligneTot, 0)}
           <tr>
-            <td style={{ ...group(NAVY), left: 0, zIndex: 5, border: "none" }} />
+            <td style={{ ...group(NAVY), left: 0, zIndex: 5, boxShadow: "0 0 0 2px #fff" }} />
             {groups.map((g) => {
               const p = plie(g), filtres = g.cols.filter((c) => c.f && colFilters?.[c.f]).length;
               return (
                 <Fragment key={g.cle}>
-                  <td aria-hidden style={{ ...gap, position: "sticky", top: hTot, zIndex: 3 }} />
-                  <th colSpan={p ? 1 : g.cols.length} scope="colgroup" style={group(g.fond)}>
+                  <td aria-hidden style={{ ...gap, position: "sticky", top: hTot - 1, zIndex: 3 }} />
+                  <th colSpan={p ? 1 : g.cols.length} scope="colgroup" style={{ ...group(g.fond), ...(p ? { padding: 0, textAlign: "center", width: REPLI_W } : {}) }}>
                     {/* le titre reste visible pendant le défilement horizontal du bloc */}
-                    <button type="button" aria-expanded={!p} onClick={() => replier(p ? replis.filter((b) => b !== g.cle) : [...replis, g.cle])}
-                      title={p ? `Déplier « ${g.nom} » (${g.cols.length} colonnes)` : `Replier « ${g.nom} »`}
-                      style={{ position: "sticky", left: ID_W + 24, border: "none", background: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}>
-                      {p ? "▸" : "▾"} {p ? g.court : g.nom}{p && filtres > 0 ? ` · filtre actif (${filtres})` : ""}</button>
+                    <button type="button" aria-expanded={!p} aria-label={p ? `▸ ${g.court}${filtres ? ` · filtre actif (${filtres})` : ""}` : undefined} onClick={() => replier(p ? replis.filter((b) => b !== g.cle) : [...replis, g.cle])}
+                      title={p ? `Déplier « ${g.nom} » (${g.cols.length} colonnes)${filtres ? ` · filtre actif sur ${filtres} colonne(s)` : ""}` : `Replier « ${g.nom} »`}
+                      style={{ position: p ? "static" : "sticky", left: ID_W + 24, border: "none", background: p && filtres ? "#FFC000" : "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer",
+                        ...(p ? { width: "100%", height: "100%" } : {}) }}>
+                      {p ? "▸" : `▾ ${g.nom}`}</button>
                   </th>
                 </Fragment>);
             })}
           </tr>
           <tr>
-            <th style={{ ...th(NAVY), minWidth: ID_W, left: 0, zIndex: 4 }}>{head("ID du site", "site_id")}</th>
+            <th style={{ ...th(NAVY), minWidth: ID_W, left: 0, zIndex: 4, boxShadow: `0 0 0 1px ${NAVY}` }}>{head("ID du site", "site_id")}</th>
             {groups.map((g) => (
               <Fragment key={g.cle}>
-                <td aria-hidden style={{ ...gap, position: "sticky", top: hTot + G, zIndex: 2 }} />
-                {plie(g) ? <th scope="col" style={{ ...th(g.fond), minWidth: REPLI_W, fontWeight: 500 }}>{g.cols.length} colonnes repliées</th>
-                  : g.cols.map((c) => <th key={c.h} scope="col" style={{ ...th(g.fond), minWidth: c.w, maxWidth: c.w }}>{head(c.h, c.f)}
+                <td aria-hidden style={{ ...gap, position: "sticky", top: hTot + G - 2, zIndex: 2 }} />
+                {plie(g) ? <th scope="col" title={`${g.nom} : ${g.cols.length} colonnes repliées, cliquer pour déplier`} onClick={() => replier(replis.filter((b) => b !== g.cle))}
+                    style={{ ...th(g.fond), width: REPLI_W, minWidth: REPLI_W, maxWidth: REPLI_W, padding: "6px 0", cursor: "pointer" }}>
+                    <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", whiteSpace: "nowrap" }}>{g.court} ({g.cols.length})</span></th>
+                  : g.cols.map((c) => <th key={c.h} scope="col" style={{ ...th(g.fond), ...largeur(c) }}>{head(c.h, c.f)}
                   {c.f && seuilMenus[c.f]?.s && seuilMenus[c.f]?.on && (() => {
                     const { s, on, label } = seuilMenus[c.f!] as { s: SeuilAlerte; on: (code: string) => void; label: string };
-                    return (
+                    return (<>
                       <select aria-label={label} value={s.code} onChange={(e) => on(e.target.value)}
                         title={`Appliqué à tous les sites : ${s.options.find((o) => o.code === s.code)?.libelle ?? ""}`}
                         style={{ display: "block", width: "100%", marginTop: 5, fontSize: 10.5, fontWeight: 600, padding: "2px 3px", borderRadius: 5,
                           border: "1px solid #8EA9DB", background: s.code === s.defaut ? "#fff" : "#FFC000", color: "#000", cursor: "pointer" }}>
                         {s.options.map((o) => <option key={o.code} value={o.code}>{o.libelle}</option>)}
                       </select>
+                      {/* D11 : la liste simule, elle ne branche rien sur la certification */}
+                      {s.simulation && <span role="note" style={{ display: "block", marginTop: 4, fontSize: 10.5, fontWeight: 500, lineHeight: 1.3, textAlign: "left" }}>{s.simulation}</span>}
+                      </>
                     );
                   })()}</th>)}
               </Fragment>
@@ -1247,6 +1271,7 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
           })}
           {rows.length === 0 && <tr><td colSpan={nbCols} style={{ ...td, textAlign: "left", padding: 20 }}>Aucun site ne correspond aux filtres pour cette période.</td></tr>}
         </tbody>
+        {autresTot.length > 0 && <tfoot>{autresTot.map((l, k) => totRow(l, k + 1))}</tfoot>}
       </table>
     </div>
       {menu && loadValues && onColFilter && (
