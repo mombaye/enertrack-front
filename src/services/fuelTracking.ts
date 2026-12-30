@@ -2830,12 +2830,14 @@ export interface VueIndicateur {
 }
 /** A7 : sites sans GE ni cuve livrés dans le mois. `avec_stock` : ceux qui ont un stock figé, donc déjà comptés dans les livraisons. */
 export type SitesHorsGe = { sites: number; litres: number; avec_stock?: number; litres_avec_stock?: number };
+/** Sites sans conso, par motif. `titre` et `a_faire` : absents si l'API n'est pas à jour. */
+export type MotifSansConso = { motif: string; sites: number; ids?: string[]; titre?: string; a_faire?: string | null };
 export interface VueEnsembleData {
   mois: string; periode: [string, string];
   cloture: Array<{ cle: string; libelle: string; detail: string; etat: "fait" | "en_cours" | "a_venir" }>;
   indicateurs: VueIndicateur[];
   /** certifies = null sur une période d'analyse : jamais certifiée (P1-10). Un seul périmètre par période, avec ses exclusions. */
-  perimetre?: null | { sites: number; calcules: number; exclus: Array<{ motif: string; sites: number; ids?: string[] }>; hors_tableau: number; hors_tableau_note: string;
+  perimetre?: null | { sites: number; calcules: number; exclus: MotifSansConso[]; hors_tableau: number; hors_tableau_note: string;
     sites_boostes: number; chaine: number; sans_cuve: number; type: string;
     /** A1 : sites de l'écran que la chaîne de stock ne suit pas ; dits à part, jamais dans le dénominateur. */
     hors_chaine?: { sites: number; motifs: Array<{ motif: string; sites: number; ids?: string[] }> } | null;

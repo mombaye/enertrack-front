@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { attention, blocsTableau, lignesTableauDetaille, OutputFormatTable } from "../OutputFormatTable";
 import { ColumnFilterMenu } from "../ColumnFilterMenu";
 import { FicheSite, perimetreLib, SitesCompact } from "../SuivisConsoVues";
-import { Perimetre } from "../VueEnsemble";
+import { Perimetre, VueEnsemble } from "../VueEnsemble";
 import type { ConsoRow, DroitsFuel, LigneTotaux, VueEnsembleData } from "@/services/fuelTracking";
 
 const VIDE = { date: null, retenue_l: null, source: null, terrain_l: null, gardiennage_l: null, fms_l: null, motif: null };
@@ -224,6 +224,28 @@ describe("A10 : fiche site", () => {
   it("vue compacte : même mot que le tableau", () => {
     render(<SitesCompact rows={[BALOU]} total={1} onSite={vi.fn()} />);
     expect(screen.getByText("n.d. — borne estimée")).toBeTruthy();
+  });
+});
+
+describe("Vue d'ensemble Analyste : sites sans conso", () => {
+  const exclus = [
+    { motif: "conso non estimable : 0 L/j sur un site ravitaillé, relevé à faire", sites: 44, titre: "0 L/j calculé, mais le site a été ravitaillé", a_faire: "Relever la cuve", ids: ["SIM_01", "SIM_02"] },
+    { motif: "conso négative : livraison manquante ou relevé faux à corriger", sites: 1 }];
+  const pe = { sites: 799, calcules: 754, exclus, hors_tableau: 0, hors_tableau_note: "", sites_boostes: 0, chaine: 799, sans_cuve: 0, type: "MOIS" } as unknown as NonNullable<VueEnsembleData["perimetre"]>;
+  it("un motif par ligne, quoi faire et les sites ; la somme est le total", () => {
+    const { container } = render(<Perimetre p={pe} />);
+    const t = container.textContent ?? "";
+    for (const x of ["Sites sans conso : 45", "440 L/j calculé, mais le site a été ravitaillé", "À faire : Relever la cuve", "SIM_01, SIM_02 et 42 autre(s)", "conso négative : livraison manquante"]) expect(t).toContain(x);
+    expect(t).not.toContain("Non calculés :");
+  });
+  it("carte de la conso : une phrase courte, plus de liste de motifs", () => {
+    const i = { cle: "conso_variation_l", libelle: "Conso déclarée", valeur: 100203, unite: "L", sites: 754, sites_nd: 45, motif_nd: "44 site(s) : conso non estimable", definition: "", historique: [] };
+    const data = { mois: "2026-12", periode: ["2026-12-01", "2026-12-31"], cloture: [], indicateurs: [i], perimetre: pe, qualite: [], bilan: { lignes: [], note: "" },
+      certification: { sites: 799, certifies: 0, pct_certifies: 0, certifies_manuellement: 0, regle: "", non_certifies: { total: 0, ecart: 0, variation_negative: 0, garde_fou: 0 }, non_calculables: { total: 45 } } } as unknown as VueEnsembleData;
+    const { container } = render(<VueEnsemble data={data} />);
+    expect(container.textContent).toContain("754 sites calculés sur 799");
+    expect(screen.getByRole("button", { name: "45 sans conso : voir pourquoi" })).toBeTruthy();
+    expect(container.textContent).not.toContain("44 site(s) : conso non estimable");
   });
 });
 

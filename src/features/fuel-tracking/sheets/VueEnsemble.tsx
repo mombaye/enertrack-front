@@ -3,7 +3,7 @@
 // calculées sur les mêmes lignes que le tableau ; null = n.d., jamais 0.
 import { Fragment } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { VueEnsembleData, VueIndicateur } from "@/services/fuelTracking";
+import type { MotifSansConso, VueEnsembleData, VueIndicateur } from "@/services/fuelTracking";
 import { FT } from "../theme";
 import { ChaineBadge } from "./ChaineBadge";
 
@@ -21,18 +21,22 @@ const ETAT: Record<string, { color: string; lib: string }> = {
 
 const TON: Record<string, string> = { vol_probable_l: FT.red };
 
-function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
+const SANS_CONSO = "sites-sans-conso";
+
+function Indicateur({ i, onVole, p }: { i: VueIndicateur; onVole?: () => void; p?: VueEnsembleData["perimetre"] }) {
   const sub: string[] = [];
   // P1-1 : mois clôturé, le chiffre reçu par la Finance est affiché ; le calcul d'EnerTrack est dit à part, avec son nom
   if (i.origine === "cloture") sub.push("clôture reçue par la Finance");
   if (i.origine === "calcul_test") sub.push(i.calcul_test_libelle ?? "Calcul EnerTrack (test)");
   if (i.calcul_test_l != null) sub.push(`${i.calcul_test_libelle ?? "Calcul EnerTrack (test)"} : ${nf(i.calcul_test_l)}`);
   if (i.ecart_mois_precedent != null) sub.push(`${i.ecart_mois_precedent > 0 ? "+" : "−"}${nf(Math.abs(i.ecart_mois_precedent))} vs mois précédent`);
-  if (i.sites != null) sub.push(`${i.sites.toLocaleString("fr-FR")} sites`);
+  // Conso du mois : « calculés sur le parc » ; les sites sans conso ont leur tableau juste en dessous, avec le motif et quoi faire
+  const sansConso = i.cle === "conso_variation_l" && i.valeur != null && p?.exclus.length ? i.sites_nd ?? 0 : 0;
+  if (i.sites != null) sub.push(sansConso ? `${i.sites.toLocaleString("fr-FR")} sites calculés sur ${p!.sites.toLocaleString("fr-FR")}` : `${i.sites.toLocaleString("fr-FR")} sites`);
   if (i.ecart_l != null) sub.push(`écart ${nf(i.ecart_l)}`);
   if (i.precedent != null && i.ecart_mois_precedent == null) sub.push(`mois précédent ${nf(i.precedent)}`);
   // P1-11 : jamais un « n.d. » sans son motif et le nombre de sites concernés
-  if (i.motif_nd && (i.valeur == null || (i.sites_nd ?? 0) > 0)) sub.push(`${i.valeur == null ? "n.d." : `${(i.sites_nd ?? 0).toLocaleString("fr-FR")} site(s) non calculables`} · ${i.motif_nd}`);
+  if (!sansConso && i.motif_nd && (i.valeur == null || (i.sites_nd ?? 0) > 0)) sub.push(`${i.valeur == null ? "n.d." : `${(i.sites_nd ?? 0).toLocaleString("fr-FR")} site(s) non calculables`} · ${i.motif_nd}`);
   const cliquable = !!onVole && i.cle === "vol_probable_l";
   return (
     <div role={cliquable ? "button" : undefined} tabIndex={cliquable ? 0 : undefined} onClick={cliquable ? onVole : undefined}
@@ -41,6 +45,9 @@ function Indicateur({ i, onVole }: { i: VueIndicateur; onVole?: () => void }) {
       <div style={{ fontSize: 10.5, fontWeight: 800, color: FT.textSub, letterSpacing: ".04em", textTransform: "uppercase" }}>{i.libelle}<ChaineBadge chaine={i.chaine} /></div>
       <div style={{ fontSize: 24, fontWeight: 800, color: i.valeur == null ? FT.textSub : TON[i.cle] ?? FT.text, fontVariantNumeric: "tabular-nums", margin: "4px 0 2px" }}>{nf(i.valeur, i.unite)}</div>
       {sub.map((x) => <div key={x} style={{ fontSize: 11.5, color: FT.textMid }}>{x}</div>)}
+      {sansConso > 0 && <button type="button" onClick={() => document.getElementById(SANS_CONSO)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+        style={{ border: "none", background: "none", padding: 0, marginTop: 2, color: FT.blue, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textAlign: "left" }}>
+        {sansConso.toLocaleString("fr-FR")} sans conso : voir pourquoi</button>}
     </div>
   );
 }
@@ -147,19 +154,49 @@ export function EtapesCloture({ data, compact = false }: { data: VueEnsembleData
   );
 }
 
+/** Sites sans conso : une ligne par motif, ce qu'il faut faire, et la liste des sites au clic. La somme des lignes est le total. */
+function SitesSansConso({ exclus }: { exclus: MotifSansConso[] }) {
+  const total = exclus.reduce((s, x) => s + x.sites, 0);
+  return (
+    <section id={SANS_CONSO} aria-label="Sites sans conso" style={card}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <div style={titre}>Sites sans conso : {total.toLocaleString("fr-FR")}</div>
+        <span style={{ fontSize: 12, color: FT.textSub }}>n.d., jamais comptés comme 0 L</span>
+      </div>
+      <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0 }}>
+        {exclus.map((x) => (
+          <li key={x.motif} style={{ display: "flex", gap: 14, padding: "10px 0", borderTop: `1px solid ${FT.border}`, fontSize: 13, lineHeight: 1.45 }}>
+            <b style={{ minWidth: 34, textAlign: "right", fontSize: 18, lineHeight: 1.1, color: FT.navy, fontVariantNumeric: "tabular-nums" }}>{x.sites.toLocaleString("fr-FR")}</b>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, color: FT.text }}>{x.titre ?? x.motif}</div>
+              {x.a_faire && <div style={{ color: FT.textMid }}>À faire : {x.a_faire}</div>}
+              {!!x.ids?.length && <details>
+                <summary style={{ cursor: "pointer", color: FT.blue, fontSize: 12, fontWeight: 600 }}>{x.sites > 1 ? "Voir les sites" : "Voir le site"}</summary>
+                <div style={{ fontSize: 12, color: FT.textMid, marginTop: 4, overflowWrap: "anywhere" }}>{x.ids.join(", ")}{x.sites > x.ids.length ? ` et ${(x.sites - x.ids.length).toLocaleString("fr-FR")} autre(s)` : ""}</div>
+              </details>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Un seul périmètre par période, avec le détail des sites exclus (28/12/2026). */
 export function Perimetre({ p }: { p: NonNullable<VueEnsembleData["perimetre"]> }) {
   const n = (x: number) => x.toLocaleString("fr-FR");
   return (
+    <>
     <section aria-label="Périmètre de la période" style={{ ...card, fontSize: 12.5, color: FT.textMid, display: "grid", gap: 4 }}>
       <div><b style={{ color: FT.text }}>Périmètre : {n(p.sites)} sites</b>, dont {n(p.calcules)} calculés. Le même calcul sert à toute la page.</div>
-      {p.exclus.length > 0 && <div>Non calculés : {p.exclus.map((x, k) => <span key={x.motif} title={x.ids?.join(", ")}>{k > 0 ? " · " : ""}{n(x.sites)} {x.motif}{x.ids && x.sites <= 5 ? ` (${x.ids.join(", ")})` : ""}</span>)}.</div>}
       {p.hors_tableau > 0 && <div>Dont {n(p.hors_tableau)} {p.hors_tableau_note}.</div>}
       {!!p.hors_chaine?.sites && <div>À part, hors du décompte : {n(p.hors_chaine.sites)} site(s) du tableau que la chaîne de stock ne suit pas ({p.hors_chaine.motifs.map((x, k) =>
         <span key={x.motif} title={x.ids?.join(", ")}>{k > 0 ? " · " : ""}{n(x.sites)} {x.motif}{x.ids && x.sites <= 5 ? ` : ${x.ids.join(", ")}` : ""}</span>)}).</div>}
       {!!p.hors_ge?.sites && <div>Livraisons sur sites sans GE ni cuve, hors conso ESCO : {n(Math.round(p.hors_ge.litres))} L sur {n(p.hors_ge.sites)} site(s).</div>}
       {p.sites_boostes > 0 && <div>À part : {n(p.sites_boostes)} site(s) boosté(s) par GE mobile.</div>}
     </section>
+    {p.exclus.length > 0 && <SitesSansConso exclus={p.exclus} />}
+    </>
   );
 }
 
@@ -186,7 +223,7 @@ export function VueEnsemble({ data, onDrill, onCertification }: { data: VueEnsem
     <div style={{ display: "grid", gap: 14 }}>
       {/* 6 indicateurs */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
-        {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} onVole={onDrill ? () => onDrill("vole") : undefined} />)}
+        {data.indicateurs.map((i) => <Indicateur key={i.cle} i={i} p={data.perimetre} onVole={onDrill ? () => onDrill("vole") : undefined} />)}
       </div>
 
       {data.perimetre && <Perimetre p={data.perimetre} />}
