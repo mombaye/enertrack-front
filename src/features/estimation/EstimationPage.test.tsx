@@ -20,8 +20,10 @@ const dec = lot(12, 12, { status: "RUNNING", total: 1934, count_acm: 500, count_
 const nov = lot(11, 11), oct = lot(10, 10, { statut_provision: "VALIDE" }), sept = lot(9, 9, { status: "FAILED", total: 0 });
 const ligne = (batch: number) => ({ id: batch, batch, site_id: `DKR_${batch}`, site_name: "Site", source_utilisee: "ACM", conso_estimee_kwh: "100", montant_estime: "5000", etape: "1", indicateurs: [] }) as unknown as EstimationResult;
 
-const sources = { sites: 1890, nc: 20, acm: { donnees: 1565, utilises: 0, confirme: 12, theorique: 1 }, grid: { donnees: 1582, utilises: 300 }, historique: { donnees: 1800, utilises: 200 },
-  theorique: { donnees: 1487, utilises: 90 }, cible: { donnees: 1700, utilises: 100, origines: { MOIS: 1650, DERNIER_CONNU: 50 }, motifs: { SANS_LOAD: 190 } } } as apiEst.SourcesLot;
+// Chiffres d'octobre 2026 en production : 1 650 sites ont un ACM, aucun n'est estimé avec.
+const reel = { total: 2090, count_acm: 0, count_grid: 1127, count_histo: 886, count_target: 0, count_theorique: 5, count_nc: 58, count_hors_scope: 14 };
+const sources = { sites: 2076, nc: 58, acm: { donnees: 1650, utilises: 0, confirme: 12, theorique: 1 }, grid: { donnees: 1726, utilises: 1127 }, historique: { donnees: 1936, utilises: 886 },
+  theorique: { donnees: 1573, utilises: 5 }, cible: { donnees: 2019, utilises: 0, origines: { MOIS: 1969, DERNIER_CONNU: 50 }, motifs: { SANS_LOAD: 57 } } } as apiEst.SourcesLot;
 const liste = (...l: EstimationBatch[]) => vi.spyOn(apiEst, "fetchBatches").mockResolvedValue({ results: l, count: l.length });
 const rendre = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/modules/estimation"]}><div data-testid="bandeau"><OngletsFusion /></div><EstimationPage /></MemoryRouter></QueryClientProvider>);
@@ -45,17 +47,19 @@ describe("EstimationPage", () => {
     liste(nov);
     rendre();
     await screen.findByText("DKR_11");
-    const acm = within(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).getAllByRole("button")[0];
-    await waitFor(() => expect(acm.textContent?.replace(/\s/g, " ")).toBe("ACM1 20063%sites estimés avec"));
+    const acm = within(screen.getByRole("group", { name: "Sites estimés avec chaque source, novembre 2026" })).getAllByRole("button")[0];
+    await waitFor(() => expect(acm.textContent?.replace(/\s/g, " ")).toBe("ACM1 200sites estimés63 %Donnée disponible : n.d."));
   });
 
   it("s'ouvre sur le dernier mois terminé : indicateurs et tableau, sans clic", async () => {
-    liste(dec, nov, oct);
+    liste(dec, lot(11, 11, reel), oct);
     rendre();
     expect(await screen.findByText("DKR_11")).toBeInTheDocument();
-    const kpis = within(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).getAllByRole("button");
-    await waitFor(() => expect(kpis.map(k => k.textContent?.replace(/\s/g, " "))).toEqual(["ACM1 56583%sert à estimer 1 200 sites", "Grid1 58284%sert à estimer 300 sites", "Historique1 80095%sert à estimer 200 sites",
-      "Cible1 70090%sert à estimer 100 sites", "Théorique1 48779%sert à estimer 90 sites", "NC201%à estimer à la main"]));
+    const kpis = within(screen.getByRole("group", { name: "Sites estimés avec chaque source, novembre 2026" })).getAllByRole("button");
+    // Le grand chiffre est le nombre de sites estimés avec la source, jamais le nombre de sites qui ont la donnée.
+    await waitFor(() => expect(kpis.map(k => k.textContent?.replace(/\s/g, " "))).toEqual(["ACM0site estimé0 %Donnée disponible : 1 650 sites, sert de contrôle", "Grid1 127sites estimés54 %Donnée disponible : 1 726 sites",
+      "Historique886sites estimés43 %Donnée disponible : 1 936 sites", "Cible0site estimé0 %Donnée disponible : 2 019 sites, sert en dernier recours", "Théorique5sites estimés< 1 %Donnée disponible : 1 573 sites", "NC58à estimer à la main3 %Aucune source utilisable"]));
+    expect(screen.getByText("Sites estimés avec chaque source").parentElement?.textContent?.replace(/\s/g, " ")).toBe("Sites estimés avec chaque source : 2 076 sites au total");
     // Mois, lancement et imports sont dans le bandeau bleu, pas dans la page.
     const bandeau = within(screen.getByTestId("bandeau"));
     for (const nom of ["Novembre 2026", "Lancer estimation", "Importer"]) expect(bandeau.getByRole("button", { name: nom })).toBeInTheDocument();
@@ -90,7 +94,7 @@ describe("EstimationPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contrôle a posteriori" }));
     expect(screen.getByRole("button", { name: "Contrôle a posteriori" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByText("DKR_11")).toBeNull();
-    expect(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Sites estimés avec chaque source, novembre 2026" })).toBeInTheDocument();
   });
 
   it("change de mois depuis la fenêtre", async () => {

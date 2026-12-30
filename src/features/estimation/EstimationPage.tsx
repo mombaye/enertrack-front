@@ -18,7 +18,7 @@ import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/Detail
 import NouveauCalculTab from "@/features/estimation/NouveauCalculTab";
 import MethodeCalculTab from "@/features/estimation/MethodeCalculTab";
 import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
-import { donneesSource, explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
+import { disponibiliteSource, explicationSourceLot, perimetreLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import {
   ChoisirMoisDialog, LancerEstimationDialog, ProgressBar, StatusBadge, dernierLot, enCours, libelleLot, majuscule, nbTraites,
@@ -565,6 +565,9 @@ const PARTIES = [
 ] as const;
 type EstimationTab = typeof PARTIES[number][0];
 
+/** Part en % entier ; « < 1 % » plutôt que 0 % quand il y a au moins un site. */
+const partSites = (n: number, total: number) => (n > 0 && n / total < 0.01 ? "< 1 %" : `${Math.round(n / total * 100)} %`);
+
 export default function EstimationPage() {
   const qc = useQueryClient();
 
@@ -780,7 +783,7 @@ export default function EstimationPage() {
     fontFamily: "inherit", outline: "none",
   };
 
-  // ── Résumé du batch sélectionné : sites qui ont chaque donnée, et sites estimés avec
+  // ── Résumé du batch sélectionné : sites estimés avec chaque source (en grand), et sites qui ont la donnée (en petit)
   const sourcesQ = useQuery({
     queryKey: ["estimation-sources", selectedBatch?.id, selectedBatch?.finished_at],
     queryFn: () => fetchSourcesLot(selectedBatch!.id),
@@ -788,14 +791,15 @@ export default function EstimationPage() {
     staleTime: 5 * 60 * 1000,
   });
   const sources = selectedBatch?.status === "DONE" ? sourcesQ.data : undefined;
-  const batchKpis = useMemo((): { label: SourceLot; estimes: number; value: number | null; base: number; color: string }[] | null => {
+  const batchKpis = useMemo((): { label: SourceLot; estimes: number; color: string }[] | null => {
     if (!selectedBatch || !selectedBatch.total) return null;
     const b = selectedBatch;
     return ([
       ["ACM", b.count_acm, "#059669"], ["Grid", b.count_grid, "#0891b2"], ["Historique", b.count_histo, "#7c3aed"],
       ["Cible", b.count_target ?? 0, "#1e3a8a"], ["Théorique", b.count_theorique ?? 0, "#d97706"], ["NC", b.count_nc, "#dc2626"],
-    ] as const).map(([label, estimes, color]) => ({ label, estimes, color, value: sources ? donneesSource(label, sources) : estimes, base: sources?.sites || b.total }));
-  }, [selectedBatch, sources]);
+    ] as const).map(([label, estimes, color]) => ({ label, estimes, color }));
+  }, [selectedBatch]);
+  const aEstimer = selectedBatch ? perimetreLot(selectedBatch) : 0;
 
   const montantTotal = useMemo(() =>
     results.reduce((a, r) => a + (Number(r.montant_estime) || 0), 0),
@@ -882,7 +886,12 @@ export default function EstimationPage() {
               <>
                 {/* KPI cards source breakdown */}
                 {batchKpis && (
-                  <GrilleKpi surUneLigne label={`Sites par source de données, ${libelleLot(selectedBatch)}`}>
+                  <div>
+                  <div style={{ fontSize: 12.5, color: "#475569", margin: "0 2px 8px" }}>
+                    <strong style={{ color: "#0f172a" }}>Sites estimés avec chaque source</strong>
+                    {batchKpis.reduce((t, k) => t + k.estimes, 0) === aEstimer && ` : ${aEstimer.toLocaleString("fr-FR")} sites au total`}
+                  </div>
+                  <GrilleKpi surUneLigne label={`Sites estimés avec chaque source, ${libelleLot(selectedBatch)}`}>
                     {batchKpis.map(k => (
                       <CarteCliquable key={k.label} e={() => explicationSourceLot(k.label, selectedBatch, k.estimes, sources)} style={{
                         background: "white", borderRadius: 10, padding: "11px 14px",
@@ -892,19 +901,21 @@ export default function EstimationPage() {
                         <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
                           {k.label}
                         </div>
-                        <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
-                          {sourcesQ.isLoading ? "…" : k.value === null ? "n.d." : k.value.toLocaleString("fr-FR")}
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 }}>
+                          <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>{k.estimes.toLocaleString("fr-FR")}</span>
+                          <span style={{ fontSize: 11.5, fontWeight: 600, color: "#475569" }}>{k.label === "NC" ? "à estimer à la main" : k.estimes > 1 ? "sites estimés" : "site estimé"}</span>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-                          <ProgressBar done={sourcesQ.isLoading ? 0 : k.value ?? 0} total={k.base} color={k.color} />
-                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{sourcesQ.isLoading || k.value === null ? "" : `${(k.value / k.base * 100).toFixed(0)}%`}</span>
+                          <ProgressBar done={k.estimes} total={aEstimer} color={k.color} />
+                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{aEstimer > 0 ? partSites(k.estimes, aEstimer) : ""}</span>
                         </div>
                         <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 5 }}>
-                          {k.label === "NC" ? "à estimer à la main" : sources ? `sert à estimer ${k.estimes.toLocaleString("fr-FR")} site${k.estimes > 1 ? "s" : ""}` : sourcesQ.isLoading ? "" : "sites estimés avec"}
+                          {k.label === "NC" ? "Aucune source utilisable" : sources ? disponibiliteSource(k.label, k.estimes, sources) : sourcesQ.isLoading ? "Donnée disponible : …" : sourcesQ.isError ? "Donnée disponible : n.d." : ""}
                         </div>
                       </CarteCliquable>
                     ))}
                   </GrilleKpi>
+                  </div>
                 )}
 
                 {selectedBatch.status === "FAILED" && (

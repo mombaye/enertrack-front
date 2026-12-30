@@ -47,33 +47,42 @@ export function explicationLot(cle: CleLot, batch: EstimationBatch, s: StatsLot,
   }
 }
 
-/** Cartes du haut : sites qui ont chaque donnée, et sites estimés avec. */
+/** Cartes du haut : sites estimés avec chaque source (bref), et ce que veut dire « avoir la donnée » (donnee). */
 const SOURCES_LOT = {
-  ACM: { cle: "acm", titre: "ACM (compteur AC)", bref: "Sites dont le compteur AC a au moins 20 jours de mesure ce mois.", etapes: [],
-    calcul: "Le calcul en vigueur ne prend pas l'ACM directement : il confirme la mesure Grid d'un site sans facture, ou alimente le calcul théorique. C'est pourquoi il sert à estimer très peu de sites. L'onglet « Nouveau calcul » l'utilise directement.", source: "Snowflake, compteur AC (AC_METER)." },
-  Grid: { cle: "grid", titre: "Mesure Grid", bref: "Sites dont le compteur Grid a au moins 20 jours de mesure ce mois.", etapes: ["1", "3"],
+  ACM: { cle: "acm", titre: "ACM (compteur AC)", bref: "Sites estimés directement avec le compteur AC.", donnee: "au moins 20 jours de mesure du compteur AC ce mois", sinon: "sert de contrôle", etapes: [],
+    calcul: "Le calcul en vigueur ne prend pas l'ACM directement : il confirme la mesure Grid d'un site sans facture, ou alimente le calcul théorique. C'est pourquoi beaucoup de sites ont un ACM, mais presque aucun n'est estimé avec. L'onglet « Nouveau calcul » l'utilise directement.", source: "Snowflake, compteur AC (AC_METER)." },
+  Grid: { cle: "grid", titre: "Mesure Grid", bref: "Sites estimés avec la mesure du compteur Grid.", donnee: "au moins 20 jours de mesure du compteur Grid ce mois", sinon: "", etapes: ["1", "3"],
     calcul: "Conso = mesure du mois × K. Elle est retenue si elle est à 20 % au plus des factures passées. Sans facture passée, l'ACM doit la confirmer à 10 % près.", source: FMS },
-  Historique: { cle: "historique", titre: "Historique Senelec", bref: "Sites qui ont au moins une facture Senelec passée.", etapes: ["2a", "2b"],
+  Historique: { cle: "historique", titre: "Historique Senelec", bref: "Sites estimés avec leurs factures Senelec passées.", donnee: "au moins une facture Senelec passée", sinon: "", etapes: ["2a", "2b"],
     calcul: "Conso moyenne par jour des 3 dernières factures non nulles × jours du mois × S saison. Utilisé quand la mesure manque ou s'éloigne trop des factures.", source: "Factures Senelec importées dans EnerTrack." },
-  Cible: { cle: "cible", titre: "Cible Aktivco", bref: "Sites qui ont une cible de consommation au catalogue. C'est la même cible que dans Suivi Conso.", etapes: [],
+  Cible: { cle: "cible", titre: "Cible Aktivco", bref: "Sites estimés avec leur cible de consommation, faute de mieux.", donnee: "une cible au catalogue, la même que dans Suivi Conso", sinon: "sert en dernier recours", etapes: [],
     calcul: "Cible par jour du catalogue (typologie, Indoor ou Outdoor, load du site) × jours du mois. Elle sert à estimer un site en dernier recours, sans mesure fiable, ni facture passée, ni puissance connue.", source: "Catalogue « Redevance et Cible Aktivco » et loads des sites importés dans EnerTrack." },
-  "Théorique": { cle: "theorique", titre: "Calcul théorique", bref: "Sites dont la consommation peut être calculée avec l'ACM ou leur puissance.", etapes: [],
+  "Théorique": { cle: "theorique", titre: "Calcul théorique", bref: "Sites estimés à partir de leur puissance.", donnee: "une puissance connue ou un ACM", sinon: "", etapes: [],
     calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. Utilisé quand il n'y a ni mesure fiable ni facture passée.", source: SOURCE_LOADS },
-  NC: { cle: "nc", titre: "Non calculables", bref: "Sites sans aucune source utilisable : à estimer à la main.", etapes: [],
+  NC: { cle: "nc", titre: "Non calculables", bref: "Sites sans aucune source utilisable : à estimer à la main.", donnee: "", sinon: "", etapes: [],
     calcul: "Aucune source (ni mesure, ni facture passée, ni puissance, ni cible), ou un blocage comme un contrat Senelec absent. Ces sites n'ont pas de consommation estimée : ils ne valent pas 0.", source: "Rapport du lot d'estimation." },
-} satisfies Record<string, { cle: keyof SourcesLot; titre: string; bref: string; etapes: string[]; calcul: string; source: string }>;
+} satisfies Record<string, { cle: keyof SourcesLot; titre: string; bref: string; donnee: string; sinon: string; etapes: string[]; calcul: string; source: string }>;
 export type SourceLot = keyof typeof SOURCES_LOT;
 
 const ORIGINE_LOAD: Record<string, string> = { MOIS: "Avec le load du mois", REFERENTIEL: "Avec le load du référentiel", MESURE: "Avec le load mesuré du mois", DERNIER_CONNU: "Avec le dernier load connu", FACTURE: "Avec la puissance facturée" };
 const SANS_CIBLE: Record<string, string> = { SANS_LOAD: "Sans cible : aucun load sur 12 mois", SANS_TYPOLOGIE: "Sans cible : typologie absente", SANS_CONFIGURATION: "Sans cible : Indoor ou Outdoor absent",
   HORS_CATALOGUE: "Sans cible : absent du catalogue" };
 
-/** Chiffre d'une carte : sites qui ont la donnée, null si elle n'a pas été enregistrée. Sans la réponse du serveur, seuls les sites estimés avec sont connus. */
+/** Sites à estimer : le lot sans les sites hors périmètre. Chaque site est estimé avec une seule source. */
+export const perimetreLot = (b: EstimationBatch) => b.total - (b.count_hors_scope ?? 0);
+
+/** Sites qui ont la donnée ; null si le mois a été estimé avec un ancien calcul, qui ne l'enregistrait pas. */
 export const donneesSource = (cle: SourceLot, d: SourcesLot) => { const s = d[SOURCES_LOT[cle].cle]; return typeof s === "number" ? s : s.donnees; };
 
+/** Petite ligne d'une carte. Une source qui n'a servi à estimer aucun site dit à quoi elle sert. */
+export function disponibiliteSource(cle: SourceLot, estimes: number, d: SourcesLot): string {
+  const nb = donneesSource(cle, d), role = estimes === 0 ? SOURCES_LOT[cle].sinon : "";
+  return nb === null ? "Donnée disponible : n.d." : `Donnée disponible : ${nf0.format(nb)} site${nb > 1 ? "s" : ""}${role ? `, ${role}` : ""}`;
+}
+
 export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, estimes: number, d?: SourcesLot): Explication {
-  const { titre, bref, etapes, calcul, source } = SOURCES_LOT[cle], n = (v: number) => nf0.format(v);
-  const avecDonnees = !!d && cle !== "NC", nb = d ? donneesSource(cle, d) : estimes, base = d?.sites || batch.total;
+  const { titre, bref, donnee, etapes, calcul, source } = SOURCES_LOT[cle], n = (v: number) => nf0.format(v);
+  const avecDonnees = !!d && cle !== "NC", nb = avecDonnees ? donneesSource(cle, d) : null, base = perimetreLot(batch);
   const parEtape: LigneCalcul[] = batch.repartition_etapes ? etapes.map((k) => ({ label: `Étape ${k}`, valeur: n(batch.repartition_etapes?.[k] ?? 0), note: ETAPE[k]?.regle })) : [];
   // Le rapport compte aussi, par motif, les sites avec une conso mais sans montant : détail montré seulement s'il correspond à la carte.
   const parMotif = Object.entries((cle === "NC" && batch.rapport?.nc_par_motif) || {}), somme = parMotif.reduce((t, [, v]) => t + v, 0);
@@ -81,9 +90,9 @@ export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, est
   const detail: LigneCalcul[] = !d ? [] : cle === "ACM" ? [{ label: "Mesure Grid confirmée par l'ACM", valeur: n(d.acm.confirme) }, { label: "Calcul théorique fait avec l'ACM", valeur: n(d.acm.theorique) }]
     : cle === "Cible" ? [...Object.entries(d.cible.origines).map(([k, v]) => ({ label: ORIGINE_LOAD[k] ?? k, valeur: n(v), note: loadProvisoire(k) ? "load du mois pas importé : cible montrée, pas utilisée pour estimer" : undefined })),
       ...Object.entries(d.cible.motifs).map(([k, v]) => ({ label: SANS_CIBLE[k] ?? k, valeur: n(v) }))] : [];
-  return { titre, bref: d || cle === "NC" ? bref : "Sites estimés avec cette source.", calcul, source, contexte: batch.label, valeur: nb === null ? "n.d." : `${n(nb)} sites`,
-    lignes: [...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: nb === null ? "n.d." : n(nb), fort: true, note: nb === null ? "mois estimé avec un ancien calcul, qui ne l'enregistrait pas" : undefined }, { label: "Dont estimés avec cette donnée", valeur: n(estimes) }] : []),
-      ...parEtape, ...motifs, ...detail, ...(avecDonnees || nb === null ? [] : [{ label: "Sites de cette carte", valeur: n(nb), fort: true }]),
-      { label: d ? "Sites du périmètre" : "Sites du lot", valeur: n(base) }, ...(nb === null ? [] : [{ label: d ? "Part du périmètre" : "Part du lot", valeur: `${dec((nb / base) * 100, 1)} %`, note: `${n(nb)} ÷ ${n(base)}` }])],
-    lecture: avecDonnees ? "Un site a souvent plusieurs données à la fois : les cartes ne s'additionnent donc pas." : undefined };
+  return { titre, bref, calcul, source, contexte: batch.label, valeur: `${n(estimes)} site${estimes > 1 ? "s" : ""}`,
+    lignes: [...parEtape, ...motifs, { label: cle === "NC" ? "Sites à estimer à la main" : "Sites estimés avec cette source", valeur: n(estimes), fort: true },
+      { label: "Sites du périmètre", valeur: n(base) }, ...(base > 0 ? [{ label: "Part du périmètre", valeur: `${dec((estimes / base) * 100, 1)} %`, note: `${n(estimes)} ÷ ${n(base)}` }] : []),
+      ...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: nb === null ? "n.d." : n(nb), fort: true, note: nb === null ? "mois estimé avec un ancien calcul, qui ne l'enregistrait pas" : donnee }] : []), ...detail],
+    lecture: avecDonnees ? "Chaque site est estimé avec une seule source : les cartes s'additionnent. Mais un site peut avoir plusieurs données à la fois, donc « Sites qui ont la donnée » ne s'additionne pas." : undefined };
 }
