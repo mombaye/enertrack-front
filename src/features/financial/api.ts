@@ -472,6 +472,8 @@ export interface LigneEcart {
 export interface EcartsRedevance {
   periode: string; date_facture: string | null; fichier: string | null; sites_compares: number; sites_en_ecart: number;
   redevance_enertrack: string; redevance_facturee: string; ecart_plus: string; ecart_moins: string;
+  /** Facture plus récente en vigueur dans Configuration, dont la partie Grid n'est pas lue ; copie : le fichier est encore sur le serveur. */
+  non_lu?: { fichier: string; date_facture: string; copie: boolean } | null;
   causes: Partial<Record<CauseEcart, { sites: number; ecart: string }>>; loads: Partial<Record<string, number>>; lignes: LigneEcart[];
 }
 export const fetchEcartsRedevance = async (year: number, month: number): Promise<EcartsRedevance> =>

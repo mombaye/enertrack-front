@@ -96,7 +96,7 @@ export function TargetsFuelGridCard() {
           </button>
         </div>
         {send.isError && <div role="alert" style={{ color: FT.red, fontSize: 13 }}>{errorText(send.error)}</div>}
-        {last && (
+        {last?.summary?.archive_remise === true ? <div role="status" style={{ fontSize: 13, color: FT.green }}>{last.status_message}</div> : last && (
           <div role="status" style={{ fontSize: 13, color: IMPORT_STATUS[last.status]?.color ?? FT.text }}>
             {IMPORT_STATUS[last.status]?.label ?? last.status} : {last.rows_total} site(s) lu(s).
             {last.status_message ? ` ${last.status_message}` : ""}

@@ -178,7 +178,7 @@ export function explicationCellule(cle: CleCellule, r: ConsoRow, bo: AnalyseBo =
       detail: s ? <DetailEstimation r={r} /> : undefined, source: SOURCE_ESTIMATION }; }
     case "typologie": return { titre: "Typologie et load", contexte, valeur: r.typology ? `${r.typology}${r.load_w ? ` · ${fmtInt(r.load_w)} W` : ""}` : "—", bref: "Type de site et puissance consommée, utilisés pour trouver la target.",
       motif: absent(r.typology, "Pas d'évaluation financière pour ce site ce mois."),
-      calcul: "Typologie de facturation du site ; à défaut la typologie installée, puis la typologie commandée. Load du mois importé ; à défaut le load d'analyse du site ; à défaut le load mesuré du mois (données du Fuel, arrondi aux 500 W au-dessus) ; à défaut le dernier load connu, 12 mois au plus ; à défaut la puissance facturée par Aktivco.",
+      calcul: "Typologie de facturation du site ; à défaut la typologie installée, puis la typologie commandée. Load du mois importé ; à défaut le load d'analyse du site ; à défaut le dernier load connu, 12 mois au plus ; à défaut le load mesuré du mois (données du Fuel, arrondi aux 500 W au-dessus) ; à défaut la puissance facturée par Aktivco.",
       lecture: ensemble(loadRepris, horsCatalogue), source: "Référentiel des sites et fichier des loads mensuels, repris dans l'évaluation financière du mois." };
     case "target": return { titre: "Conso target", contexte, valeur: fmtKwh(target), bref: "Consommation maximale prévue pour ce site sur le mois.",
       motif: absent(target, !r.typology ? "Pas d'évaluation financière pour ce site ce mois." : !r.load_w ? "Aucun load connu pour ce site sur les 12 derniers mois." : "Aucune règle du catalogue pour la typologie, la configuration et le load de ce site."),
@@ -218,7 +218,7 @@ export function explicationKpi(cle: CleKpi, c: ContexteKpi): Explication {
   const vide = (v: number | null, motif: string) => (pret && v === null ? { motif } : {});
   const avec = (v: (r: ConsoRow) => number | null) => rows.filter((r) => v(r) !== null);
   const nbAnciens = avec((r) => (loadProvisoire(r.load_origine) ? maybeNum(r.conso_target) : null)).length;
-  const anciensLoads: LigneCalcul[] = nbAnciens ? [{ label: "Dont target avec un load provisoire", valeur: fmtInt(nbAnciens), note: "load du mois pas encore importé : load mesuré ou dernier load connu" }] : [];
+  const anciensLoads: LigneCalcul[] = nbAnciens ? [{ label: "Dont target avec un load provisoire", valeur: fmtInt(nbAnciens), note: "load du mois pas encore importé : dernier load connu ou load mesuré" }] : [];
   const statuts = rows.map((r) => getTargetStatus(r)), compares = statuts.filter((s) => s.gapPct !== null);
 
   switch (cle) {
@@ -269,6 +269,6 @@ export function explicationSynthese(cle: CleSynthese, d: ConsoSynthese, valeur: 
       lignes: [{ label: "Sites évalués", valeur: nb(k.evalues_target) }, { label: "Au-dessus de la target", valeur: nb(k.au_dessus) }, { label: "En dessous de la target", valeur: k.hors_target == null ? "n.d." : nb(k.hors_target - k.au_dessus) }, { label: "Hors target", valeur, fort: true }],
       lecture: `Règle différente du statut « Target NOK » du tableau, qui compte tout dépassement, même de 1 %, et jamais les sites en dessous.`, source: `Factures Senelec et target du catalogue. ${SOURCE_TARGET}` };
     case "sans_target": return { ...base, titre: "Sans target", bref: "Sites du mois pour lesquels aucune target n'est connue.", calcul: "Sites sans évaluation financière ce mois, ou sans règle du catalogue pour leur typologie, leur configuration et leur load.",
-      lignes: [sites, ...(k.target_load_repris ? [{ label: "Target avec un load provisoire", valeur: nb(k.target_load_repris), note: "load du mois pas encore importé : load mesuré ou dernier load connu" }] : []), { label: "Sans target", valeur, fort: true }], source: SOURCE_TARGET };
+      lignes: [sites, ...(k.target_load_repris ? [{ label: "Target avec un load provisoire", valeur: nb(k.target_load_repris), note: "load du mois pas encore importé : dernier load connu ou load mesuré" }] : []), { label: "Sans target", valeur, fort: true }], source: SOURCE_TARGET };
   }
 }

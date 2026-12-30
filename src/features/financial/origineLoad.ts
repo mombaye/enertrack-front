@@ -16,7 +16,7 @@ export function mentionLoad(origine?: string | null, mois?: string | null): stri
 /** Explication complète ; undefined si le load est confirmé. */
 export function phraseLoad(origine?: string | null, mois?: string | null): string | undefined {
   if (!loadProvisoire(origine)) return undefined;
-  const regle = origine === "MESURE" ? "le load mesuré sur le site pendant le mois (données du Fuel), arrondi aux 500 W au-dessus"
+  const regle = origine === "MESURE" ? "le load mesuré sur le site pendant le mois (données du Fuel), arrondi aux 500 W au-dessus, faute de load importé sur 12 mois"
     : origine === "DERNIER_CONNU" ? `le dernier load importé${mois ? ` (${court(mois)})` : ""}` : `la puissance de la facture Aktivco${mois ? ` (${court(mois)})` : ""}, faute de load importé ou mesuré`;
   return `Le load de ce mois n'est pas encore importé : le calcul utilise ${regle}. La valeur sera mise à jour avec le load du mois.`;
 }

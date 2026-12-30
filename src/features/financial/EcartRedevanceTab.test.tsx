@@ -67,6 +67,19 @@ describe("Écart de redevance par site", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("n'ont pas pu être lus");
   });
 
+  it("dit de renvoyer le fichier déjà dans Configuration quand sa copie a disparu", async () => {
+    const lire = vi.spyOn(apiFin, "fetchEcartsRedevance").mockResolvedValue({ ...d, date_facture: null, lignes: [], non_lu: { fichier: "Fuel & Grid Targets.xlsx", date_facture: "2026-10-01", copie: false } });
+    const { unmount } = rendre();
+    expect((await screen.findByText(/copie du fichier n'est plus sur le serveur/)).closest("[role=status]")).toHaveTextContent("Le fichier « Fuel & Grid Targets.xlsx » (facture du 01/10/2026) est bien dans Configuration");
+    expect(screen.getByRole("link", { name: "Configuration" })).toHaveAttribute("href", "/modules/suivi-carburant/configuration");
+    expect(screen.queryByText(/aucune facture Aktivco/)).toBeNull();
+    unmount();
+    lire.mockResolvedValue({ ...d, non_lu: { fichier: "b.xlsx", date_facture: "2026-11-01", copie: true } });
+    rendre();
+    expect(await screen.findByText(/Elle le sera cette nuit/)).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();                       // la facture précédente reste affichée
+  });
+
   it("ne signale l'origine que d'un load provisoire", () => {
     expect([mentionLoad("MOIS", "2026-11"), mentionLoad("REFERENTIEL"), mentionLoad(null), phraseLoad("MOIS")]).toEqual([null, null, null, undefined]);
     expect([mentionLoad("MESURE", "2026-11"), mentionLoad("DERNIER_CONNU", "2026-08"), mentionLoad("FACTURE", "2026-10")]).toEqual(["load mesuré", "load : août 2026", "puissance facturée"]);

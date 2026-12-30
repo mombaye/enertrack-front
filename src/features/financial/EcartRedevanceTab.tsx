@@ -94,7 +94,7 @@ function Contenu({ d, periode }: { d: EcartsRedevance; periode: string }) {
         <CarteKpi label="Sites en écart" valeur={nf.format(d.sites_en_ecart)} sous={`sur ${nf.format(d.sites_compares)} comparés`} onExpliquer={() => expliquer?.(parCause)} />
       </GrilleKpi>
       {provisoires > 0 && <div role="note" style={{ fontSize: 12.5, color: FT.textMid, background: "#FEF9EC", border: "1px solid #F5E3B3", borderRadius: 10, padding: "9px 14px" }}>
-        {nf.format(provisoires)} sites n'ont pas encore de load importé pour ce mois : leur redevance est provisoire ({[[d.loads.MESURE, "load mesuré"], [d.loads.DERNIER_CONNU, "dernier load connu"], [d.loads.FACTURE, "puissance facturée"]].filter(([n]) => n).map(([n, t]) => `${t} ${nf.format(Number(n))}`).join(", ")}).</div>}
+        {nf.format(provisoires)} sites n'ont pas encore de load importé pour ce mois : leur redevance est provisoire ({[[d.loads.DERNIER_CONNU, "dernier load connu"], [d.loads.MESURE, "load mesuré"], [d.loads.FACTURE, "puissance facturée"]].filter(([n]) => n).map(([n, t]) => `${t} ${nf.format(Number(n))}`).join(", ")}).</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <div style={{ position: "relative", flex: "1 1 200px", maxWidth: 280 }}>
           <Search size={14} aria-hidden style={{ position: "absolute", left: 11, top: 11, color: FT.textSub }} />
@@ -140,6 +140,18 @@ function Contenu({ d, periode }: { d: EcartsRedevance; periode: string }) {
   );
 }
 
+/** Facture en vigueur dans Configuration dont la redevance Grid n'est pas encore lue : quoi faire. */
+function FactureNonLue({ n }: { n: NonNullable<EcartsRedevance["non_lu"]> }) {
+  return (
+    <div role="status" style={{ fontSize: 13, lineHeight: 1.55, color: FT.text, background: "#FEF9EC", border: "1px solid #F5E3B3", borderRadius: 10, padding: "12px 14px", marginBottom: 14 }}>
+      Le fichier « {n.fichier} » (facture du {jj(n.date_facture)}) est bien dans Configuration, mais sa redevance Grid n'est pas encore lue.{" "}
+      {n.copie ? "Elle le sera cette nuit."
+        : <>L'import n'avait gardé que la partie Fuel, et la copie du fichier n'est plus sur le serveur. Renvoyez-le une fois dans{" "}
+          <a href="/modules/suivi-carburant/configuration" style={{ color: "#1A56C4", fontWeight: 700 }}>Configuration</a>, carte « Targets Fuel &amp; Grid » : les targets fuel ne changent pas.</>}
+    </div>
+  );
+}
+
 export default function EcartRedevanceTab({ annee, mois }: { annee: number; mois: number }) {
   const q = useQuery({ queryKey: ["ecarts-redevance", annee, mois], queryFn: () => fetchEcartsRedevance(annee, mois) });
   const periode = `${nomMois(mois)} ${annee}`;
@@ -149,8 +161,8 @@ export default function EcartRedevanceTab({ annee, mois }: { annee: number; mois
       <h2 style={{ margin: "0 0 2px", fontSize: 16, fontWeight: 800, color: FT.navy }}>Écart de redevance par site · {periode}</h2>
       <p style={{ margin: "0 0 14px", fontSize: 12.5, color: FT.textMid }}>Redevance calculée par EnerTrack, comparée à celle qu'Aktivco facture. Dernier mois de la période choisie.</p>
       {q.isLoading ? message("Lecture des redevances…", "status") : q.isError || !q.data ? message("Les écarts de redevance n'ont pas pu être lus.", "alert")
-        : !q.data.date_facture ? message("Non disponible : aucune facture Aktivco à cette date dans les fichiers importés côté Fuel.", "status")
-          : <ExplicationProvider><Contenu key={q.data.periode} d={q.data} periode={periode} /></ExplicationProvider>}
+        : <>{q.data.non_lu && <FactureNonLue n={q.data.non_lu} />}{!q.data.date_facture ? (q.data.non_lu ? null : message("Non disponible : aucune facture Aktivco à cette date dans les fichiers importés côté Fuel.", "status"))
+          : <ExplicationProvider><Contenu key={q.data.periode} d={q.data} periode={periode} /></ExplicationProvider>}</>}
     </section>
   );
 }
