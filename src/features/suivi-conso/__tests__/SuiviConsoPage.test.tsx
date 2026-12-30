@@ -171,6 +171,28 @@ describe("Conso & estimation", () => {
     expect(txt(await ouvrir(8))).toContain("950 ÷ 1 000 − 1-5,0%");                              // écart mesuré / facturé
   });
 
+  it("signale le mois Grid ramené, l'index ACM revenu en arrière et le load repris d'un ancien mois", async () => {
+    etat.grid = "930";
+    etat.reseau = { nb_jours: 31, fms_grid_ramene: true, fms_grid_jours: 25, fms_acm_motif: "Index du compteur revenu en arrière 2 fois dans le mois.", load_repris_de: "2026-10" };
+    monter();
+    const cellule = async (texte: RegExp | string) => { fireEvent.click((await screen.findAllByText(texte))[0]); return screen.findByRole("dialog"); };
+    const fermer = () => fireEvent.keyDown(document, { key: "Escape" });
+    let f = await cellule(/25 j ramenés au mois/);
+    expect(f.textContent).toMatch(/25 sur 31/);
+    expect(f.textContent).toMatch(/750 kWh/);                                    // 930 × 25 ÷ 31
+    expect(f.textContent).toMatch(/750 ÷ 25 j × 31 j/);
+    fermer();
+    const nd = screen.getByTitle("Index du compteur revenu en arrière 2 fois dans le mois.");
+    expect(nd.textContent).toBe("n.d.");
+    fireEvent.click(nd);
+    f = await screen.findByRole("dialog");
+    expect(f.textContent).toContain("Index du compteur revenu en arrière 2 fois dans le mois.");
+    fermer();
+    f = await cellule("load : Oct 2026");
+    expect(f.textContent).toContain("Le load de ce mois n'est pas encore importé");
+    expect(f.textContent).toContain("1 200 W, load : Oct 2026".replace("1 200", (1200).toLocaleString("fr-FR")));
+  });
+
   it("la conso facturée montre la part de chaque facture, sans les annulées", async () => {
     monter();
     const f = await ouvrir(4);

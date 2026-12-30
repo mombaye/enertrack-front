@@ -160,7 +160,7 @@ export interface ConsoSynthese {
   lots: { periode: string; statut: "PENDING" | "RUNNING" | "DONE" | "FAILED" | null; libelle: string; total: number | null; non_calculables: number | null; termine_le: string | null }[];
   kpis: null | {
     nb_sites: number; facturee_kwh: number | null; nb_facturee: number; efms_kwh: number | null; nb_efms: number; solaire_kwh: number | null; nb_solaire: number;
-    solaire_cible_kwh: number | null; hors_target: number | null; au_dessus: number; evalues_target: number; sans_target: number; sans_target_pct: number | null;
+    solaire_cible_kwh: number | null; hors_target: number | null; au_dessus: number; evalues_target: number; sans_target: number; sans_target_pct: number | null; target_load_repris?: number;
   };
   exceptions: ExceptionConso[]; nb_exceptions: number;
 }

@@ -23,6 +23,11 @@ export type ConsoRow = {
   fms_grid_src: string | null;
   fms_acm_kwh: string | null;
   fms_acm_src: string | null;
+  /** Jours mesurés du Grid, et valeur ramenée au mois entier parce que des jours manquent. */
+  fms_grid_jours?: number | null;
+  fms_grid_ramene?: boolean;
+  /** Pourquoi l'ACM est « n.d. » (index du compteur revenu en arrière). */
+  fms_acm_motif?: string | null;
 
   solar_kwh: string | null;
   solar_target: string | null;
@@ -50,8 +55,12 @@ export type ConsoRow = {
   typology: string | null;
   load_w: number | null;
   hors_catalogue?: boolean;
+  /** « 2026-10 » : load du mois absent, target calculée avec le load de ce mois-là. */
+  load_repris_de?: string | null;
 };
 
+/** « 2026-10 » → « Oct 2026 ». */
+export const fmtMois = (p: string) => fmtPeriod(Number(p.slice(0, 4)), Number(p.slice(5, 7)));
 export const fmtPeriod = (y: number, m: number) => `${MONTHS_FR[m - 1]} ${y}`;
 
 export const maybeNum = (v: string | number | null | undefined): number | null => {

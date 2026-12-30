@@ -56,7 +56,7 @@ import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 import { ActionsBandeau } from "@/components/ActionsBandeau";
 import { useSyncFreshness } from "@/components/SyncFreshnessBanner";
 import { ExplicationProvider, useExpliquer, type Explication } from "@/components/Explication";
-import { MONTHS_FR, deltaPct, fmtDuree, fmtInt, fmtKwh, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow } from "./calculs";
+import { MONTHS_FR, deltaPct, fmtDuree, fmtInt, fmtKwh, fmtMois, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow } from "./calculs";
 import { explicationCellule, explicationKpi, type AnalyseBo, type CleCellule, type CleKpi } from "./explications";
 
 const C = {
@@ -305,6 +305,7 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
       { key: "nb_jours", label: "Nb jours" },
       { key: "typology", label: "Typologie" },
       { key: "load_w", label: "Load (W)" },
+      { key: "load_repris_de", label: "Load repris du mois" },
     ],
   },
   {
@@ -333,7 +334,10 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
     title: "Snowflake",
     columns: [
       { key: "fms_grid_kwh", label: "Snowflake Grid kWh" },
+      { key: "fms_grid_jours", label: "Grid : jours mesurés" },
+      { key: "fms_grid_ramene", label: "Grid ramené au mois entier" },
       { key: "fms_acm_kwh", label: "Snowflake ACM kWh" },
+      { key: "fms_acm_motif", label: "ACM : motif si vide" },
     ],
   },
   {
@@ -367,14 +371,15 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
   },
 ];
 
-// Reproduit exactement l'ancien export CSV figé (mêmes colonnes, même ordre)
-// pour que la sélection par défaut du modal ne surprenne pas les habitués.
+// Reproduit l'ancien export CSV figé (mêmes colonnes, même ordre) pour que la sélection par défaut du modal ne surprenne pas
+// les habitués ; les signalements de la mesure et du load viennent après, en fin de fichier.
 const DEFAULT_EXPORT_COLUMNS = [
   "site_id", "site_name", "zone", "year", "month", "nb_jours",
   "conso_facturee_kwh", "conso_estimee_kwh", "source_estimation",
   "fms_grid_kwh", "fms_acm_kwh", "solar_kwh", "solar_target",
   "montant_ht", "montant_estime", "marge_statut", "recurrence_type",
   "hors_catalogue", "typology", "load_w",
+  "fms_grid_jours", "fms_grid_ramene", "fms_acm_motif", "load_repris_de",
 ];
 
 const PRESETS = [
@@ -1196,8 +1201,8 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD right e={e("jours")}>{r.nb_jours ?? "—"}</TD>
       <TD right e={e("facturee")}><strong style={{ color: C.blue[800], fontFamily: "monospace" }}>{fmtKwh(r.conso_facturee_kwh ?? r.conso_kwh)}</strong></TD>
       <TD center e={e("reference")}>{st.source === "FACTUREE" ? <Badge tone="blue">Référence</Badge> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD right e={e("grid")}>{r.fms_grid_kwh ? <><strong style={{ color: C.blue[700], fontFamily: "monospace" }}>{fmtKwh(r.fms_grid_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_grid_src} />Grid</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
-      <TD right e={e("acm")}>{r.fms_acm_kwh ? <><strong style={{ color: C.teal.dark, fontFamily: "monospace" }}>{fmtKwh(r.fms_acm_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_acm_src} />ACM</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("grid")}>{r.fms_grid_kwh ? <><strong style={{ color: C.blue[700], fontFamily: "monospace" }}>{fmtKwh(r.fms_grid_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_grid_src} />Grid{r.fms_grid_ramene ? ` · ${r.fms_grid_jours ? `${r.fms_grid_jours} j ramenés` : "ramené"} au mois` : ""}</div></> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("acm")}>{r.fms_acm_kwh ? <><strong style={{ color: C.teal.dark, fontFamily: "monospace" }}>{fmtKwh(r.fms_acm_kwh)}</strong><div style={{ fontSize: 10, color: C.slate[400] }}><SrcDot src={r.fms_acm_src} />ACM</div></> : <span title={r.fms_acm_motif ?? undefined} style={{ color: C.slate[400] }}>{r.fms_acm_motif ? "n.d." : "—"}</span>}</TD>
       <TD center e={e("ecart_mesure")}><DeltaBadge value={dFms} /></TD>
       <TD center e={e("source_mesure")}><span style={{ fontSize: 10.5, color: C.slate[500], fontWeight: 800 }}>{r.fms_grid_src || r.fms_acm_src || "—"}</span></TD>
       <CellulesReseau r={r} />
@@ -1207,7 +1212,7 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD right e={e("estimee")}>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
       <TD center e={e("source_estimation")}><SourceBadge source={r.source_estimation} /></TD>
       <TD e={e("typologie")}><span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}><TypoBadge typo={r.typology} />{r.load_w ? <span style={{ fontSize: 10, color: C.slate[400] }}>{fmtInt(r.load_w)} W</span> : null}</span></TD>
-      <TD right e={e("target")}>{fmtKwh(r.conso_target)}</TD>
+      <TD right e={e("target")}>{fmtKwh(r.conso_target)}{r.load_repris_de && r.conso_target ? <div style={{ fontSize: 10, color: C.slate[500] }}>load : {fmtMois(r.load_repris_de)}</div> : null}</TD>
       <TD center e={e("statut")}><TargetStatusBadge row={r} /></TD>
       <TD center e={e("ecart_target")}><DeltaBadge value={st.gapPct} /></TD>
       <TD e={e("bo")}>

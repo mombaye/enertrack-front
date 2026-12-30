@@ -161,7 +161,7 @@ export function SyntheseConso() {
           ["Mesuré Snowflake", n(k.efms_kwh, " kWh"), `${fmtN(k.nb_efms)} sites mesurés · Grid, sinon ACM`],
           ["Solaire", n(k.solaire_kwh, " kWh"), k.solaire_cible_kwh != null ? `cible ${n(k.solaire_cible_kwh, " kWh")} · ${fmtN(k.nb_solaire)} sites mesurés` : `${fmtN(k.nb_solaire)} sites mesurés`],
           ["Sites hors target", n(k.hors_target), `au-delà de ± ${d.tolerance_pct} % · dont ${fmtN(k.au_dessus)} au-dessus, sur ${fmtN(k.evalues_target)} évalués`],
-          ["Sans target", n(k.sans_target), `${pct(k.sans_target_pct)} des sites du mois`],
+          ["Sans target", n(k.sans_target), `${pct(k.sans_target_pct)} des sites du mois${k.target_load_repris ? ` · ${fmtN(k.target_load_repris)} avec un ancien load` : ""}`],
         ]} />
       ) : <StateBox kind="empty">Aucune facture répartie par mois.</StateBox>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 14 }}>
