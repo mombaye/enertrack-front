@@ -1,7 +1,8 @@
 // Accueil « Pilotage ESCO » (MVP0, retours CG du 21/12/2026) : agrège les chiffres déjà calculés par la plateforme,
 // sans nouveau calcul. Un bloc sans source s'affiche « non disponible » avec sa raison. La bascule GRID / Fuel de
 // l'en-tête filtre les blocs.
-// 30/12/2026 : « Anomalies & tickets » (/pilotage-esco#tickets) est un écran à part, sans le pilotage au-dessus.
+// 30/12/2026 : « Anomalies & tickets » (/pilotage-esco#tickets) est un écran à part, sans le pilotage au-dessus. Le pilotage suit la
+// maquette ESCO : fraîcheur des sources, 5 indicateurs, 6 actions prioritaires, leviers, qualité des données ; aucun ticket ne s'y traite.
 // 22/12/2026 : même design que le module Fuel (en-tête dégradé, KPI, tableaux à en-tête bleu marine, bande de filtres).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
@@ -36,6 +37,8 @@ export function fcfa(v: number | null | undefined): string {
 export const fcfaPlein = (v: number | null | undefined) => (v == null ? "n.d." : `${nf0.format(v)} F`);
 const dateFr = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("fr-FR") : "—");
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MOIS_LONGS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const moisLong = (p: string | null | undefined) => (p ? `${MOIS_LONGS[Number(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}` : "");
 const moisFr = (p: string | null | undefined) => (p ? `${MOIS[Number(p.slice(5, 7)) - 1]} ${p.slice(0, 4)}` : "");
 
 function estNd<T extends object>(b: T | NonDispo): b is NonDispo {
@@ -63,8 +66,8 @@ const FOCUS: { v: Focus; label: string; icon: ReactNode }[] = [
   { v: "FUEL", label: "Fuel", icon: <Fuel size={14} /> },
 ];
 
-function Entete({ focus, maj, sources, onActualiser, actualisation, periodes, periode, onPeriode, onExporter }: {
-  focus: Focus; maj?: string; sources: SourceFraicheur[]; onActualiser: () => void; actualisation: boolean;
+function Entete({ focus, maj, sites, onActualiser, actualisation, periodes, periode, onPeriode, onExporter }: {
+  focus: Focus; maj?: string; sites?: number | null; onActualiser: () => void; actualisation: boolean;
   periodes: string[]; periode?: string; onPeriode: (p: string) => void; onExporter?: () => void;
 }) {
   const actu = useActualisation();
@@ -73,7 +76,7 @@ function Entete({ focus, maj, sources, onActualiser, actualisation, periodes, pe
       <div style={{ flex: "1 1 320px" }}>
         <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · Pilotage ESCO</h1>
         <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 4 }}>
-          Marge, argent en jeu et actions · chiffres déjà calculés par la plateforme · mise à jour toutes les 5 min{maj ? ` · ${maj}` : ""}
+          {[sites != null && `Périmètre : ${nf0.format(sites)} sites du référentiel unique`, moisLong(periode ?? periodes[0])].filter(Boolean).join(" · ") || "Marge, argent en jeu et leviers"}
         </div>
       </div>
       <div role="radiogroup" aria-label="Focus du pilotage" style={{ display: "inline-flex", gap: 2, padding: 3, borderRadius: 10, background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.25)" }}>
@@ -89,97 +92,142 @@ function Entete({ focus, maj, sources, onActualiser, actualisation, periodes, pe
         })}
       </div>
       {periodes.length > 0 && (
-        <select aria-label="Mois de la marge" title="Mois de la marge et du coût carburant ; les tickets et la certification restent à aujourd'hui"
-          value={periode ?? periodes[0]} onChange={(e) => onPeriode(e.target.value)} style={champEntete}>
-          {periode && !periodes.includes(periode) && <option value={periode}>{moisFr(periode)}</option>}
-          {periodes.map((p) => <option key={p} value={p}>{moisFr(p)}</option>)}
-        </select>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: FT.textOnDarkSub }}>Période
+          <select aria-label="Mois de la marge" title="Mois de la marge et du coût carburant ; l'argent en jeu et la certification restent à aujourd'hui"
+            value={periode ?? periodes[0]} onChange={(e) => onPeriode(e.target.value)} style={champEntete}>
+            {periode && !periodes.includes(periode) && <option value={periode}>{moisLong(periode)}</option>}
+            {periodes.map((p) => <option key={p} value={p}>{moisLong(p)}</option>)}
+          </select>
+        </label>
       )}
       {actu.modal}
       <button type="button" onClick={onExporter} disabled={!onExporter}
         style={{ height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>Exporter</button>
-      <button type="button" onClick={() => actu.lancer(onActualiser)}
+      <button type="button" onClick={() => actu.lancer(onActualiser)} title={maj}
         style={{ height: 36, padding: "0 15px", borderRadius: 10, fontSize: 13, fontWeight: 800, cursor: "pointer", border: "1px solid rgba(255,255,255,.45)", background: "transparent", color: "#fff" }}>
         {actualisation ? "Actualisation…" : "Actualiser"}
       </button>
-      {sources.length > 0 && <Sources sources={sources} />}
     </header>
   );
 }
 
-// ── Fraîcheur des sources (dans l'en-tête) ──────────────────────────────────────────────────────────────────────────────
-const ETAT: Record<SourceFraicheur["etat"], string> = { A_JOUR: "à jour", EN_RETARD: "en retard", JAMAIS: "aucune donnée" };
+// ── Fraîcheur des sources : une pastille par source, comme la maquette (vert à jour, orange en retard, rouge sans donnée) ──
+const ETAT: Record<SourceFraicheur["etat"], { libelle: string; fond: string; texte: string }> = {
+  A_JOUR: { libelle: "à jour", fond: FT.greenL, texte: FT.green }, EN_RETARD: { libelle: "retard", fond: FT.orangeL, texte: FT.orange }, JAMAIS: { libelle: "aucune donnée", fond: FT.redL, texte: FT.red },
+};
+const quand = (s: SourceFraicheur) => (s.periode ? moisFr(s.periode)
+  : s.derniere_date ? new Date(s.derniere_date).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : null);
 
-function quand(s: SourceFraicheur) {
-  return s.periode ? moisFr(s.periode) : s.derniere_date ? dateFr(s.derniere_date) : null;
-}
-
-/** Une ligne : combien de sources sont à jour, puis seulement celles qui posent problème. Le détail de chaque source
- * (dernière donnée, planification) est au survol. */
 function Sources({ sources }: { sources: SourceFraicheur[] }) {
-  const ok = sources.filter((s) => s.etat === "A_JOUR");
-  const ko = sources.filter((s) => s.etat !== "A_JOUR");
-  const detail = sources.map((s) => `${s.etat === "A_JOUR" ? "✓" : "!"} ${s.libelle} — ${ETAT[s.etat]}${quand(s) ? ` · ${quand(s)}` : ""}${s.detail ? ` · ${s.detail}` : ""}`).join("\n");
-  const pastille: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, fontSize: 12, maxWidth: "100%", boxSizing: "border-box", flexWrap: "wrap" };
   return (
-    <div aria-label="Fraîcheur des sources" style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.18)" }}>
-      <span title={detail} style={{ ...pastille, background: "rgba(255,255,255,.14)", color: "#fff", cursor: "help" }}>
-        <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: ko.length ? "#FBBF24" : "#34D399" }} />
-        <b>{ok.length}/{sources.length} sources à jour</b>
-      </span>
-      {ko.map((s) => (
-        <span key={s.cle} title={`${s.libelle} — ${ETAT[s.etat]}${s.derniere_date ? ` · dernière donnée le ${dateFr(s.derniere_date)}` : ""}${s.detail ? ` · ${s.detail}` : ""}`}
-          style={{ ...pastille, background: "rgba(251,191,36,.18)", color: "#FDE68A" }}>
-          <b style={{ color: "#fff" }}>{s.libelle}</b>{ETAT[s.etat]}{quand(s) ? ` · ${quand(s)}` : ""}
-        </span>
-      ))}
-      {ko.length === 0 && <span style={{ fontSize: 12, color: FT.textOnDarkSub }}>Toutes les données sont à jour.</span>}
-    </div>
+    <section aria-label="Fraîcheur des sources" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12 }}>
+      <span style={{ fontWeight: 700, color: FT.textMid, marginRight: 2 }}>Fraîcheur des sources</span>
+      {sources.map((s) => {
+        const e = ETAT[s.etat];
+        return (
+          <span key={s.cle} title={[s.libelle, e.libelle, s.detail].filter(Boolean).join(" — ")}
+            style={{ padding: "4px 10px", borderRadius: 999, background: e.fond, color: e.texte, fontWeight: 600 }}>
+            {s.libelle.replace(/\s*\(.*\)$/, "")} · {s.etat === "JAMAIS" ? e.libelle : quand(s)}{s.etat === "EN_RETARD" ? " (retard)" : ""}
+          </span>
+        );
+      })}
+    </section>
   );
 }
 
 // ── Indicateurs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 function Kpi({ titre, valeur, sous, ton, nd, lien }: { titre: string; valeur?: string; sous?: ReactNode; ton?: string; nd?: string; lien?: string }) {
-  const corps = <CarteKpi label={titre} valeur={nd ? "non disponible" : valeur} ton={ton}
-    sous={nd ?? <>{sous}{lien && <span style={{ display: "block", marginTop: 8, fontWeight: 800, color: FT.navy }}>Ouvrir →</span>}</>} />;
-  return lien && !nd ? <Link to={lien} style={{ display: "grid", height: "100%", textDecoration: "none", color: "inherit" }}>{corps}</Link> : corps;
+  const corps = <CarteKpi label={titre} valeur={nd ? "non disponible" : valeur} ton={ton} sous={nd ?? sous} />;
+  return lien && !nd ? <Link to={lien} title="Ouvrir le détail" style={{ display: "grid", height: "100%", textDecoration: "none", color: "inherit" }}>{corps}</Link> : corps;
 }
 
+/** Les 5 indicateurs de la maquette ; la bascule Fuel les remplace par ceux du carburant. */
 function Indicateurs({ d, focus }: { d: Accueil; focus: Focus }) {
-  const grid = focus !== "FUEL", fuel = focus !== "GRID";
   const m = d.marge, c = d.certification, cf = d.cout_carburant, r = d.recupere;
-  // Colonnes régulières : 8 cartes (Tout) = 2 lignes de 4 ; 5 (GRID) = 1 ligne ; 3 (Fuel) = 1 ligne. 2 colonnes sur écran moyen.
-  const n = (grid ? (estNd(m) ? 4 : 5) : 0) + (fuel ? 3 : 0);
-  const cols = n <= 5 ? n : 4;
+  const fuel = focus === "FUEL";
   return (
-    <div className="esco-kpis" style={{ display: "grid", gap: 14, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, alignItems: "stretch" }}>
-      {grid && (estNd(m)
-        ? <Kpi titre="Marge ESCO nette (GRID)" nd={m.raison} />
-        : <Kpi titre={`Marge ESCO nette · ${moisFr(m.periode)}`} valeur={`${fcfa(m.marge_grid)} F`} ton={(m.marge_grid ?? 0) < 0 ? FT.red : FT.green}
-            lien="/modules/dashboard-marge"
-            sous={<>Redevance {fcfa(m.redevance_grid)} − Sénélec HT {fcfa(m.cout_grid_ht)}<br />GRID seul : carburant et O&amp;M non disponibles</>} />)}
-      {grid && !estNd(m) && (
-        <Kpi titre="Sites en marge négative" valeur={nf0.format(m.nb_sites_nok)} ton={m.nb_sites_nok ? FT.red : undefined} lien="/modules/dashboard-marge"
-          sous={<>sur {nf0.format(m.nb_sites)} sites évalués · perte {fcfa(m.perte_sites_nok == null ? null : Math.abs(m.perte_sites_nok))} F{m.nb_nok_critiques ? ` · ${m.nb_nok_critiques} critiques (≥ 6 mois)` : ""}</>} />
+    <section aria-label="Indicateurs clés" className="esco-kpis" style={{ display: "grid", gap: 14, gridTemplateColumns: `repeat(${fuel ? 3 : 5}, minmax(0, 1fr))`, alignItems: "stretch" }}>
+      {fuel ? (
+        <>
+          {estNd(cf)
+            ? <Kpi titre="Coût carburant estimé" nd={cf.raison} />
+            : <Kpi titre={`Coût carburant estimé · ${moisFr(cf.periode)}`} valeur={`${fcfa(cf.montant_estime)} F`} lien="/modules/suivi-carburant/consommations"
+                sous={<>{nf0.format(cf.litres_mesures)} L mesurés sur {nf0.format(cf.nb_sites)} sites × {nf0.format(cf.prix_litre)} F/L · indicatif, non soustrait de la marge</>} />}
+          <Kpi titre="Marge carburant" nd={estNd(m) ? "Pas de redevance carburant en FCFA dans la plateforme." : m.carburant.raison} />
+          <Kpi titre="Coût O&M" nd={estNd(m) ? "Aucun coût O&M enregistré." : m.om.raison} />
+        </>
+      ) : (
+        <>
+          {estNd(m)
+            ? <Kpi titre="Marge ESCO nette" nd={m.raison} />
+            : <Kpi titre="Marge ESCO nette" valeur={`${fcfa(m.marge_grid)} F`} ton={(m.marge_grid ?? 0) < 0 ? FT.red : undefined} lien="/modules/dashboard-marge"
+                sous={<>Redevance {fcfa(m.redevance_grid)} − Sénélec HT {fcfa(m.cout_grid_ht)} · GRID seul, carburant et O&amp;M non disponibles</>} />}
+          {estNd(m)
+            ? <Kpi titre="Sites en marge négative" nd={m.raison} />
+            : <Kpi titre="Sites en marge négative" valeur={nf0.format(m.nb_sites_nok)} ton={m.nb_sites_nok ? FT.red : undefined} lien="/modules/dashboard-marge"
+                sous={`${m.nb_sites ? `${nf1.format((100 * m.nb_sites_nok) / m.nb_sites)} % des ${nf0.format(m.nb_sites)} sites facturés` : "aucun site facturé"} · perte ${fcfa(m.perte_sites_nok == null ? null : Math.abs(m.perte_sites_nok))} F`} />}
+          <Kpi titre="FCFA en jeu (ouvert)" valeur={d.en_jeu.montant == null ? "n.d." : `${fcfa(d.en_jeu.montant)} F`} sous="Non parvenues + anomalies ouvertes" />
+          {estNd(r)
+            ? <Kpi titre="Récupéré / économisé" nd={r.raison} />
+            : <Kpi titre={`Récupéré / économisé ${r.annee}`} valeur={r.montant == null ? "n.d." : `${fcfa(r.montant)} F`} ton={FT.green} sous="Gains validés à la clôture" />}
+          {estNd(c)
+            ? <Kpi titre="Certifié par mesure" nd={c.raison} />
+            : <Kpi titre="Certifié par mesure" valeur={`${nf1.format(c.taux_mesure)} %`} lien="/certification"
+                sous={`Cible 80 % · hors « certifié Sénélec » · campagne du ${dateFr(c.date)}`} />}
+        </>
       )}
-      {grid && (
-        <Kpi titre="FCFA en jeu" lien={lienTickets()} valeur={`${fcfa(d.en_jeu.montant)} F`} ton={d.en_jeu.montant ? FT.orange : undefined}
-          sous={<>{nf0.format(d.en_jeu.nb)} ticket{d.en_jeu.nb > 1 ? "s" : ""} ouvert{d.en_jeu.nb > 1 ? "s" : ""}{d.en_jeu.nb_en_retard ? <> · <b style={{ color: FT.red }}>{d.en_jeu.nb_en_retard} en retard</b></> : ""}</>} />
-      )}
-      {grid && (estNd(r)
-        ? <Kpi titre="Récupéré / économisé" nd={r.raison} />
-        : <Kpi titre={`Récupéré / économisé ${r.annee}`} valeur={`${fcfa(r.montant)} F`} ton={FT.green} sous={`${r.nb_tickets} ticket${r.nb_tickets > 1 ? "s" : ""} clos avec gain validé`} />)}
-      {grid && (estNd(c)
-        ? <Kpi titre="Certifié par mesure" nd={c.raison} />
-        : <Kpi titre="Certifié par mesure" valeur={`${nf1.format(c.taux_mesure)} %`} lien="/certification"
-            sous={<>{nf0.format(c.nb_factures)} factures, campagne du {dateFr(c.date)} · FMS ou ACM ; historique : {nf1.format(c.taux_historique)} %</>} />)}
-      {fuel && (estNd(cf)
-        ? <Kpi titre="Coût carburant estimé" nd={cf.raison} />
-        : <Kpi titre={`Coût carburant estimé · ${moisFr(cf.periode)}`} valeur={`${fcfa(cf.montant_estime)} F`} lien="/modules/suivi-carburant/consommations"
-            sous={<>{nf0.format(cf.litres_mesures)} L mesurés sur {nf0.format(cf.nb_sites)} sites × {nf0.format(cf.prix_litre)} F/L · indicatif, non soustrait de la marge</>} />)}
-      {fuel && <Kpi titre="Marge carburant" nd={estNd(m) ? "Pas de redevance carburant en FCFA dans la plateforme." : m.carburant.raison} />}
-      {fuel && <Kpi titre="Coût O&M" nd={estNd(m) ? "Aucun coût O&M enregistré." : m.om.raison} />}
-    </div>
+    </section>
+  );
+}
+
+// ── Argent en jeu : les 6 premières actions (maquette). Lecture seule, le traitement se fait dans « Anomalies & tickets » ──
+const NB_ACTIONS = 6;
+const actionsVisibles = (l: Ticket[], focus: Focus) => (focus === "GRID" ? l.filter((t) => !t.source.startsWith("FUEL_")) : l).slice(0, NB_ACTIONS);
+const statutAction = (t: Ticket) => (t.reclame ? { l: "Réclamé", fond: FT.orangeL, texte: FT.orange }
+  : t.statut === "EN_COURS" ? { l: "En cours", fond: FT.violetL, texte: FT.violet } : { l: "À qualifier", fond: FT.slateL, texte: FT.textMid });
+
+function ActionsPrioritaires({ lignes, type }: { lignes: Ticket[]; type?: string }) {
+  const connus = lignes.filter((t) => t.montant_en_jeu != null);
+  const g: CSSProperties = { ...tdCompact, textAlign: "left" };
+  return (
+    <section style={carte}>
+      <Titre action={<Link to={lienTickets(type)} style={{ fontSize: 12.5, fontWeight: 800, color: FT.blue, textDecoration: "none", whiteSpace: "nowrap" }}>Voir tous les tickets →</Link>}>
+        Argent en jeu — actions prioritaires</Titre>
+      <div style={{ overflowX: "auto", border: `1px solid ${FT.border}`, borderRadius: 10 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+          <thead><tr>
+            {["Site", "Problème détecté"].map((x) => <th key={x} style={{ ...thCompact, textAlign: "left" }}>{x}</th>)}
+            <th style={{ ...thCompact, textAlign: "right" }}>FCFA en jeu</th>
+            {["Responsable", "Échéance", "Statut"].map((x) => <th key={x} style={{ ...thCompact, textAlign: "left" }}>{x}</th>)}
+          </tr></thead>
+          <tbody>
+            {!lignes.length && <tr><td colSpan={6} style={{ ...g, padding: "22px 10px", color: FT.textMid }}>Aucune action prioritaire en ce moment.</td></tr>}
+            {lignes.map((t, i) => {
+              const s = statutAction(t);
+              return (
+                <tr key={t.id} style={{ background: i % 2 ? FT.cardAlt : "#fff" }}>
+                  <td style={g}>
+                    <Link to={`/pilotage-grid/fiche-site?site=${encodeURIComponent(t.site_code)}`} title="Ouvrir la fiche site 360" style={{ fontWeight: 800, color: FT.navy, textDecoration: "none" }}>{t.site_code} {t.site_nom}</Link>
+                    {t.region && <div style={{ fontSize: 11, color: FT.textSub }}>{t.region}</div>}
+                  </td>
+                  <td style={g}>{t.probleme}</td>
+                  <td style={{ ...tdCompact, textAlign: "right", fontWeight: 800, whiteSpace: "nowrap" }} title={t.montant_libelle}>
+                    {t.montant_en_jeu == null && t.source === "FUEL_RUPTURE" ? "Risque coupure" : fcfaPlein(t.montant_en_jeu)}</td>
+                  <td style={g}>{t.responsable_role_libelle}</td>
+                  <td style={{ ...g, whiteSpace: "nowrap", ...(t.en_retard ? { color: FT.red, fontWeight: 800 } : {}) }} title={t.en_retard ? "Échéance dépassée" : undefined}>{dateFr(t.echeance)}</td>
+                  <td style={g}><span style={{ display: "inline-block", padding: "3px 10px", borderRadius: 999, fontSize: 11, fontWeight: 800, background: s.fond, color: s.texte, whiteSpace: "nowrap" }}>{s.l}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+          {lignes.length > 0 && <tfoot><tr>
+            <td colSpan={2} style={{ ...g, fontWeight: 800, borderTop: `2px solid ${FT.border}` }}>Total top {lignes.length}</td>
+            <td style={{ ...tdCompact, textAlign: "right", fontWeight: 800, whiteSpace: "nowrap", borderTop: `2px solid ${FT.border}` }}>{connus.length ? fcfaPlein(connus.reduce((a, t) => a + t.montant_en_jeu!, 0)) : "n.d."}</td>
+            <td colSpan={3} style={{ ...g, fontSize: 11.5, color: FT.textSub, borderTop: `2px solid ${FT.border}` }}>{connus.length < lignes.length ? `${lignes.length - connus.length} sans montant` : ""}</td>
+          </tr></tfoot>}
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -240,20 +288,16 @@ function TableTickets({ lignes, onOuvrir, vide }: { lignes: Ticket[]; onOuvrir: 
 function Leviers({ leviers }: { leviers: Levier[] }) {
   return (
     <section style={carte}>
-      <Titre sous="Montants déjà calculés par les modules ; cliquer pour ouvrir l'écran.">Leviers identifiés</Titre>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-        {leviers.map((l) => (
-          <li key={l.cle}>
-            <Link to={l.lien ?? "#"} style={{ display: "block", textDecoration: "none", color: "inherit", padding: "11px 12px", borderRadius: 12, background: FT.cardAlt, border: `1px solid ${FT.border}` }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>{l.libelle}</div>
-              {l.disponible ? (
-                <div style={{ fontSize: 12.5, color: FT.textMid, marginTop: 2 }}>
-                  <b style={{ fontSize: 18, color: FT.navy }}>{fcfa(l.montant)} F</b>{l.nb_sites != null && <> · {nf0.format(l.nb_sites)} sites</>}
-                  {l.unite && <div style={{ fontSize: 11.5, color: FT.textSub }}>{l.unite}</div>}
-                </div>
-              ) : (
-                <div style={{ fontSize: 12.5, color: FT.textSub, marginTop: 2 }}>non disponible<div style={{ fontSize: 11.5 }}>{l.raison}</div></div>
-              )}
+      <Titre>Leviers identifiés</Titre>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {leviers.map((l, i) => (
+          <li key={l.cle} style={{ borderTop: i ? `1px solid ${FT.border}` : undefined }}>
+            <Link to={l.lien ?? "#"} title="Ouvrir le détail" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "11px 0", textDecoration: "none", color: "inherit" }}>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: FT.text }}>{l.libelle}</span>
+                <span style={{ fontSize: 11.5, color: FT.textSub }}>{l.disponible ? [l.nb_sites != null && `${nf0.format(l.nb_sites)} sites`, l.unite].filter(Boolean).join(" · ") : l.raison}</span>
+              </span>
+              <b style={{ fontSize: l.disponible ? 15 : 12, color: l.disponible ? FT.navy : FT.textSub, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{l.disponible ? `${fcfa(l.montant)} F` : "non disponible"}</b>
             </Link>
           </li>
         ))}
@@ -370,20 +414,17 @@ function exporterPilotage(d: Accueil) {
   if (estNd(m)) L.push(["Indicateur", "Marge ESCO nette (GRID)", null, m.raison]);
   else L.push(["Indicateur", `Redevance GRID ${m.periode}`, m.redevance_grid, "FCFA"], ["Indicateur", `Sénélec HT ${m.periode}`, m.cout_grid_ht, "FCFA"],
     ["Indicateur", `Marge ESCO nette (GRID) ${m.periode}`, m.marge_grid, "FCFA"], ["Indicateur", "Sites en marge négative", m.nb_sites_nok, `sur ${m.nb_sites}`]);
-  L.push(["Indicateur", "FCFA en jeu", d.en_jeu.montant, `${d.en_jeu.nb} tickets ouverts`]);
+  L.push(["Indicateur", "FCFA en jeu (ouvert)", d.en_jeu.montant, "Non parvenues + anomalies ouvertes"]);
   L.push(["Indicateur", "Récupéré / économisé", estNd(d.recupere) ? null : d.recupere.montant, estNd(d.recupere) ? d.recupere.raison : `année ${d.recupere.annee}`]);
   L.push(["Indicateur", "Certifié par mesure (%)", estNd(d.certification) ? null : d.certification.taux_mesure, estNd(d.certification) ? d.certification.raison : `campagne du ${dateFr(d.certification.date)}`]);
   d.leviers.forEach((l) => L.push(["Levier", l.libelle, l.montant ?? null, l.disponible ? (l.unite ?? "FCFA") : (l.raison ?? "non disponible")]));
-  d.actions.forEach((t) => L.push(["Action prioritaire", `${t.reference} · ${t.site_code} · ${t.probleme}`, t.montant_en_jeu, `${t.responsable_role_libelle} · échéance ${dateFr(t.echeance)}`]));
+  d.actions.slice(0, NB_ACTIONS).forEach((t) => L.push(["Action prioritaire", `${t.site_code} ${t.site_nom} · ${t.probleme}`, t.montant_en_jeu, `${t.responsable_role_libelle} · échéance ${dateFr(t.echeance)}`]));
   telechargerExcel(`pilotage_esco_${estNd(m) ? "" : m.periode}`, ["Type", "Libellé", "Valeur", "Détail"], L, "Pilotage ESCO");
 }
 
 // ── Page ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Adresse de l'écran « Anomalies & tickets » (menu GRID, mails d'alerte). `type` : famille de tickets déjà choisie. */
 const lienTickets = (type?: string) => `/pilotage-esco${type ? `?type=${type}` : ""}#tickets`;
-const VoirTickets = ({ type }: { type?: string }) => (
-  <Link to={lienTickets(type)} style={{ fontSize: 12.5, fontWeight: 800, color: FT.blue, textDecoration: "none", whiteSpace: "nowrap" }}>Voir tous les tickets →</Link>
-);
 
 /** Deux écrans, une adresse : le pilotage, et « Anomalies & tickets » (#tickets), qui n'affiche que les tickets. */
 export default function PilotageEscoPage() {
@@ -410,17 +451,12 @@ function PageTickets() {
   );
 }
 
-/** Focus Fuel : les tickets carburant les plus importants, comme « Argent en jeu » pour le GRID. */
-function ActionsCarburant({ onOuvrir }: { onOuvrir: (id: number) => void }) {
+/** Bascule Fuel : les premières actions carburant (elles n'ont souvent pas de montant, donc absentes du classement général). */
+function ActionsCarburant() {
   const f = { ...FILTRES0, famille: "CARBURANT" };
-  const q = useQuery({ queryKey: ["esco", "tickets", f, 1, 10], queryFn: () => fetchTickets(f, 1, 10) });
-  return (
-    <section style={carte}>
-      <Titre sous="Les 10 premiers tickets ouverts." action={<VoirTickets type="CARBURANT" />}>Tickets carburant — actions prioritaires</Titre>
-      {q.isError ? <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>Impossible de charger les tickets.</div>
-        : q.data ? <TableTickets lignes={q.data.results} onOuvrir={onOuvrir} vide="Aucun ticket carburant ouvert." /> : <Skeleton h={160} />}
-    </section>
-  );
+  const q = useQuery({ queryKey: ["esco", "tickets", f, 1, NB_ACTIONS], queryFn: () => fetchTickets(f, 1, NB_ACTIONS) });
+  if (q.isError) return <section style={carte}><div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>Impossible de charger les actions carburant.</div></section>;
+  return q.data ? <ActionsPrioritaires lignes={q.data.results} type="CARBURANT" /> : <Skeleton h={220} />;
 }
 
 function Pilotage() {
@@ -428,7 +464,6 @@ function Pilotage() {
   const qc = useQueryClient();
   const [periode, setPeriode] = useState<string>();
   const q = useQuery({ queryKey: ["esco", "accueil", periode ?? ""], queryFn: () => fetchAccueil(periode), refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
-  const [ouvert, setOuvert] = useState<number | null>(null);
   const d = q.data;
   const sources = d?.fraicheur.sources.filter((s) => focus === "TOUT"
     || (focus === "FUEL" ? s.cle.startsWith("fuel_") || s.cle === "closing_carburant" : !s.cle.startsWith("fuel_") && s.cle !== "closing_carburant")) ?? [];
@@ -437,8 +472,9 @@ function Pilotage() {
     <div className="fuelbook" style={{ maxWidth: 1600, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
       <style>{GLOBAL_STYLES}</style>
       <Entete focus={focus} maj={d ? `données du ${new Date(d.genere_le).toLocaleString("fr-FR")}` : undefined}
-        sources={sources} onActualiser={() => qc.invalidateQueries({ queryKey: ["esco"] })} actualisation={q.isFetching}
+        sites={d?.perimetre_sites} onActualiser={() => qc.invalidateQueries({ queryKey: ["esco"] })} actualisation={q.isFetching}
         periodes={d?.periodes ?? []} periode={periode} onPeriode={setPeriode} onExporter={d ? () => exporterPilotage(d) : undefined} />
+      {sources.length > 0 && <Sources sources={sources} />}
 
       {q.isError && (
         <div role="alert" style={{ padding: "12px 16px", borderRadius: 10, background: FT.redL, color: FT.red, fontSize: 13, border: "1px solid rgba(220,38,38,.22)" }}>
@@ -455,28 +491,17 @@ function Pilotage() {
         <div className="ft-fade" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Indicateurs d={d} focus={focus} />
 
-          {focus === "FUEL" ? (
-            <>
-              <ActionsCarburant onOuvrir={setOuvert} />
-              <QualiteDonnees periode={periode} />
-            </>
-          ) : (
+          {focus === "FUEL" ? <ActionsCarburant /> : (
             <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 340px)", alignItems: "start" }} className="esco-deux-colonnes">
-              <section style={carte}>
-                <Titre sous={d.en_jeu.note} action={<VoirTickets />}>Argent en jeu — actions prioritaires</Titre>
-                <TableTickets lignes={d.actions} onOuvrir={setOuvert} vide="Aucun ticket ouvert. Les tickets sont créés chaque nuit après le recalcul de la marge." />
-              </section>
-              <div style={{ display: "grid", gap: 16 }}>
-                <Leviers leviers={d.leviers} />
-                <QualiteDonnees periode={periode} />
-              </div>
+              <ActionsPrioritaires lignes={actionsVisibles(d.actions, focus)} />
+              <Leviers leviers={d.leviers} />
             </div>
           )}
+          <QualiteDonnees periode={periode} />
         </div>
       )}
       <style>{"@media (max-width: 1100px) { .esco-deux-colonnes { grid-template-columns: 1fr !important; } .esco-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }"
         + "@media (max-width: 640px) { .esco-kpis { grid-template-columns: 1fr !important; } }"}</style>
-      <TicketDialog id={ouvert} onClose={() => setOuvert(null)} />
     </div>
   );
 }

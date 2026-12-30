@@ -56,13 +56,13 @@ function LienSite({ id, nom }: { id: string; nom?: string | null }) {
 export function QualiteDonnees({ periode }: { periode?: string }) {
   const q = useQuery({ queryKey: ["esco", "qualite", periode ?? ""], queryFn: () => fetchQualite(periode), staleTime: 300_000 });
   return (
-    <Panel title="Qualité des données" note="Part des sites ou groupes dont la donnée est renseignée. Une donnée manquante fausse la marge et les alertes.">
+    <Panel title="Qualité des données" note="Un chiffre n'est fiable que si sa couverture l'est.">
       {q.isLoading ? <p role="status" style={{ margin: 0, fontSize: 12.5, color: FT.textSub }}>Chargement…</p> : q.isError || !q.data ? <p role="alert" style={{ margin: 0, fontSize: 12.5, color: FT.red }}>Qualité des données indisponible.</p> : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 11 }}>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 18, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           {q.data.lignes.map((l) => (
             <li key={l.cle}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, color: FT.text }}>
-                <span style={{ fontWeight: 700 }}>{l.libelle}</span><b>{l.pct == null ? nd : `${f1(l.pct)} %`}</b>
+                <span style={{ fontWeight: 700 }}>{l.libelle}</span><b style={{ whiteSpace: "nowrap" }}>{l.pct == null ? nd : `${f1(l.pct)} %`}</b>
               </div>
               <div aria-hidden style={{ height: 6, borderRadius: 999, background: FT.slateL, margin: "4px 0 3px", overflow: "hidden" }}>
                 {l.pct != null && <div style={{ width: `${Math.min(100, l.pct)}%`, height: "100%", background: l.pct >= 90 ? FT.green : l.pct >= 60 ? FT.orange : FT.red }} />}

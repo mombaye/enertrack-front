@@ -64,6 +64,8 @@ export interface Ticket {
   manuel?: boolean;
   /** Réclamé à Sénélec (dernière trace de l'historique). */
   reclame?: boolean;
+  /** Région du site dans le référentiel ; null si le site n'y est pas. */
+  region?: string | null;
 }
 
 export interface Evenement {
@@ -85,6 +87,8 @@ export interface SourceFraicheur {
 export interface Accueil {
   genere_le: string;
   periodes?: string[];
+  /** Nombre de sites du référentiel unique (pays du compte). */
+  perimetre_sites?: number;
   marge: BlocMarge | NonDispo;
   cout_carburant: BlocCarburant | NonDispo;
   certification: BlocCertification | NonDispo;
