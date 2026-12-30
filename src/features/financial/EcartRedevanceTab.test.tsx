@@ -80,6 +80,25 @@ describe("Écart de redevance par site", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();                       // la facture précédente reste affichée
   });
 
+  it("montant recalculé avec le catalogue : signalé partout, et hors catalogue sans faux montant", async () => {
+    const r = { ...ak, recalcule: true };
+    const lire = vi.spyOn(apiFin, "fetchEcartsRedevance").mockResolvedValue({ ...d, montants: "CATALOGUE", causes: { ...d.causes, MONTANT_INCONNU: { sites: 1, ecart: "0" } },
+      lignes: [l("DKR_0001", { aktivco: r }), l("DKR_0007", { cause: "MONTANT_INCONNU", ecart: null, aktivco: { ...r, redevance: null, mois_entier: null } })] });
+    const { unmount } = rendre();
+    expect(net((await screen.findByText("Redevance facturée recalculée.")).parentElement?.textContent)).toContain("mais pas le montant. EnerTrack le reprend dans le catalogue Aktivco");
+    expect(net(screen.getByRole("group", { name: "Indicateurs" }).textContent)).toContain("facture du 01/10/2026, recalculée");
+    fireEvent.change(screen.getByLabelText("Cause de l'écart"), { target: { value: "MONTANT_INCONNU" } });
+    expect((await lignes())[0]).toContain("DKR_0007250 000 FCFAn.d.n.d.Facturé, montant hors catalogue");
+    fireEvent.change(screen.getByLabelText("Cause de l'écart"), { target: { value: "ECARTS" } });
+    fireEvent.click(screen.getByRole("button", { name: /^\+50\s000\sFCFA$/ }));
+    expect(net((await screen.findByRole("dialog")).textContent)).toContain("Redevance facturée, recalculéeA_Ax_GG · Outdoor · 2 000 W200 000 FCFA");
+    unmount();
+    lire.mockResolvedValue({ ...d, date_facture: null, lignes: [], non_lu: { fichier: "b.xlsx", date_facture: "2026-10-01", copie: true, sans_grid: true } });
+    rendre();
+    expect(await screen.findByText(/il ne contient pas la redevance Grid/)).toBeInTheDocument();
+    expect(screen.queryByText(/cette nuit|Renvoyez/)).toBeNull();
+  });
+
   it("ne signale l'origine que d'un load provisoire", () => {
     expect([mentionLoad("MOIS", "2026-11"), mentionLoad("REFERENTIEL"), mentionLoad(null), phraseLoad("MOIS")]).toEqual([null, null, null, undefined]);
     expect([mentionLoad("MESURE", "2026-11"), mentionLoad("DERNIER_CONNU", "2026-08"), mentionLoad("FACTURE", "2026-10")]).toEqual(["load mesuré", "load : août 2026", "puissance facturée"]);

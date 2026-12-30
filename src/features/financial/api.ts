@@ -43,6 +43,7 @@ export interface FinancialEvaluation {
   /** Redevance facturée par Aktivco, ramenée au mois entier, et écart (EnerTrack − facturée). */
   redevance_facturee?: string | null;
   ecart_redevance?:    string | null;
+  redevance_facturee_recalculee?: boolean;
   ecart_cause?:        CauseEcart | null;
   facture_aktivco?:    string | null;
   montant_htva:        string | null;
@@ -461,19 +462,21 @@ export const exportEvaluationsCSV = (params?: PeriodParams & {
 };
 
 // ─── Écart entre la redevance d'EnerTrack et celle facturée par Aktivco ──────
-export type CauseEcart = "LOAD" | "TYPOLOGIE" | "LES_DEUX" | "MONTANT" | "EGAL" | "NON_FACTURE" | "ABSENT_FACTURE" | "SANS_REDEVANCE";
+export type CauseEcart = "LOAD" | "TYPOLOGIE" | "LES_DEUX" | "MONTANT" | "EGAL" | "NON_FACTURE" | "ABSENT_FACTURE" | "SANS_REDEVANCE" | "MONTANT_INCONNU";
 export interface LigneEcart {
   site_id: string; site_name: string | null; zone: string | null; cause: CauseEcart; ecart: string | null;
   /** Dans l'évaluation financière du mois ; dans la Gestion des sites. */
   evalue: boolean; connu: boolean;
   enertrack: { redevance: string | null; typologie: string | null; configuration: string | null; load_w: number | null; load_origine: string | null; load_mois: string | null } | null;
-  aktivco: { typologie: string | null; configuration: string | null; load_w: number | null; prorata: string | null; redevance: string | null; mois_entier: string | null; cible_kwh: string | null } | null;
+  aktivco: { typologie: string | null; configuration: string | null; load_w: number | null; prorata: string | null; redevance: string | null; mois_entier: string | null; cible_kwh: string | null; recalcule?: boolean } | null;
 }
 export interface EcartsRedevance {
   periode: string; date_facture: string | null; fichier: string | null; sites_compares: number; sites_en_ecart: number;
   redevance_enertrack: string; redevance_facturee: string; ecart_plus: string; ecart_moins: string;
   /** Facture plus récente en vigueur dans Configuration, dont la partie Grid n'est pas lue ; copie : le fichier est encore sur le serveur. */
-  non_lu?: { fichier: string; date_facture: string; copie: boolean } | null;
+  non_lu?: { fichier: string; date_facture: string; copie: boolean; sans_grid?: boolean } | null;
+  /** CATALOGUE : le fichier dit seulement si le site est facturé (Oui ou 0), le montant est recalculé avec le catalogue Aktivco. */
+  montants?: "FICHIER" | "CATALOGUE" | null;
   causes: Partial<Record<CauseEcart, { sites: number; ecart: string }>>; loads: Partial<Record<string, number>>; lignes: LigneEcart[];
 }
 export const fetchEcartsRedevance = async (year: number, month: number): Promise<EcartsRedevance> =>

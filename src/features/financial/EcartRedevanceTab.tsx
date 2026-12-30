@@ -29,12 +29,14 @@ export const CAUSES: Record<CauseEcart, { titre: string; phrase: string }> = {
   NON_FACTURE: { titre: "Non facturé pour le Grid", phrase: "Le site est dans la facture avec une redevance Grid à 0." },
   ABSENT_FACTURE: { titre: "Absent de la facture", phrase: "Le site n'est pas dans la facture Aktivco." },
   SANS_REDEVANCE: { titre: "Facturé, sans redevance dans EnerTrack", phrase: "Aktivco facture ce site, mais EnerTrack ne peut pas calculer sa redevance." },
+  MONTANT_INCONNU: { titre: "Facturé, montant hors catalogue", phrase: "Aktivco facture ce site, mais le fichier ne donne pas le montant, et la typologie, la configuration et la puissance facturées ne sont pas dans le catalogue." },
 };
 const ECARTS: CauseEcart[] = ["LOAD", "TYPOLOGIE", "LES_DEUX", "MONTANT"];
-const ORDRE: CauseEcart[] = [...ECARTS, "EGAL", "NON_FACTURE", "ABSENT_FACTURE", "SANS_REDEVANCE"];
+const ORDRE: CauseEcart[] = [...ECARTS, "EGAL", "NON_FACTURE", "ABSENT_FACTURE", "SANS_REDEVANCE", "MONTANT_INCONNU"];
 const SOURCE_FACTURE = "Onglet « Akt Inv. Senegal » du dernier fichier de targets ou de closing importé dans la partie Fuel";
 
-const sourceDe = (d: EcartsRedevance) => `EnerTrack : évaluation financière du mois, avec le catalogue Redevance et cible Aktivco. Facture : ${SOURCE_FACTURE.toLowerCase().replace("akt inv. senegal", "Akt Inv. Senegal").replace("fuel", "Fuel")} (${d.fichier}, facture du ${jj(d.date_facture!)}).`;
+const recalcule = (d: EcartsRedevance) => d.montants === "CATALOGUE";
+const sourceDe = (d: EcartsRedevance) => `EnerTrack : évaluation financière du mois, avec le catalogue Redevance et cible Aktivco. Facture : ${SOURCE_FACTURE.toLowerCase().replace("akt inv. senegal", "Akt Inv. Senegal").replace("fuel", "Fuel")} (${d.fichier}, facture du ${jj(d.date_facture!)}).${recalcule(d) ? " Ce fichier dit seulement si le site est facturé : le montant est recalculé avec le même catalogue." : ""}`;
 
 /** Pourquoi EnerTrack n'a pas de redevance pour un site facturé. */
 const sansRedevance = (l: LigneEcart) => !l.connu ? "Ce site n'existe pas dans la Gestion des sites." : !l.evalue ? "Ce site n'est pas dans l'évaluation financière du mois : contrat Senelec non lié, ou payeur différent d'Aktivco."
@@ -47,11 +49,11 @@ export function explicationEcart(l: LigneEcart, d: EcartsRedevance): Explication
   return {
     titre: "Écart de redevance", contexte: `${l.site_id}${l.site_name ? ` · ${l.site_name}` : ""}`, valeur: signe(l.ecart),
     bref: CAUSES[l.cause].phrase, motif: l.ecart === null ? (l.cause === "SANS_REDEVANCE" ? sansRedevance(l) : "Comparaison impossible.") : undefined,
-    calcul: "Redevance calculée par EnerTrack − redevance facturée par Aktivco, pour un mois entier.",
+    calcul: `Redevance calculée par EnerTrack − redevance facturée par Aktivco, pour un mois entier.${a?.recalcule ? " Redevance facturée = montant du catalogue pour la typologie, la configuration et la puissance de la facture." : ""}`,
     lignes: [
       ...(e ? [ligne("Redevance EnerTrack", fcfa(e.redevance), e, mentionLoad(e.load_origine, e.load_mois))] : []),
-      ...(a ? [ligne("Redevance facturée", fcfa(a.mois_entier), a)] : []),
-      ...(a && partiel ? [{ label: "Montant écrit dans la facture", valeur: fcfa(a.redevance), note: `site facturé ${(prorata * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} % du mois : ramené au mois entier` }] : []),
+      ...(a ? [ligne(a.recalcule ? "Redevance facturée, recalculée" : "Redevance facturée", fcfa(a.mois_entier), a)] : []),
+      ...(a && partiel ? [{ label: a.recalcule ? "Montant pour la partie facturée" : "Montant écrit dans la facture", valeur: fcfa(a.redevance), note: `site facturé ${(prorata * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} % du mois${a.recalcule ? "" : " : ramené au mois entier"}` }] : []),
       ...(l.ecart !== null ? [{ label: "Écart", valeur: signe(l.ecart), fort: true }] : [])],
     lecture: [l.ecart !== null && Number(l.ecart) !== 0 ? "Positif : EnerTrack calcule plus que ce qu'Aktivco facture. Négatif : Aktivco facture plus." : "", phraseLoad(e?.load_origine, e?.load_mois) ?? ""].filter(Boolean).join(" ") || undefined,
     source: sourceDe(d),
@@ -89,10 +91,12 @@ function Contenu({ d, periode }: { d: EcartsRedevance; periode: string }) {
     <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <GrilleKpi>
         <CarteKpi label="Redevance EnerTrack" valeur={millions(et)} sous={`${nf.format(d.sites_compares)} sites comparés`} onExpliquer={() => expliquer?.(total_("Redevance EnerTrack", fcfa(et), "Redevance calculée avec le load du mois."))} />
-        <CarteKpi label="Redevance facturée" valeur={millions(fac)} sous={`Aktivco, facture du ${jj(d.date_facture!)}`} onExpliquer={() => expliquer?.(total_("Redevance facturée", fcfa(fac), "Redevance Grid facturée par Aktivco pour les mêmes sites."))} />
+        <CarteKpi label="Redevance facturée" valeur={millions(fac)} sous={`Aktivco, facture du ${jj(d.date_facture!)}${recalcule(d) ? ", recalculée" : ""}`} onExpliquer={() => expliquer?.(total_("Redevance facturée", fcfa(fac), "Redevance Grid facturée par Aktivco pour les mêmes sites."))} />
         <CarteKpi label="Écart" valeur={millions(total, true)} sous={`${millions(plus, true)} et ${millions(moins, true)}`} ton={couleur(total)} onExpliquer={() => expliquer?.(total_("Écart de redevance", signe(total), "Redevance calculée par EnerTrack − redevance facturée par Aktivco."))} />
         <CarteKpi label="Sites en écart" valeur={nf.format(d.sites_en_ecart)} sous={`sur ${nf.format(d.sites_compares)} comparés`} onExpliquer={() => expliquer?.(parCause)} />
       </GrilleKpi>
+      {recalcule(d) && <div style={{ fontSize: 12.5, lineHeight: 1.5, color: FT.textMid, background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 10, padding: "9px 14px" }}>
+        <strong style={{ color: FT.text }}>Redevance facturée recalculée.</strong> Le fichier dit quels sites Aktivco facture, avec quelle typologie, quelle configuration et quelle puissance, mais pas le montant. EnerTrack le reprend dans le catalogue Aktivco.</div>}
       {provisoires > 0 && <div role="note" style={{ fontSize: 12.5, color: FT.textMid, background: "#FEF9EC", border: "1px solid #F5E3B3", borderRadius: 10, padding: "9px 14px" }}>
         {nf.format(provisoires)} sites n'ont pas encore de load importé pour ce mois : leur redevance est provisoire ({[[d.loads.DERNIER_CONNU, "dernier load connu"], [d.loads.MESURE, "load mesuré"], [d.loads.FACTURE, "puissance facturée"]].filter(([n]) => n).map(([n, t]) => `${t} ${nf.format(Number(n))}`).join(", ")}).</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -111,7 +115,7 @@ function Contenu({ d, periode }: { d: EcartsRedevance; periode: string }) {
       </div>
       <div style={{ overflow: "auto", maxHeight: "65vh", border: `1px solid ${FT.border}`, borderRadius: 12, background: "#fff" }}>
         <table style={{ width: "100%", minWidth: 900, borderCollapse: "separate", borderSpacing: 0 }}>
-          <thead><tr><th style={th}>Site</th><th style={{ ...th, textAlign: "right" }}>Redevance EnerTrack</th><th style={{ ...th, textAlign: "right" }}>Redevance facturée</th><th style={{ ...th, textAlign: "right" }}>Écart</th><th style={th}>Cause</th>
+          <thead><tr><th style={th}>Site</th><th style={{ ...th, textAlign: "right" }}>Redevance EnerTrack</th><th style={{ ...th, textAlign: "right" }}>Redevance facturée{recalcule(d) && <div style={{ ...petit, fontWeight: 600 }}>recalculée</div>}</th><th style={{ ...th, textAlign: "right" }}>Écart</th><th style={th}>Cause</th>
             <th style={{ ...th, textAlign: "right" }}>Load EnerTrack</th><th style={{ ...th, textAlign: "right" }}>Puissance facturée</th><th style={th}>Typologie</th></tr></thead>
           <tbody>{lignes.slice(0, nb).map((l) => {
             const e = l.enertrack, a = l.aktivco, mention = mentionLoad(e?.load_origine, e?.load_mois), prorata = nombre(a?.prorata);
@@ -144,8 +148,8 @@ function Contenu({ d, periode }: { d: EcartsRedevance; periode: string }) {
 function FactureNonLue({ n }: { n: NonNullable<EcartsRedevance["non_lu"]> }) {
   return (
     <div role="status" style={{ fontSize: 13, lineHeight: 1.55, color: FT.text, background: "#FEF9EC", border: "1px solid #F5E3B3", borderRadius: 10, padding: "12px 14px", marginBottom: 14 }}>
-      Le fichier « {n.fichier} » (facture du {jj(n.date_facture)}) est bien dans Configuration, mais sa redevance Grid n'est pas encore lue.{" "}
-      {n.copie ? "Elle le sera cette nuit."
+      Le fichier « {n.fichier} » (facture du {jj(n.date_facture)}) est bien dans Configuration, mais {n.sans_grid ? "il ne contient pas la redevance Grid des sites." : "sa redevance Grid n'est pas encore lue."}{" "}
+      {n.sans_grid ? null : n.copie ? "Elle le sera cette nuit."
         : <>L'import n'avait gardé que la partie Fuel, et la copie du fichier n'est plus sur le serveur. Renvoyez-le une fois dans{" "}
           <a href="/modules/suivi-carburant/configuration" style={{ color: "#1A56C4", fontWeight: 700 }}>Configuration</a>, carte « Targets Fuel &amp; Grid » : les targets fuel ne changent pas.</>}
     </div>
