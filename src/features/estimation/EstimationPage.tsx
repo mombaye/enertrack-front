@@ -7,8 +7,8 @@ import {
   Calculator, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, Download,
   Zap, Server, BarChart3, HelpCircle, Loader2,
-  TrendingUp, Activity,
-  Upload, ArrowLeftRight, FileSpreadsheet, GitCompareArrows,
+  TrendingUp,
+  Upload, ArrowLeftRight, FileSpreadsheet,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useSearchParams } from "react-router-dom";
@@ -22,7 +22,7 @@ import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import {
   ChoisirMoisDialog, LancerEstimationDialog, ProgressBar, StatusBadge, dernierLot, enCours, libelleLot, majuscule, nbTraites,
 } from "@/features/estimation/LotsEstimation";
-import { ActionsBandeau, BoutonBandeau } from "@/components/ActionsBandeau";
+import { ActionsBandeau, BoutonBandeau, OngletsBandeau } from "@/components/ActionsBandeau";
 import { GrilleKpi } from "@/components/CarteKpi";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import ComparaisonFactureBloc from "@/features/estimation/ComparaisonFactureBloc";
@@ -556,8 +556,11 @@ function ComparisonTab({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-const ESTIMATION_TABS = ["resultats", "fiabilite", "detail", "comparaison", "controle", "coefficients", "nouveau"] as const;
-type EstimationTab = typeof ESTIMATION_TABS[number];
+const PARTIES = [
+  ["resultats", "Résultats EnerTrack"], ["fiabilite", "Fiabilité et validation"], ["detail", "Détail du calcul"], ["comparaison", "Comparaison"],
+  ["controle", "Contrôle a posteriori"], ["coefficients", "Coefficients K · S · F"], ["nouveau", "Nouveau calcul"],
+] as const;
+type EstimationTab = typeof PARTIES[number][0];
 
 export default function EstimationPage() {
   const qc = useQueryClient();
@@ -581,7 +584,7 @@ export default function EstimationPage() {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<EstimationTab>(() => {
     const o = searchParams.get("onglet");
-    return ESTIMATION_TABS.includes(o as EstimationTab) ? (o as EstimationTab) : "resultats";
+    return PARTIES.find(([k]) => k === o)?.[0] ?? "resultats";
   });
   const [chosenSource, setChosenSource] = useState<Record<string, "enertrack" | "external">>({});
 
@@ -842,6 +845,8 @@ export default function EstimationPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </ActionsBandeau>
+        <OngletsBandeau label="Parties de l'estimation" onglets={PARTIES} actif={activeTab} onChoisir={setActiveTab}
+          inactif={selectedBatch && selectedBatch.status !== "DONE" ? "Disponible quand l'estimation du mois est terminée" : undefined} />
 
         {/* Un autre mois se calcule pendant qu'on lit celui-ci */}
         {autreEnCours && (
@@ -955,38 +960,9 @@ export default function EstimationPage() {
                     boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
                     overflow: "hidden",
                   }}>
-                    {/* Tab bar */}
-                    <div style={{ padding: "0 8px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-                      <div style={{ display: "flex", gap: 0, flexWrap: "wrap" }}>
-                        {([
-                          { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
-                          { key: "fiabilite",   label: "Fiabilité et validation", icon: <CheckCircle2 size={13}/> },
-                          { key: "detail",      label: "Détail du calcul", icon: <Activity size={13}/> },
-                          { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
-                          { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
-                          { key: "coefficients", label: "Coefficients K · S · F", icon: <Calculator size={13}/> },
-                          { key: "nouveau",     label: "Nouveau calcul", icon: <GitCompareArrows size={13}/> },
-                        ] as const).map(tab => (
-                          <button
-                            key={tab.key}
-                            onClick={() => setActiveTab(tab.key)}
-                            style={{
-                              display: "flex", alignItems: "center", gap: 6,
-                              padding: "13px 10px", border: "none", background: "none",
-                              fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                              color: activeTab === tab.key ? "#1A56C4" : "#64748b",
-                              borderBottom: activeTab === tab.key ? "2px solid #1A56C4" : "2px solid transparent",
-                              fontFamily: "inherit",
-                              transition: "color .15s",
-                            }}
-                          >
-                            {tab.icon} {tab.label}
-                          </button>
-                        ))}
-                      </div>
-                      {/* Toolbar actions — only for Résultats tab */}
-                      {activeTab === "resultats" && (
-                      <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 0" }}>
+                    {/* Au-dessus du tableau : nombre de sites et total à gauche, filtre et export à droite */}
+                    {activeTab === "resultats" && (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "9px 12px 9px 14px" }}>
                         <span style={{ fontSize: 12, color: "#64748b" }}>{totalRes.toLocaleString("fr-FR")} sites</span>
                         {montantTotal > 0 && (
                           <span title="Somme des montants des sites affichés sur cette page du tableau" style={{
@@ -1000,7 +976,8 @@ export default function EstimationPage() {
                         <select
                           value={filterSource}
                           onChange={e => { setFilterSource(e.target.value); setResultPage(1); }}
-                          style={{ ...inputStyle, width: 130, padding: "6px 10px" }}
+                          aria-label="Filtrer par source"
+                          style={{ ...inputStyle, width: 150, padding: "6px 10px", marginLeft: "auto" }}
                         >
                           <option value="">Toutes sources</option>
                           {["ACM", "GRID", "HISTO", "TARGET", "THEORIQUE", "NC", "HORS_SCOPE"].map(s => (
@@ -1028,8 +1005,7 @@ export default function EstimationPage() {
                           Exporter
                         </button>
                       </div>
-                      )}
-                    </div>
+                    )}
 
                     {/* ── Onglet Résultats ─────────────────────────────── */}
                     {activeTab === "resultats" && <div style={{ overflowX: "auto" }}>

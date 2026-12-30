@@ -59,9 +59,26 @@ describe("EstimationPage", () => {
     // Mois, lancement et imports sont dans le bandeau bleu, pas dans la page.
     const bandeau = within(screen.getByTestId("bandeau"));
     for (const nom of ["Novembre 2026", "Lancer estimation", "Importer"]) expect(bandeau.getByRole("button", { name: nom })).toBeInTheDocument();
+    // Les parties aussi : la page n'a plus que les indicateurs et le tableau.
+    const parties = within(bandeau.getByRole("navigation", { name: "Parties de l'estimation" })).getAllByRole("button");
+    expect(parties.map(b => b.textContent)).toEqual(["Résultats EnerTrack", "Fiabilité et validation", "Détail du calcul", "Comparaison", "Contrôle a posteriori", "Coefficients K · S · F", "Nouveau calcul"]);
+    expect(parties[0]).toHaveAttribute("aria-current", "page");
+    expect(screen.getAllByRole("button", { name: "Fiabilité et validation" })).toHaveLength(1);
     // Le mois en cours de calcul est signalé, et s'ouvre d'un clic.
     fireEvent.click(screen.getByRole("button", { name: "Voir" }));
     expect(screen.getByText("Estimation en cours…")).toBeInTheDocument();
+    expect(parties[1]).toBeDisabled();
+  });
+
+  it("change de partie depuis le bandeau : le tableau laisse la place", async () => {
+    liste(nov);
+    vi.spyOn(apiEst, "fetchControle").mockRejectedValue(new Error("aucun contrôle"));
+    rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Contrôle a posteriori" }));
+    expect(screen.getByRole("button", { name: "Contrôle a posteriori" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByText("DKR_11")).toBeNull();
+    expect(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).toBeInTheDocument();
   });
 
   it("change de mois depuis la fenêtre", async () => {

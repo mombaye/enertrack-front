@@ -5,12 +5,12 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { FT } from "@/features/fuel-tracking/theme";
-import { EmplacementActions } from "@/components/ActionsBandeau";
+import { EmplacementActions, EmplacementOnglets } from "@/components/ActionsBandeau";
 import EtatSnowflake from "@/components/EtatSnowflake";
 
 /** `sousAdresses` : l'onglet couvre aussi ses sous-pages (ex. /dossier-grid-v11/synthese, /dossier-grid-v11/exigences). */
 export type OngletFusion = { to: string; label: string; roles?: string[]; sousAdresses?: boolean };
-/** `surUneLigne` : onglets tout à droite du titre, avec l'état de Snowflake et les actions de la page (`ActionsBandeau`). */
+/** `surUneLigne` : onglets tout à droite du titre, avec l'état de Snowflake et les actions de la page (`ActionsBandeau`) ; dessous, ses parties (`OngletsBandeau`). */
 export type Fusion = { id: string; titre: string; sousTitre: string; onglets: OngletFusion[]; sansBarreSur?: string[]; surUneLigne?: boolean };
 
 export const FUSIONS: Fusion[] = [
@@ -68,26 +68,28 @@ export function OngletsFusion() {
   const role = user?.role ?? "";
   const visibles = f.onglets.filter((o) => !o.roles || o.roles.includes(role));
   if (f.surUneLigne) return (
-    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "12px 12px 12px 18px", marginBottom: 12, position: "relative", zIndex: 40,
-                  display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      <div style={{ flex: "1 1 275px", minWidth: 0 }}>
-        <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {f.titre}</h1>
-        <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 2 }}>{f.sousTitre}</div>
+    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "12px 12px 12px 18px", marginBottom: 12, position: "relative", zIndex: 40 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <div style={{ flex: "1 1 275px", minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {f.titre}</h1>
+          <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 2 }}>{f.sousTitre}</div>
+        </div>
+        <EtatSnowflake />
+        <EmplacementActions />
+        <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, marginLeft: "auto", borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
+          {visibles.map((o) => {
+            const actif = ongletCouvre(o, pathname);
+            return (
+              <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
+                style={{ padding: "7px 11px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
+                         color: actif ? FT.navy : "#fff", background: actif ? "#fff" : "transparent" }}>
+                {o.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
-      <EtatSnowflake />
-      <EmplacementActions />
-      <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, marginLeft: "auto", borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
-        {visibles.map((o) => {
-          const actif = ongletCouvre(o, pathname);
-          return (
-            <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
-              style={{ padding: "7px 11px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
-                       color: actif ? FT.navy : "#fff", background: actif ? "#fff" : "transparent" }}>
-              {o.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <EmplacementOnglets />
     </div>
   );
   // Même bandeau que les écrans Fuel et Pilotage ESCO (dégradé bleu, titre « ESCO SN · … », onglets blancs).
