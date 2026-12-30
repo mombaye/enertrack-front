@@ -41,9 +41,9 @@ export const DOMAINES: NavDomaine[] = [
         { to: "/pilotage-grid/non-parvenues", icon: <FileX />, label: "Non parvenues" },
       ] },
       { titre: "Énergie", liens: [
-        // Page fusionnée (23/12/2026) : suivi conso, estimation et prédiction IA, en onglets.
+        // Page fusionnée (23/12/2026) : suivi conso et estimation, en onglets.
         { to: "/financial/suivi-conso", icon: <BarChart2 />, label: "Conso & estimation", end: true,
-          aussiExact: ["/modules/estimation", "/modules/prediction"] },
+          aussiExact: ["/modules/estimation"] },
         // Page fusionnée (retours CG, lot 1) : optimisation + pénalités + changements de tarif, en onglets.
         { to: "/modules/optimisation", icon: <Zap />, label: "Tarifs, puissance & pénalités", end: true,
           aussi: ["/modules/suivi-penalites", "/pilotage-grid/changements-de-tarif"] },

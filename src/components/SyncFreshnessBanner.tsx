@@ -10,6 +10,8 @@ export type SyncSource = {
   cle: string; libelle: string; planification: string; etat: SyncEtat;
   dernier_succes: string | null; age_minutes: number | null; age_max_minutes: number;
   derniere_execution: { statut: string; debut: string; fin: string | null; erreur: string | null } | null;
+  /** Source lue à la dernière synchro terminée ; `erreur_source` : pourquoi elle ne l'a pas été. */
+  connecte?: boolean; erreur_source?: string | null;
 };
 export type SyncFreshness = { genere_le: string; tout_a_jour: boolean; nb_en_alerte: number; sources: SyncSource[] };
 
@@ -27,13 +29,17 @@ export function ageLabel(min: number | null): string {
   return `il y a ${Math.floor(min / 1440)} j`;
 }
 
-export default function SyncFreshnessBanner() {
-  const q = useQuery({
+export function useSyncFreshness() {
+  return useQuery({
     queryKey: ["sync-freshness"],
     queryFn: async () => (await api.get<SyncFreshness>("/core/sync-freshness/")).data,
     refetchInterval: (query) => (query.state.status === "error" ? false : 5 * 60_000),
     staleTime: 60_000,
   });
+}
+
+export default function SyncFreshnessBanner() {
+  const q = useSyncFreshness();
   const [ouvert, setOuvert] = useState<boolean | null>(null);
   const box = { borderRadius: 12, padding: "10px 14px", fontSize: 12.5, border: "1px solid rgba(0,60,113,.10)", background: "#fff" } as const;
 

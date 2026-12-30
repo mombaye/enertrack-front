@@ -88,9 +88,10 @@ describe("menu GRID / FUEL", () => {
     expect(lienActif(pilotage, "/pilotage-esco", "")).toBe(true);
   });
 
-  it("Conso & estimation : une entrée allumée sur Suivi Conso, Estimation et Prédiction IA", () => {
+  it("Conso & estimation : une entrée allumée sur Suivi Conso et Estimation, sans Prédiction IA", () => {
     const conso = DOMAINES[0].rubriques[2].liens[0];
-    for (const p of ["/financial/suivi-conso", "/modules/estimation", "/modules/prediction"]) {
+    expect(FUSIONS.find((f) => f.id === "conso-estimation")?.onglets.map((o) => o.label)).toEqual(["Suivi Conso", "Estimation"]);
+    for (const p of ["/financial/suivi-conso", "/modules/estimation"]) {
       expect(lienActif(conso, p)).toBe(true);
       expect(fusionDe(p)?.id).toBe("conso-estimation");
     }

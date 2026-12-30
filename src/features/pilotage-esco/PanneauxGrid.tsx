@@ -128,7 +128,7 @@ const ZONES = ["BKL", "DBL", "DKR", "KDG", "KLD", "KLK", "MBR", "NDM", "STL", "T
 const champ: CSSProperties = { height: 32, borderRadius: 8, border: `1px solid ${FT.border}`, background: "#fff", padding: "0 9px", fontSize: 12.5, color: FT.text };
 
 const problemeConso = (e: ExceptionConso, p: string) =>
-  `${e.diagnostic} sur ${ml(p)} : facturé ${n(e.facturee_kwh, " kWh")}, eFMS ${n(e.efms_kwh, " kWh")}, target ${n(e.target_kwh, " kWh")}.`;
+  `${e.diagnostic} sur ${ml(p)} : facturé ${n(e.facturee_kwh, " kWh")}, Snowflake ${n(e.efms_kwh, " kWh")}, target ${n(e.target_kwh, " kWh")}.`;
 
 export function SyntheseConso() {
   const [periode, setPeriode] = useState<string>();
@@ -153,7 +153,7 @@ export function SyntheseConso() {
       {k ? (
         <KpiRow items={[
           ["Facturé Sénélec", n(k.facturee_kwh, " kWh"), `${fmtN(k.nb_facturee)} sites facturés sur ${fmtN(k.nb_sites)}`],
-          ["Mesuré eFMS", n(k.efms_kwh, " kWh"), `${fmtN(k.nb_efms)} sites mesurés · Grid, sinon ACM`],
+          ["Mesuré Snowflake", n(k.efms_kwh, " kWh"), `${fmtN(k.nb_efms)} sites mesurés · Grid, sinon ACM`],
           ["Solaire", n(k.solaire_kwh, " kWh"), k.solaire_cible_kwh != null ? `cible ${n(k.solaire_cible_kwh, " kWh")} · ${fmtN(k.nb_solaire)} sites mesurés` : `${fmtN(k.nb_solaire)} sites mesurés`],
           ["Sites hors target", n(k.hors_target), `au-delà de ± ${d.tolerance_pct} % · dont ${fmtN(k.au_dessus)} au-dessus, sur ${fmtN(k.evalues_target)} évalués`],
           ["Sans target", n(k.sans_target), `${pct(k.sans_target_pct)} des sites du mois`],
@@ -174,8 +174,8 @@ export function SyntheseConso() {
           </ul>
         </Panel>
         <Panel title={`Exceptions à traiter (${fmtN(d.nb_exceptions)})`} style={{ gridColumn: "span 2", minWidth: 0 }}
-          note={`Écart de plus de ${d.tolerance_pct} % entre facture et eFMS, ou entre facture et target ; les plus gros d'abord${d.nb_exceptions > d.exceptions.length ? ` (${d.exceptions.length} affichés)` : ""}. Le diagnostic est une piste à vérifier.`}>
-          <Tableau hauteur={300} tetes={[["Site"], ["Facturé", true], ["eFMS", true], ["Écart eFMS", true], ["Target", true], ["Écart target", true], ["Piste"], [""]]} vide={d.exceptions.length === 0 && "Aucune exception sur ce mois."}>
+          note={`Écart de plus de ${d.tolerance_pct} % entre facture et mesure Snowflake, ou entre facture et target ; les plus gros d'abord${d.nb_exceptions > d.exceptions.length ? ` (${d.exceptions.length} affichés)` : ""}. Le diagnostic est une piste à vérifier.`}>
+          <Tableau hauteur={300} tetes={[["Site"], ["Facturé", true], ["Snowflake", true], ["Écart Snowflake", true], ["Target", true], ["Écart target", true], ["Piste"], [""]]} vide={d.exceptions.length === 0 && "Aucune exception sur ce mois."}>
             {d.exceptions.map((e) => (
               <tr key={e.site_id}>
                 <td style={td}><LienSite id={e.site_id} nom={e.site_name} /></td><td style={tdn}>{n(e.facturee_kwh)}</td><td style={tdn}>{n(e.efms_kwh)}</td>

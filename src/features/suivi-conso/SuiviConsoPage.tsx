@@ -1,6 +1,6 @@
 // src/features/financial/SuiviConsoPage.tsx
 // V2 complète — Suivi Conso sans montants financiers
-// Focus : Facturée · eFMS · Solaire · Estimation · Target
+// Focus : Facturée · Snowflake (Grid, sinon ACM) · Solaire · Estimation · Target
 // Statut affiché : statut TARGET, pas statut marge.
 
 import { SyntheseConso } from "@/features/pilotage-esco/PanneauxGrid";
@@ -53,6 +53,7 @@ import { fetchBORequests, fetchBOSnapshots, type BOAnalysisRequest, type BOMargi
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FT } from "@/features/fuel-tracking/theme";
 import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
+import { ActionsBandeau } from "@/components/ActionsBandeau";
 
 const C = {
   blue: { 950: "#010E2A", 900: "#021A40", 800: "#032566", 700: "#0A3D96", 600: "#1A56C4", 500: "#3272E0", 400: "#5B91F0", 300: "#91B9F8", 200: "#C0D8FB", 100: "#E4EFFE", 50: "#F2F6FE" },
@@ -66,6 +67,10 @@ const C = {
 };
 
 const MONTHS_FR = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+
+/** Zones telles qu'enregistrées sur les sites (code à 3 lettres, préfixe du site). L'ancienne liste (« THIES », « KOLDA »…) ne trouvait rien, sauf Dakar. */
+const ZONES: Record<string, string> = { BKL: "Bakel", DBL: "Diourbel", DKR: "Dakar", KDG: "Kédougou", KLD: "Kolda", KLK: "Kaolack", MBR: "Thiès (Mbour)", NDM: "Ndioum",
+  STL: "Saint-Louis", THS: "Thiès", TMB: "Tambacounda", ZIG: "Ziguinchor" };
 
 const SITE_PALETTE = [
   { stroke: "#2563EB", fill: "#DBEAFE" },
@@ -93,6 +98,7 @@ const SOURCE_COLORS: Record<string, string> = {
 
 type TargetStatus = "OK" | "NOK" | "NO_TARGET" | "NO_DATA";
 type TargetSource = "FACTUREE" | "FMS" | "ESTIMATION" | "NONE";
+const LIBELLE_SOURCE: Record<TargetSource, string> = { FACTUREE: "facturée", FMS: "Snowflake", ESTIMATION: "estimée", NONE: "aucune" };
 type TabKey =  "table" | "chart" | "synthese";
 type ChartMode = "global" | "sites";
 
@@ -133,19 +139,12 @@ type ConsoRow = {
   hors_catalogue?: boolean;
 };
 
-type SourceStatus = {
-  connected: boolean;
-  last_run_at: string | null;
-  error: string | null;
-};
-
 type ApiListResponse<T> = {
   count: number;
   page?: number;
   page_size?: number;
   pages?: number;
   results: T[];
-  sources?: { snowflake: SourceStatus; solar: SourceStatus };
 };
 
 type ChartPoint = {
@@ -310,7 +309,7 @@ function TargetStatusBadge({ row }: { row: ConsoRow }) {
   if (st.status === "NO_DATA") return <Badge tone="warn">Sans donnée</Badge>;
   const isOk = st.status === "OK";
   return (
-    <span title={isOk ? `Target OK : la consommation de référence (${st.source}) est inférieure ou égale à la target.` : `Target NOK : la consommation de référence (${st.source}) dépasse la target.`} style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
+    <span title={isOk ? `Target OK : la consommation de référence (${LIBELLE_SOURCE[st.source]}) est inférieure ou égale à la target.` : `Target NOK : la consommation de référence (${LIBELLE_SOURCE[st.source]}) dépasse la target.`} style={{ display: "inline-flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
       <Badge tone={isOk ? "ok" : "nok"}>{isOk ? <CheckCircle2 size={12} /> : <XCircle size={12} />} Target {st.status}</Badge>
     </span>
   );
@@ -324,31 +323,6 @@ function SourceBadge({ source }: { source?: string | null }) {
     <span title={`Source : ${src}`} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 999, background: `${color}18`, color, fontSize: 10, fontWeight: 900, border: `1px solid ${color}40`, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
       <span style={{ width: 6, height: 6, borderRadius: 999, background: color }} />
       {src}
-    </span>
-  );
-}
-
-/** Pastille de statut de connexion d'une source Snowflake (Grid/ACM, Solaire),
- * avec le message d'erreur exact en info-bulle en cas de déconnexion. */
-function ConnStatusBadge({ label, status }: { label: string; status: SourceStatus | undefined }) {
-  const connected = !!status?.connected;
-  const title = status?.error
-    ? `${label} : ${status.error}`
-    : status?.last_run_at
-      ? `${label} : dernière synchro ${new Date(status.last_run_at).toLocaleString("fr-FR")}`
-      : `${label} : jamais synchronisé`;
-
-  return (
-    <span
-      title={title}
-      style={{
-        display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999,
-        fontSize: 11, fontWeight: 800, border: `1px solid ${connected ? C.ok.mid : C.nok.mid}`,
-        background: connected ? C.ok.light : C.nok.light, color: connected ? C.ok.dark : C.nok.dark, cursor: "help",
-      }}
-    >
-      <span style={{ width: 6, height: 6, borderRadius: 999, background: "currentColor", flexShrink: 0 }} />
-      {label}
     </span>
   );
 }
@@ -372,7 +346,7 @@ function TypoBadge({ typo }: { typo: string | null }) {
 }
 
 function KpiCard({ label, value, sub, accent, help }: { label: string; value: string; sub?: string; accent: string; help?: string }) {
-  return <CarteKpi label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
+  return <CarteKpi compact label={label} valeur={value} sous={sub} aide={help} ton={([C.nok.main, C.ok.main, C.warn.main] as string[]).includes(accent) ? accent : undefined} />;
 }
 
 function Card({ children, style }: { children: ReactNode; style?: CSSProperties }) {
@@ -453,10 +427,10 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
     ],
   },
   {
-    title: "eFMS",
+    title: "Snowflake",
     columns: [
-      { key: "fms_grid_kwh", label: "eFMS Grid kWh" },
-      { key: "fms_acm_kwh", label: "eFMS ACM kWh" },
+      { key: "fms_grid_kwh", label: "Snowflake Grid kWh" },
+      { key: "fms_acm_kwh", label: "Snowflake ACM kWh" },
     ],
   },
   {
@@ -605,7 +579,8 @@ function DateRangePicker({ startKey, endKey, onChange }: { startKey: number; end
       </button>
 
       {open ? (
-        <div style={{ position: "absolute", top: "calc(100% + 8px)", left: 0, zIndex: 300, background: "#fff", border: `1px solid ${C.slate[200]}`, borderRadius: 16, boxShadow: "0 24px 60px rgba(15,23,42,.22)", padding: "16px 16px 62px", width: 500, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="calendrier-periode" style={{ position: "absolute", top: "calc(100% + 8px)", right: 0, zIndex: 300, background: "#fff", border: `1px solid ${C.slate[200]}`, borderRadius: 16, boxShadow: "0 24px 60px rgba(15,23,42,.22)", padding: 16, width: 500, maxWidth: "calc(100vw - 32px)", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 14 }}>
+          <style>{"@media (max-width:1100px){.calendrier-periode{position:fixed!important;top:80px!important;right:16px!important}}"}</style>
           <div style={{ display: "flex", border: `1px solid ${C.slate[200]}`, borderRadius: 10, overflow: "hidden", alignSelf: "flex-start" }}>
             {(["single", "range"] as const).map((m) => (
               <button
@@ -625,7 +600,7 @@ function DateRangePicker({ startKey, endKey, onChange }: { startKey: number; end
             {cal(ry, setRy)}
           </div>
 
-          <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, borderTop: `1px solid ${C.slate[200]}`, padding: "9px 12px", background: C.slate[50], borderRadius: "0 0 16px 16px", display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <div style={{ margin: "0 -16px -16px", borderTop: `1px solid ${C.slate[200]}`, padding: "9px 12px", background: C.slate[50], borderRadius: "0 0 16px 16px", display: "flex", flexWrap: "wrap", gap: 6 }}>
             {PRESETS.map((p) => (
               <button key={p.label} onClick={() => { onChange(p.range[0], p.range[1]); setSel(null); setOpen(false); }} type="button" style={{ padding: "5px 9px", borderRadius: 999, border: `1px solid ${C.slate[200]}`, background: "#fff", fontSize: 11, color: C.slate[700], cursor: "pointer", fontWeight: 700 }}>{p.label}</button>
             ))}
@@ -727,12 +702,12 @@ export default function SuiviConsoPage() {
   const [rows, setRows] = useState<ConsoRow[]>([]);
   const [chartRows, setChartRows] = useState<ConsoRow[]>([]);
   const [chartLimited, setChartLimited] = useState(false);
-  const [sources, setSources] = useState<{ snowflake: SourceStatus; solar: SourceStatus } | undefined>(undefined);
   const [boBySite, setBoBySite] = useState<Record<string, BOAnalysisRequest>>({});
   const [boSnapshotBySite, setBoSnapshotBySite] = useState<Record<string, BOMarginSnapshot>>({});
 
   const [loading, setLoading] = useState(false);
   const [chartLoading, setChartLoading] = useState(false);
+  const [totauxKo, setTotauxKo] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>("table");
@@ -747,18 +722,6 @@ export default function SuiviConsoPage() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportColumns, setExportColumns] = useState<string[]>(DEFAULT_EXPORT_COLUMNS);
   const [exporting, setExporting] = useState(false);
-
-  const headerRef = useRef<HTMLDivElement | null>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
-
-  useLayoutEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    setHeaderHeight(el.getBoundingClientRect().height);
-    const ro = new ResizeObserver(() => setHeaderHeight(el.getBoundingClientRect().height));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   const minKey = Math.min(startKey, endKey);
   const maxKey = Math.max(startKey, endKey);
@@ -781,7 +744,6 @@ export default function SuiviConsoPage() {
       setRows(res.data.results || []);
       setTotal(res.data.count || 0);
       setPages(res.data.pages || Math.max(1, Math.ceil((res.data.count || 0) / pageSize)));
-      if (res.data.sources) setSources(res.data.sources);
     } catch (e: any) {
       setError(e?.response?.data?.detail || e?.message || "Erreur lors du chargement du suivi conso.");
       setRows([]);
@@ -807,8 +769,10 @@ export default function SuiviConsoPage() {
       const all = res.data.results || [];
       if ((res.data.count || 0) > chartPageSize) setChartLimited(true);
       setChartRows(all);
+      setTotauxKo(false);
     } catch {
       setChartRows([]);
+      setTotauxKo(true);
     } finally {
       setChartLoading(false);
     }
@@ -944,73 +908,38 @@ export default function SuiviConsoPage() {
 
   const topTargetNok = useMemo(() => statRows.map((r) => ({ row: r, st: getTargetStatus(r) })).filter((x) => x.st.status === "NOK").sort((a, b) => (b.st.gapPct || 0) - (a.st.gapPct || 0)).slice(0, 10), [statRows]);
 
-  // Un seul badge "Snowflake" : toutes les sources (Grid/ACM, Solaire) viennent
-  // de Snowflake depuis le 2026-08, distinguer les 2 n'apporte plus rien à
-  // l'utilisateur — connecté seulement si les 2 le sont, erreur = celle(s) en échec.
-  const combinedSnowflakeStatus = useMemo<SourceStatus | undefined>(() => {
-    if (!sources) return undefined;
-    const { snowflake, solar } = sources;
-    const errors = [snowflake.error, solar.error].filter(Boolean);
-    return {
-      connected: snowflake.connected && solar.connected,
-      last_run_at: snowflake.last_run_at || solar.last_run_at,
-      error: errors.length ? errors.join(" | ") : null,
-    };
-  }, [sources]);
-
   const inputStyle: CSSProperties = { padding: "9px 12px", borderRadius: 12, border: `1px solid ${C.slate[200]}`, background: "#fff", fontSize: 12, color: C.slate[700], outline: "none", boxShadow: "0 1px 2px rgba(0,0,0,.04)" };
+  // Totaux de toute la période : « … » pendant le calcul, « n.d. » s'il échoue (jamais le total de la seule page affichée).
+  const total1 = (v: string) => (chartLoading ? "…" : totauxKo ? "n.d." : v);
   const buttonStyle: CSSProperties = { border: "none", borderRadius: 9, height: 34, padding: "0 12px", fontSize: 12.5, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer" };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", color: C.slate[800] }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } } .suivi-row:hover { background: #EFF6FF !important; } .suivi-table th { position: sticky; top: 0; z-index: 20; } .sticky-site { position: sticky; left: 0; z-index: 12; box-shadow: 12px 0 18px rgba(15,23,42,.04); } .sticky-site-head { position: sticky !important; left: 0; z-index: 30 !important; }`}</style>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } } .suivi-row:hover { background: #EFF6FF !important; } .suivi-table th { position: sticky; top: 0; z-index: 20; } .suivi-table thead tr:nth-child(1) th { height: 26px; box-sizing: border-box; } .suivi-table thead tr:nth-child(2) th { top: 26px; } .sticky-site { position: sticky; left: 0; z-index: 12; box-shadow: 12px 0 18px rgba(15,23,42,.04); } .sticky-site-head { position: sticky !important; left: 0; z-index: 30 !important; }`}</style>
 
-      <div ref={headerRef} style={{ position: "sticky", top: 0, zIndex: 10, display: "flex", flexDirection: "column", gap: 12, background: FT.slateL, paddingBottom: 2 }}>
-        <header style={{ background: FT.card, borderRadius: FT.radius, padding: "14px 16px", boxShadow: FT.shadow, border: `1px solid ${FT.border}` }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "4px 10px", background: FT.blueL, borderRadius: 999, fontSize: 11, fontWeight: 800, color: FT.navy }}><ShieldCheck size={13} /> Suivi conso</div>
-                <ConnStatusBadge label="Snowflake" status={combinedSnowflakeStatus} />
-              </div>
-              <h2 style={{ margin: "8px 0 2px", fontSize: 15.5, lineHeight: 1.25, fontWeight: 800, color: FT.text }}>Suivi consommation facturée, eFMS, solaire & estimations</h2>
-              <div style={{ fontSize: 12.5, color: FT.textSub, maxWidth: 900 }}>Analyse comparative par site et par mois. Aucun montant financier n’est affiché ici ; cette page se concentre uniquement sur les consommations et les targets.</div>
-            </div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                {([["table", "Tableau", <BarChart3 size={14} />],
-                ["chart", "Graphiques", <LineIcon size={14} />],  ["synthese", "Synthèse", <ShieldCheck size={14} />]] as const).map(([key, label, icon]) => (
-                  <button key={key} type="button" onClick={() => setActiveTab(key)} aria-pressed={activeTab === key} style={{ border: `1px solid ${activeTab === key ? FT.navy : FT.border}`, background: activeTab === key ? FT.navy : FT.card, color: activeTab === key ? "#fff" : FT.textMid, borderRadius: 999, height: 34, padding: "0 14px", display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{icon} {label}</button>
-                ))}
-                {chartLoading ? <span style={{ marginLeft: 8, display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: C.slate[500], fontWeight: 800 }}><span style={{ width: 13, height: 13, border: `2px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} /> Préparation des courbes…</span> : null}
-                {chartLimited ? <span style={{ marginLeft: 8 }}><Badge tone="warn">Graphes limités aux premières pages</Badge></span> : null}
-              </div>
-              <DateRangePicker startKey={startKey} endKey={endKey} onChange={onPeriodChange} />
-              <button onClick={() => setHelpModalOpen(true)} type="button" style={{ ...buttonStyle, background: C.blue[50], color: C.blue[700], border: `1px solid ${C.blue[100]}` }}><Info size={14} /> Comprendre le statut</button>
-              <button onClick={() => { fetchRows(); fetchChartRows(); }} type="button" style={{ ...buttonStyle, background: C.slate[50], color: C.slate[700], border: `1px solid ${C.slate[200]}` }}><RefreshCw size={14} /> Actualiser</button>
-              <button onClick={() => setExportModalOpen(true)} type="button" style={{ ...buttonStyle, background: FT.navy, color: "#fff" }}><Download size={14} /> Export CSV</button>
-            </div>
-          </div>
-        </header>
+      <ActionsBandeau>
+        <DateRangePicker startKey={startKey} endKey={endKey} onChange={onPeriodChange} />
+      </ActionsBandeau>
 
-        <GrilleKpi>
-          <KpiCard label="Facturée" value={fmtKwh(stats.fact)} sub="Conso Sénélec" accent={C.blue[600]} help="Consommation issue des factures Sénélec." />
-          <KpiCard label="eFMS" value={fmtKwh(stats.fms)} sub={`${stats.withFms} lignes avec données`} accent={C.teal.main} help="Valeur eFMS principale : Grid si disponible, sinon ACM." />
-          <KpiCard label="Solaire" value={fmtKwh(stats.solar)} sub={stats.solarTarget ? `Cible ${fmtKwh(stats.solarTarget)}` : "Donnée solaire"} accent={C.solar.main} help="Données solaires récupérées pour la période." />
-          <KpiCard label="Estimée" value={fmtKwh(stats.estim)} sub={`${stats.withEstim} lignes estimées`} accent={C.estim.main} help="Consommation provenant du modèle EstimationResult." />
-          <KpiCard label="Target NOK" value={`${stats.nok}`} sub={`${stats.ok} OK · ${stats.noTarget} sans target`} accent={stats.nok ? C.nok.main : C.ok.main} help="Nombre de lignes dont la consommation de référence dépasse la target." />
-          <KpiCard label="Écart target" value={fmtPct(stats.avgGapTarget)} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} help="Écart moyen entre la consommation de référence et la target." />
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <GrilleKpi surUneLigne label="Consommation de la période">
+          <KpiCard label="Facturée" value={total1(fmtKwh(stats.fact))} sub="Conso Sénélec" accent={C.blue[600]} help="Consommation issue des factures Sénélec." />
+          <KpiCard label="Snowflake" value={total1(fmtKwh(stats.fms))} sub={total1(`${fmtInt(stats.withFms)} lignes`)} accent={C.teal.main} help="Consommation mesurée, lue dans Snowflake : Grid si disponible, sinon ACM." />
+          <KpiCard label="Solaire" value={total1(fmtKwh(stats.solar))} sub={stats.solarTarget ? total1(`Cible ${fmtKwh(stats.solarTarget)}`) : "Donnée solaire"} accent={C.solar.main} help="Données solaires récupérées pour la période." />
+          <KpiCard label="Estimée" value={total1(fmtKwh(stats.estim))} sub={total1(`${fmtInt(stats.withEstim)} lignes`)} accent={C.estim.main} help="Consommation des lots d'estimation." />
+          <KpiCard label="Target NOK" value={total1(fmtInt(stats.nok))} sub={total1(`${fmtInt(stats.ok)} OK · ${fmtInt(stats.noTarget)} sans target`)} accent={stats.nok ? C.nok.main : C.ok.main} help="Nombre de lignes (un site, un mois) dont la consommation de référence dépasse la target." />
+          <KpiCard label="Écart target" value={total1(fmtPct(stats.avgGapTarget))} sub="Moyenne des écarts" accent={stats.avgGapTarget === null ? C.slate[400] : Math.abs(stats.avgGapTarget) > 20 ? C.nok.main : C.ok.main} help="Écart moyen entre la consommation de référence et la target." />
         </GrilleKpi>
 
         <Card>
-          <div style={{ padding: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ position: "relative", flex: "1 1 420px", minWidth: 320 }}>
+          <div style={{ padding: "9px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ position: "relative", flex: "1 1 240px", minWidth: 200 }}>
               <Search size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: C.slate[400] }} />
-              <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Rechercher site, nom…" style={{ ...inputStyle, paddingLeft: 34, width: "100%" }} />
+              <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Rechercher site, nom…" style={{ ...inputStyle, paddingLeft: 34, width: "100%", boxSizing: "border-box" }} />
             </div>
             <select value={zone} onChange={(e) => { setZone(e.target.value); setPage(1); }} style={inputStyle}>
               <option value="">Toutes zones</option>
-              {["DKR", "THIES", "DIOURBEL", "LOUGA", "KAOLACK", "ZIGUINCHOR", "SAINT-LOUIS", "TAMBACOUNDA", "KOLDA", "FATICK", "MATAM", "KAFFRINE", "SEDHIOU", "KEDOUGOU"].map((z) => <option key={z} value={z}>{z}</option>)}
+              {Object.entries(ZONES).map(([code, nom]) => <option key={code} value={code}>{code} · {nom}</option>)}
             </select>
             <select value={typoFilter} onChange={(e) => { setTypoFilter(e.target.value); setPage(1); }} style={{ ...inputStyle, maxWidth: 220 }}>
               <option value="">Toutes typologies</option>
@@ -1026,13 +955,30 @@ export default function SuiviConsoPage() {
             {(zone || typoFilter || targetStatusFilter || search) ? <button onClick={resetFilters} type="button" style={{ ...buttonStyle, background: C.warn.light, color: C.warn.dark, border: `1px solid ${C.warn.mid}` }}><Filter size={13} /> Effacer filtres</button> : null}
             <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8, color: C.slate[500], fontSize: 12, fontWeight: 800 }}><SlidersHorizontal size={14} /> {total.toLocaleString("fr-FR")} lignes</div>
           </div>
-          <div style={{ padding: "0 14px 14px", display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {zone ? <FilterChip label="Zone" value={zone} onClear={() => { setZone(""); setPage(1); }} /> : null}
+          {(zone || typoFilter || search || targetStatusFilter) ? <div style={{ padding: "0 12px 9px", display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {zone ? <FilterChip label="Zone" value={`${zone} · ${ZONES[zone]}`} onClear={() => { setZone(""); setPage(1); }} /> : null}
             {typoFilter ? <FilterChip label="Typologie" value={typoFilter} onClear={() => { setTypoFilter(""); setPage(1); }} /> : null}
             {search ? <FilterChip label="Recherche" value={search} onClear={() => { setSearch(""); setPage(1); }} /> : null}
             {targetStatusFilter ? <FilterChip label="Statut target" value={targetStatusFilter} onClear={() => setTargetStatusFilter("")} /> : null}
-          </div>
+          </div> : null}
         </Card>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div role="group" aria-label="Affichage" style={{ display: "flex", gap: 3, padding: 3, borderRadius: 10, background: "#E8EEF7" }}>
+            {([["table", "Tableau", <BarChart3 size={14} />], ["chart", "Graphiques", <LineIcon size={14} />], ["synthese", "Synthèse", <ShieldCheck size={14} />]] as const).map(([key, label, icon]) => (
+              <button key={key} type="button" onClick={() => setActiveTab(key)} aria-pressed={activeTab === key}
+                style={{ ...buttonStyle, height: 30, background: activeTab === key ? "#fff" : "transparent", color: activeTab === key ? FT.navy : FT.textSub, boxShadow: activeTab === key ? FT.shadow : "none" }}>{icon} {label}</button>
+            ))}
+          </div>
+          {chartLoading ? <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: C.slate[500], fontWeight: 800 }}><span style={{ width: 13, height: 13, border: `2px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} /> Calcul des totaux…</span> : null}
+          {chartLimited ? <Badge tone="warn">Totaux et graphes limités aux 20 000 premières lignes</Badge> : null}
+          {totauxKo && !chartLoading ? <Badge tone="warn">Totaux non disponibles : actualiser</Badge> : null}
+          <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button onClick={() => setHelpModalOpen(true)} type="button" style={{ ...buttonStyle, background: "transparent", color: C.blue[700] }}><Info size={14} /> Comprendre le statut</button>
+            <button onClick={() => { fetchRows(); fetchChartRows(); }} type="button" style={{ ...buttonStyle, background: "#fff", color: C.slate[700], border: `1px solid ${C.slate[200]}` }}><RefreshCw size={14} /> Actualiser</button>
+            <button onClick={() => setExportModalOpen(true)} type="button" style={{ ...buttonStyle, background: FT.navy, color: "#fff" }}><Download size={14} /> Export CSV</button>
+          </div>
+        </div>
       </div>
 
       {helpModalOpen ? <TargetStatusHelpModal onClose={() => setHelpModalOpen(false)} /> : null}
@@ -1048,14 +994,14 @@ export default function SuiviConsoPage() {
         />
       ) : null}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 16 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 10 }}>
         {error ? <div style={{ padding: "14px 16px", borderRadius: 16, background: C.nok.light, border: `1px solid ${C.nok.mid}`, color: C.nok.dark, display: "flex", alignItems: "center", gap: 10 }}><AlertCircle size={18} /> {error}</div> : null}
         {loading ? <Card><div style={{ padding: 64, display: "flex", alignItems: "center", justifyContent: "center", gap: 12, color: C.slate[500], fontWeight: 800 }}><div style={{ width: 20, height: 20, border: `3px solid ${C.blue[100]}`, borderTopColor: C.blue[600], borderRadius: "50%", animation: "spin .8s linear infinite" }} />Chargement du suivi conso…</div></Card> : null}
 
         {activeTab === "synthese" ? <SyntheseConso /> : null}
         {!loading && !error && activeTab === "synthese" ? <SyntheseView chartData={chartData} statusPie={statusPie} topTargetNok={topTargetNok} /> : null}
         {!loading && !error && activeTab === "chart" ? <ChartView chartData={chartData} chartMode={chartMode} setChartMode={setChartMode} selectedSites={selectedSites} setSelectedSites={setSelectedSites} allSites={allSites} /> : null}
-        {!loading && !error && activeTab === "table" ? <TableView tableRows={tableRows} pages={pages} page={page} setPage={setPage} buttonStyle={buttonStyle} boBySite={boBySite} boSnapshotBySite={boSnapshotBySite} stickyTop={headerHeight} /> : null}
+        {!loading && !error && activeTab === "table" ? <TableView tableRows={tableRows} pages={pages} page={page} setPage={setPage} buttonStyle={buttonStyle} boBySite={boBySite} boSnapshotBySite={boSnapshotBySite} /> : null}
       </div>
     </div>
   );
@@ -1084,7 +1030,7 @@ function TargetStatusHelpModal({ onClose }: { onClose: () => void }) {
             <DialogTitle asChild>
               <div style={{ fontSize: 15, fontWeight: 950, color: C.blue[950] }}>Comprendre le statut target</div>
             </DialogTitle>
-            <div style={{ fontSize: 12.5, color: C.slate[600], marginTop: 4, lineHeight: 1.55 }}>Le statut <strong>Target OK / Target NOK</strong> compare une consommation de référence à la target. La référence utilisée suit cet ordre : <strong>Facturée</strong>, sinon <strong>eFMS</strong>, sinon <strong>Estimation</strong>.</div>
+            <div style={{ fontSize: 12.5, color: C.slate[600], marginTop: 4, lineHeight: 1.55 }}>Le statut <strong>Target OK / Target NOK</strong> compare une consommation de référence à la target. La référence utilisée suit cet ordre : <strong>Facturée</strong>, sinon <strong>Snowflake</strong>, sinon <strong>Estimation</strong>.</div>
           </div>
           <button onClick={onClose} type="button" style={{ border: "none", background: C.slate[100], color: C.slate[500], width: 28, height: 28, borderRadius: 9, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><X size={14} /></button>
         </div>
@@ -1193,7 +1139,7 @@ function SyntheseView({ chartData, statusPie, topTargetNok }: { chartData: Chart
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1.4fr .9fr", gap: 16 }}>
       <Card>
-        <SectionTitle icon={<TrendingUp size={18} />} title="Courbe d’évolution mensuelle" subtitle="Facturée · eFMS · solaire · estimée · target" />
+        <SectionTitle icon={<TrendingUp size={18} />} title="Courbe d’évolution mensuelle" subtitle="Facturée · Snowflake · solaire · estimée · target" />
         {chartData.length ? <EvolutionChart chartData={chartData} height={375} /> : <EmptyState title="Aucune donnée" subtitle="Aucune ligne ne correspond aux filtres sélectionnés." />}
       </Card>
       <div style={{ display: "grid", gap: 16 }}>
@@ -1216,7 +1162,7 @@ function SyntheseView({ chartData, statusPie, topTargetNok }: { chartData: Chart
 }
 
 function EvolutionChart({ chartData, height }: { chartData: ChartPoint[]; height: number }) {
-  return <div style={{ height, padding: "16px 18px 8px" }}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartData} margin={{ top: 8, right: 16, bottom: 6, left: 4 }}><defs><linearGradient id="factureeFillV2" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.blue[500]} stopOpacity={0.18} /><stop offset="95%" stopColor={C.blue[500]} stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} /><Area type="monotone" dataKey="facturee" name="Facturée" stroke={C.blue[600]} fill="url(#factureeFillV2)" strokeWidth={2.8} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="fms" name="eFMS" stroke={C.teal.main} strokeWidth={2.4} strokeDasharray="6 4" dot={false} connectNulls /><Line type="monotone" dataKey="solar" name="Solaire" stroke={C.solar.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="estimation" name="Estimée" stroke={C.estim.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="target" name="Target" stroke={C.slate[400]} strokeWidth={1.8} strokeDasharray="3 4" dot={false} connectNulls /></ComposedChart></ResponsiveContainer></div>;
+  return <div style={{ height, padding: "16px 18px 8px" }}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartData} margin={{ top: 8, right: 16, bottom: 6, left: 4 }}><defs><linearGradient id="factureeFillV2" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={C.blue[500]} stopOpacity={0.18} /><stop offset="95%" stopColor={C.blue[500]} stopOpacity={0} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} /><Area type="monotone" dataKey="facturee" name="Facturée" stroke={C.blue[600]} fill="url(#factureeFillV2)" strokeWidth={2.8} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="fms" name="Snowflake" stroke={C.teal.main} strokeWidth={2.4} strokeDasharray="6 4" dot={false} connectNulls /><Line type="monotone" dataKey="solar" name="Solaire" stroke={C.solar.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="estimation" name="Estimée" stroke={C.estim.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="target" name="Target" stroke={C.slate[400]} strokeWidth={1.8} strokeDasharray="3 4" dot={false} connectNulls /></ComposedChart></ResponsiveContainer></div>;
 }
 
 function ChartView({ chartData, chartMode, setChartMode, selectedSites, setSelectedSites, allSites }: { chartData: ChartPoint[]; chartMode: ChartMode; setChartMode: (m: ChartMode) => void; selectedSites: string[]; setSelectedSites: (s: string[]) => void; allSites: string[] }) {
@@ -1224,7 +1170,7 @@ function ChartView({ chartData, chartMode, setChartMode, selectedSites, setSelec
     <div style={{ display: "grid", gap: 16 }}>
       <Card>
         <SectionTitle icon={<LineIcon size={18} />} title="Graphiques d’évolution" subtitle="Vue globale ou comparaison multi-sites sur l’intervalle sélectionné" right={<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><SiteSearchSelect sites={allSites} selected={selectedSites} onChange={setSelectedSites} /><div style={{ display: "flex", border: `1px solid ${C.slate[200]}`, borderRadius: 12, overflow: "hidden" }}>{(["global", "sites"] as const).map((m) => <button key={m} type="button" onClick={() => setChartMode(m)} style={{ border: "none", padding: "8px 13px", fontSize: 12, fontWeight: 900, cursor: "pointer", background: chartMode === m ? C.blue[700] : "#fff", color: chartMode === m ? "#fff" : C.slate[600] }}>{m === "global" ? "Global" : "Sites"}</button>)}</div></div>} />
-        <div style={{ height: 410, padding: "18px 20px 10px" }}><ResponsiveContainer width="100%" height="100%">{chartMode === "sites" && selectedSites.length ? <AreaChart data={chartData} margin={{ top: 8, right: 18, bottom: 8, left: 4 }}><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} />{selectedSites.map((sid, i) => <Line key={sid} type="monotone" dataKey={`site_${sid}`} name={sid} stroke={SITE_PALETTE[i % SITE_PALETTE.length].stroke} strokeWidth={2.4} dot={{ r: 3 }} connectNulls />)}</AreaChart> : <ComposedChart data={chartData} margin={{ top: 8, right: 18, bottom: 8, left: 4 }}><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} /><Bar dataKey="target" name="Target" fill={C.slate[200]} radius={[6, 6, 0, 0]} opacity={0.36} /><Area type="monotone" dataKey="facturee" name="Facturée" stroke={C.blue[600]} fill={C.blue[100]} strokeWidth={2.8} connectNulls /><Line type="monotone" dataKey="fms" name="eFMS" stroke={C.teal.main} strokeWidth={2.4} strokeDasharray="6 4" dot={false} connectNulls /><Line type="monotone" dataKey="solar" name="Solaire" stroke={C.solar.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="estimation" name="Estimée" stroke={C.estim.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /></ComposedChart>}</ResponsiveContainer></div>
+        <div style={{ height: 410, padding: "18px 20px 10px" }}><ResponsiveContainer width="100%" height="100%">{chartMode === "sites" && selectedSites.length ? <AreaChart data={chartData} margin={{ top: 8, right: 18, bottom: 8, left: 4 }}><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} />{selectedSites.map((sid, i) => <Line key={sid} type="monotone" dataKey={`site_${sid}`} name={sid} stroke={SITE_PALETTE[i % SITE_PALETTE.length].stroke} strokeWidth={2.4} dot={{ r: 3 }} connectNulls />)}</AreaChart> : <ComposedChart data={chartData} margin={{ top: 8, right: 18, bottom: 8, left: 4 }}><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={mwhTick} width={62} /><Tooltip content={<ChartTooltip />} /><Bar dataKey="target" name="Target" fill={C.slate[200]} radius={[6, 6, 0, 0]} opacity={0.36} /><Area type="monotone" dataKey="facturee" name="Facturée" stroke={C.blue[600]} fill={C.blue[100]} strokeWidth={2.8} connectNulls /><Line type="monotone" dataKey="fms" name="Snowflake" stroke={C.teal.main} strokeWidth={2.4} strokeDasharray="6 4" dot={false} connectNulls /><Line type="monotone" dataKey="solar" name="Solaire" stroke={C.solar.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /><Line type="monotone" dataKey="estimation" name="Estimée" stroke={C.estim.main} strokeWidth={2.4} dot={{ r: 3 }} connectNulls /></ComposedChart>}</ResponsiveContainer></div>
       </Card>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         <Card><SectionTitle icon={<Target size={18} />} title="Écart vs target" subtitle="Consommation facturée / target - 1" /><div style={{ height: 300, padding: 16 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData.map((d) => ({ ...d, gap: d.target && d.facturee ? (d.facturee / d.target - 1) * 100 : null }))}><CartesianGrid strokeDasharray="3 3" stroke={C.slate[100]} vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} /><YAxis tick={{ fontSize: 11, fill: C.slate[500] }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} /><Tooltip formatter={(v: any) => [`${Number(v).toFixed(1)}%`, "Écart"]} /><Bar dataKey="gap" name="Écart %" radius={[6, 6, 0, 0]}>{chartData.map((d) => { const gap = d.target && d.facturee ? (d.facturee / d.target - 1) * 100 : 0; return <Cell key={d.key} fill={Math.abs(gap) <= 10 ? C.ok.main : Math.abs(gap) <= 20 ? C.warn.main : C.nok.main} />; })}</Bar></BarChart></ResponsiveContainer></div></Card>
@@ -1234,18 +1180,32 @@ function ChartView({ chartData, chartMode, setChartMode, selectedSites, setSelec
   );
 }
 
-function TableView({ tableRows, pages, page, setPage, buttonStyle, boBySite, boSnapshotBySite, stickyTop = 0 }: { tableRows: ConsoRow[]; pages: number; page: number; setPage: Dispatch<SetStateAction<number>>; buttonStyle: CSSProperties; boBySite: Record<string, BOAnalysisRequest>; boSnapshotBySite: Record<string, BOMarginSnapshot>; stickyTop?: number }) {
+/** Hauteur du tableau : ce qui reste de l'écran sous lui, pour le voir (et sa pagination) sans faire défiler la page. */
+function useHauteurRestante(reserve: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [haut, setHaut] = useState(0);
+  useLayoutEffect(() => {
+    const mesurer = () => { if (ref.current) setHaut(Math.round(ref.current.getBoundingClientRect().top + window.scrollY)); };
+    mesurer();
+    const ro = new ResizeObserver(mesurer);        // KPIs ou filtres qui passent sur deux lignes
+    ro.observe(document.body);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, maxHeight: `max(240px, calc(100vh - ${haut + reserve}px))` };
+}
+
+function TableView({ tableRows, pages, page, setPage, buttonStyle, boBySite, boSnapshotBySite }: { tableRows: ConsoRow[]; pages: number; page: number; setPage: Dispatch<SetStateAction<number>>; buttonStyle: CSSProperties; boBySite: Record<string, BOAnalysisRequest>; boSnapshotBySite: Record<string, BOMarginSnapshot> }) {
+  const { ref, maxHeight } = useHauteurRestante(pages > 1 ? 76 : 26);        // bas de page, et pagination si elle existe
   return (
     <Card style={{ overflow: "hidden" }}>
-      <SectionTitle icon={<BarChart3 size={18} />} title="Tableau détaillé" subtitle="Consommations uniquement : facturée, eFMS, solaire, estimation et target. Aucun montant financier." right={<Badge tone="blue">{tableRows.length.toLocaleString("fr-FR")} lignes affichées</Badge>} />
-      <div style={{ overflow: "auto", maxHeight: `calc(100vh - ${Math.round(stickyTop + 150)}px)` }}>
-        <table className="suivi-table" style={{ width: "100%", minWidth: 1480, borderCollapse: "separate", borderSpacing: 0, fontSize: 11.5 }}>
+      <div ref={ref} style={{ overflow: "auto", maxHeight }}>
+        <table className="suivi-table" style={{ width: "100%", minWidth: 1480, borderCollapse: "separate", borderSpacing: 0, fontSize: 11.5, lineHeight: 1.3 }}>
           <thead>
-            <tr style={{ background: C.blue[900] }}><th className="sticky-site-head" colSpan={3} style={groupTh(C.blue[900])}>Site</th><th colSpan={3} style={groupTh(C.blue[800])}>Facturée</th><th colSpan={4} style={groupTh(C.teal.dark)}>eFMS / ACM</th><th colSpan={3} style={groupTh(C.solar.dark)}>Solaire</th><th colSpan={2} style={groupTh(C.estim.dark)}>Estimation</th><th colSpan={4} style={groupTh(C.blue[800])}>Target</th><th colSpan={1} style={groupTh(C.slate[700])}>BO</th></tr>
+            <tr style={{ background: C.blue[900] }}><th className="sticky-site-head" colSpan={3} style={groupTh(C.blue[900])}>Site</th><th colSpan={3} style={groupTh(C.blue[800])}>Facturée</th><th colSpan={4} style={groupTh(C.teal.dark)}>Snowflake</th><th colSpan={3} style={groupTh(C.solar.dark)}>Solaire</th><th colSpan={2} style={groupTh(C.estim.dark)}>Estimation</th><th colSpan={4} style={groupTh(C.blue[800])}>Target</th><th colSpan={1} style={groupTh(C.slate[700])}>BO</th></tr>
             <tr style={{ background: C.blue[700] }}>
               <TH sticky><THLabel label="Site" help="Identifiant et nom du site." /></TH><TH><THLabel label="Zone" help="Zone opérationnelle du site." /></TH><TH><THLabel label="Période" help="Mois de consolidation de la ligne." /></TH>
               <TH right><THLabel label="Jours" help="Nombre de jours couverts par le mois ou la facture." /></TH><TH right><THLabel label="Conso facturée" help="Consommation issue des factures Sénélec." /></TH><TH center><THLabel label="Réf." help="La facturée est prioritaire pour le statut target si elle existe." /></TH>
-              <TH right><THLabel label="FMS Grid" help="Consommation remontée par eFMS Grid Report." /></TH><TH right><THLabel label="FMS ACM" help="Consommation remontée via AC Meter." /></TH><TH center><THLabel label="Δ FMS/Fact" help="Écart entre eFMS principal et consommation facturée." /></TH><TH center><THLabel label="Source" help="Source de la donnée eFMS." /></TH>
+              <TH right><THLabel label="Grid" help="Consommation mesurée sur le réseau (Grid Report), lue dans Snowflake." /></TH><TH right><THLabel label="ACM" help="Consommation mesurée par le compteur AC (AC Meter), lue dans Snowflake." /></TH><TH center><THLabel label="Δ Mesuré/Fact" help="Écart entre la conso mesurée (Grid, sinon ACM) et la conso facturée." /></TH><TH center><THLabel label="Source" help="D'où vient la mesure : synchro Snowflake (remote) ou lot d'estimation (estimation)." /></TH>
               <TH right><THLabel label="Solar kWh" help="Donnée solaire réelle sur la période." /></TH><TH right><THLabel label="Solar Target" help="Cible solaire calculée selon typologie, load et jours." /></TH><TH center><THLabel label="Δ Sol/Cible" help="Écart entre le solaire réel et la cible solaire." /></TH>
               <TH right><THLabel label="Conso estimée" help="Consommation estimée depuis EstimationResult." /></TH><TH center><THLabel label="Source estim." help="Source utilisée pour l’estimation : ACM, GRID, HISTO, TARGET, etc." /></TH>
               <TH><THLabel label="Typologie" help="Typologie utilisée pour les règles de target." /></TH><TH right><THLabel label="Conso Target" help="Cible de consommation utilisée pour le statut target." /></TH><TH center><THLabel label="Statut target" help="OK si la consommation de référence est <= target. NOK si elle dépasse la target." /></TH><TH center><THLabel label="Δ vs Target" help="Écart entre la consommation de référence et la target." /></TH>
@@ -1255,7 +1215,7 @@ function TableView({ tableRows, pages, page, setPage, buttonStyle, boBySite, boS
           <tbody>{!tableRows.length ? <tr><td colSpan={20}><EmptyState title="Aucune donnée" subtitle="Aucune ligne ne correspond aux filtres sélectionnés." /></td></tr> : tableRows.map((r, i) => <ConsoTableRow key={`${r.site_id}-${r.year}-${r.month}-${i}`} r={r} i={i} bo={boBySite[r.site_id]} snapshot={boSnapshotBySite[r.site_id]} />)}</tbody>
         </table>
       </div>
-      {pages > 1 ? <div style={{ padding: "12px 16px", borderTop: `1px solid ${C.slate[200]}`, background: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between" }}><div style={{ fontSize: 12, color: C.slate[500] }}>Page {page} / {pages}</div><div style={{ display: "flex", gap: 8 }}><button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} style={{ ...buttonStyle, background: page <= 1 ? C.slate[100] : C.blue[50], color: page <= 1 ? C.slate[400] : C.blue[700], border: `1px solid ${C.slate[200]}` }}><ChevronLeft size={14} /> Précédent</button><button type="button" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))} style={{ ...buttonStyle, background: page >= pages ? C.slate[100] : C.blue[700], color: page >= pages ? C.slate[400] : "#fff" }}>Suivant <ChevronRight size={14} /></button></div></div> : null}
+      {pages > 1 ? <div style={{ padding: "7px 16px", borderTop: `1px solid ${C.slate[200]}`, background: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between" }}><div style={{ fontSize: 12, color: C.slate[500] }}>Page {page} / {pages}</div><div style={{ display: "flex", gap: 8 }}><button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} style={{ ...buttonStyle, background: page <= 1 ? C.slate[100] : C.blue[50], color: page <= 1 ? C.slate[400] : C.blue[700], border: `1px solid ${C.slate[200]}` }}><ChevronLeft size={14} /> Précédent</button><button type="button" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))} style={{ ...buttonStyle, background: page >= pages ? C.slate[100] : C.blue[700], color: page >= pages ? C.slate[400] : "#fff" }}>Suivant <ChevronRight size={14} /></button></div></div> : null}
     </Card>
   );
 }
@@ -1283,7 +1243,7 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD center><DeltaBadge value={dSol} /></TD>
       <TD right>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
       <TD center><SourceBadge source={r.source_estimation} /></TD>
-      <TD><TypoBadge typo={r.typology} />{r.load_w ? <div style={{ fontSize: 10, color: C.slate[400], marginTop: 3 }}>{fmtInt(r.load_w)} W</div> : null}</TD>
+      <TD><span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}><TypoBadge typo={r.typology} />{r.load_w ? <span style={{ fontSize: 10, color: C.slate[400] }}>{fmtInt(r.load_w)} W</span> : null}</span></TD>
       <TD right>{fmtKwh(r.conso_target)}</TD>
       <TD center><TargetStatusBadge row={r} /></TD>
       <TD center><DeltaBadge value={st.gapPct} /></TD>
@@ -1316,5 +1276,5 @@ function TH({ children, right, center, sticky }: { children: ReactNode; right?: 
 }
 
 function TD({ children, right, center, sticky }: { children: ReactNode; right?: boolean; center?: boolean; sticky?: boolean }) {
-  return <td className={sticky ? "sticky-site" : undefined} style={{ padding: "11px 10px", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.slate[200]}`, borderRight: `1px solid ${C.slate[100]}`, verticalAlign: "middle", background: sticky ? "inherit" : undefined, left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</td>;
+  return <td className={sticky ? "sticky-site" : undefined} style={{ padding: "8px 10px", textAlign: right ? "right" : center ? "center" : "left", borderBottom: `1px solid ${C.slate[200]}`, borderRight: `1px solid ${C.slate[100]}`, verticalAlign: "middle", whiteSpace: right ? "nowrap" : undefined, background: sticky ? "inherit" : undefined, left: sticky ? 0 : undefined, minWidth: sticky ? 210 : undefined }}>{children}</td>;
 }
