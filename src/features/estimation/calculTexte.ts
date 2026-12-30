@@ -155,4 +155,6 @@ export function lignesCalcul(r: EstimationResult, batch: EstimationBatch): Ligne
 }
 
 /** Texte sans les marqueurs de gras. */
+/** Cible du site ; pour un lot calculé avant le 30/12/2026, celle relue dans le catalogue par comparer_nouveau_calcul. */
+export const cibleSite = (r: EstimationResult) => num(r.target_conso_kwh) ?? r.diagnostic?.cible?.kwh ?? null;
 export const sansGras = (t: string) => t.replace(/\*\*/g, "");

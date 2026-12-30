@@ -9,8 +9,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, AlertTriangle, Info, Search, FileSpreadsheet } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { EstimationBatch, EstimationResult, fetchAllResults } from "@/features/estimation/api";
-import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
+import { EstimationBatch, EstimationResult, fetchAllResults, fetchSourcesLot } from "@/features/estimation/api";
+import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, cibleSite, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
 import { LignesCalcul } from "@/features/estimation/LignesCalcul";
 import { explicationLot, type CleLot } from "@/features/estimation/explicationsLot";
 import { ExplicationProvider, CarteCliquable, LignesCalculees } from "@/components/Explication";
@@ -37,6 +37,8 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
     queryFn: () => fetchAllResults(batch.id),
     staleTime: 5 * 60 * 1000,
   });
+  // La cible est relue dans le catalogue : juste aussi pour les lots calculés avant le 30/12/2026.
+  const cibleCatalogue = useQuery({ queryKey: ["estimation-sources", batch.id, batch.finished_at], queryFn: () => fetchSourcesLot(batch.id), staleTime: 5 * 60 * 1000 }).data?.cible.donnees;
   const [filtre, setFiltre] = useState<{ type: "etape" | "controle"; v: string } | null>(null);
   const [recherche, setRecherche] = useState("");
   const [page, setPage] = useState(1);
@@ -67,9 +69,9 @@ export default function DetailCalculTab({ batch }: { batch: EstimationBatch }) {
       acm: perimetre.filter(r => r.acm_disponible).length,
       histo: perimetre.filter(r => r.histo_disponible).length,
       theo, theoTotal: Object.values(theo).reduce((a, b) => a + b, 0),
-      cible: perimetre.filter(r => (num(r.target_conso_kwh) ?? 0) > 0).length,
+      cible: cibleCatalogue ?? perimetre.filter(r => (cibleSite(r) ?? 0) > 0).length,
     };
-  }, [rows]);
+  }, [rows, cibleCatalogue]);
 
   const liste = useMemo(() => {
     const t = recherche.trim().toLowerCase();
@@ -260,7 +262,7 @@ function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; 
               ["ACM du mois", kwh(r.acm_conso_kwh)],
               ["Historique H", r.histo_kwh ? `${kwh(r.histo_kwh)} (${r.histo_nb_mois ?? "?"} fact.)` : "n.d."],
               ["Théorique", r.theorique_conso_kwh ? `${kwh(r.theorique_conso_kwh)} (${SOURCE_THEO[r.load_source ?? ""] ?? r.load_source ?? "?"})` : "n.d."],
-              ["Cible", kwh(r.target_conso_kwh)],
+              ["Cible", `${kwh(cibleSite(r))}${r.diagnostic?.cible?.origine === "DERNIER_CONNU" ? ` (load de ${r.diagnostic.cible.load_mois})` : ""}`],
             ].map(([l, v]) => (
               <div key={l} style={{ ...card, padding: "8px 10px" }}>
                 <div style={{ fontSize: 11, color: "#64748b" }}>{l}</div>

@@ -1,7 +1,7 @@
 // src/features/estimation/explicationsLot.ts
 // Source et calcul des chiffres de l'onglet « Détail du calcul » d'un lot d'estimation (règles : estimation/algo_v1.py).
 import type { Explication, LigneCalcul } from "@/components/Explication";
-import type { EstimationBatch } from "@/features/estimation/api";
+import type { EstimationBatch, SourcesLot } from "@/features/estimation/api";
 import { ETAPE, SOURCE_THEO, dec, nf0 } from "@/features/estimation/calculTexte";
 import { MOTIFS } from "@/features/grid-v11/RapportBatch";
 
@@ -42,34 +42,47 @@ export function explicationLot(cle: CleLot, batch: EstimationBatch, s: StatsLot,
       lignes: sur("Avec historique", s.histo), source: "Factures Senelec importées dans EnerTrack." };
     case "theorique": return { ...base, titre: "Conso théorique", bref: "Sites dont la consommation peut être calculée à partir de leur puissance.", calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. La première source disponible est prise : ACM, load du mois sur Snowflake, load PwC ou PwM importé, load proposé, load du mois précédent, puis cible.",
       lignes: [...Object.entries(s.theo).map(([k, v]) => ({ label: SOURCE_THEO[k] ?? k, valeur: n(v) })), { label: "Total", valeur: n(s.theoTotal), fort: true }], source: SOURCE_LOADS };
-    case "cible": return { ...base, titre: "Cible Aktivco", bref: "Sites qui ont une consommation cible au catalogue.", calcul: "La cible est utilisée en dernier recours, quand aucune autre source n'existe.", lignes: sur("Avec une cible", s.cible), source: "Catalogue Redevance et cible Aktivco." };
+    case "cible": return { ...base, titre: "Cible Aktivco", bref: "Sites qui ont une consommation cible au catalogue.", calcul: "La cible est utilisée en dernier recours, quand aucune autre source n'existe.", lignes: sur("Avec une cible", s.cible), source: "Catalogue « Redevance et Cible Aktivco », le même que dans Suivi Conso." };
   }
 }
 
-/** Cartes du haut : combien de sites ont été estimés avec chaque source. */
+/** Cartes du haut : sites qui ont chaque donnée, et sites estimés avec. */
 const SOURCES_LOT = {
-  ACM: { titre: "Estimés avec l'ACM", bref: "Sites estimés directement avec le compteur AC.", etapes: [],
-    calcul: "Aujourd'hui l'ACM ne sert plus seul : il confirme la mesure Grid ou alimente le calcul théorique. Cette carte n'est remplie que pour les anciens lots.", source: "Snowflake, compteur AC (AC_METER)." },
-  Grid: { titre: "Estimés avec la mesure Grid", bref: "Sites dont la consommation vient du compteur FMS.", etapes: ["1", "3"],
-    calcul: "Mesure du mois × K. Il faut 20 jours de mesure ou plus, et un écart de 20 % au plus avec les factures passées. Sans facture passée, l'ACM doit confirmer la mesure à 10 % près.", source: FMS },
-  Historique: { titre: "Estimés avec l'historique", bref: "Sites dont la consommation vient des dernières factures Senelec.", etapes: ["2a", "2b"],
+  ACM: { cle: "acm", titre: "ACM (compteur AC)", bref: "Sites dont le compteur AC a au moins 20 jours de mesure ce mois.", etapes: [],
+    calcul: "Le calcul en vigueur ne prend pas l'ACM directement : il confirme la mesure Grid d'un site sans facture, ou alimente le calcul théorique. C'est pourquoi il sert à estimer très peu de sites. L'onglet « Nouveau calcul » l'utilise directement.", source: "Snowflake, compteur AC (AC_METER)." },
+  Grid: { cle: "grid", titre: "Mesure Grid", bref: "Sites dont le compteur Grid a au moins 20 jours de mesure ce mois.", etapes: ["1", "3"],
+    calcul: "Conso = mesure du mois × K. Elle est retenue si elle est à 20 % au plus des factures passées. Sans facture passée, l'ACM doit la confirmer à 10 % près.", source: FMS },
+  Historique: { cle: "historique", titre: "Historique Senelec", bref: "Sites qui ont au moins une facture Senelec passée.", etapes: ["2a", "2b"],
     calcul: "Conso moyenne par jour des 3 dernières factures non nulles × jours du mois × S saison. Utilisé quand la mesure manque ou s'éloigne trop des factures.", source: "Factures Senelec importées dans EnerTrack." },
-  Cible: { titre: "Estimés avec la cible", bref: "Sites estimés avec la cible Aktivco, en dernier recours.", etapes: [],
-    calcul: "La cible du catalogue est prise quand il n'y a ni mesure fiable, ni facture passée, ni puissance connue.", source: "Catalogue Redevance et cible Aktivco." },
-  "Théorique": { titre: "Estimés par le calcul théorique", bref: "Sites estimés à partir de leur puissance.", etapes: [],
+  Cible: { cle: "cible", titre: "Cible Aktivco", bref: "Sites qui ont une cible de consommation au catalogue. C'est la même cible que dans Suivi Conso.", etapes: [],
+    calcul: "Cible par jour du catalogue (typologie, Indoor ou Outdoor, load du site) × jours du mois. Elle sert à estimer un site en dernier recours, sans mesure fiable, ni facture passée, ni puissance connue.", source: "Catalogue « Redevance et Cible Aktivco » et loads des sites importés dans EnerTrack." },
+  "Théorique": { cle: "theorique", titre: "Calcul théorique", bref: "Sites dont la consommation peut être calculée avec l'ACM ou leur puissance.", etapes: [],
     calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. Utilisé quand il n'y a ni mesure fiable ni facture passée.", source: SOURCE_LOADS },
-  NC: { titre: "Non calculables", bref: "Sites sans aucune source utilisable : à estimer à la main.", etapes: [],
+  NC: { cle: "nc", titre: "Non calculables", bref: "Sites sans aucune source utilisable : à estimer à la main.", etapes: [],
     calcul: "Aucune source (ni mesure, ni facture passée, ni puissance, ni cible), ou un blocage comme un contrat Senelec absent. Ces sites n'ont pas de consommation estimée : ils ne valent pas 0.", source: "Rapport du lot d'estimation." },
-} satisfies Record<string, { titre: string; bref: string; etapes: string[]; calcul: string; source: string }>;
+} satisfies Record<string, { cle: keyof SourcesLot; titre: string; bref: string; etapes: string[]; calcul: string; source: string }>;
 export type SourceLot = keyof typeof SOURCES_LOT;
 
-export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, nb: number): Explication {
+const ORIGINE_LOAD: Record<string, string> = { MOIS: "Avec le load du mois", REFERENTIEL: "Avec le load du référentiel", DERNIER_CONNU: "Avec le dernier load connu" };
+const SANS_CIBLE: Record<string, string> = { SANS_LOAD: "Sans cible : aucun load sur 12 mois", SANS_TYPOLOGIE: "Sans cible : typologie absente", SANS_CONFIGURATION: "Sans cible : Indoor ou Outdoor absent",
+  HORS_CATALOGUE: "Sans cible : absent du catalogue" };
+
+/** Chiffre d'une carte : sites qui ont la donnée. Sans la réponse du serveur, seuls les sites estimés avec sont connus. */
+export const donneesSource = (cle: SourceLot, d: SourcesLot) => { const s = d[SOURCES_LOT[cle].cle]; return typeof s === "number" ? s : s.donnees; };
+
+export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, estimes: number, d?: SourcesLot): Explication {
   const { titre, bref, etapes, calcul, source } = SOURCES_LOT[cle], n = (v: number) => nf0.format(v);
+  const avecDonnees = !!d && cle !== "NC", nb = d ? donneesSource(cle, d) : estimes, base = d?.sites || batch.total;
   const parEtape: LigneCalcul[] = batch.repartition_etapes ? etapes.map((k) => ({ label: `Étape ${k}`, valeur: n(batch.repartition_etapes?.[k] ?? 0), note: ETAPE[k]?.regle })) : [];
   // Le rapport compte aussi, par motif, les sites avec une conso mais sans montant : détail montré seulement s'il correspond à la carte.
   const parMotif = Object.entries((cle === "NC" && batch.rapport?.nc_par_motif) || {}), somme = parMotif.reduce((t, [, v]) => t + v, 0);
-  const motifs: LigneCalcul[] = somme === nb ? parMotif.map(([k, v]) => ({ label: MOTIFS[k] ?? k, valeur: n(v) })) : [];
-  return { titre, bref, calcul, source, contexte: batch.label, valeur: `${n(nb)} sites`,
-    lignes: [...parEtape, ...motifs, { label: "Sites de cette carte", valeur: n(nb), fort: true }, { label: "Sites du lot", valeur: n(batch.total) }, { label: "Part du lot", valeur: `${dec((nb / batch.total) * 100, 1)} %`, note: `${n(nb)} ÷ ${n(batch.total)}` }],
-    lecture: "Le lot compte tous les sites, y compris ceux sans redevance Grid : la somme des 6 cartes peut donc être plus petite que le total." };
+  const motifs: LigneCalcul[] = somme === estimes ? parMotif.map(([k, v]) => ({ label: MOTIFS[k] ?? k, valeur: n(v) })) : [];
+  const detail: LigneCalcul[] = !d ? [] : cle === "ACM" ? [{ label: "Mesure Grid confirmée par l'ACM", valeur: n(d.acm.confirme) }, { label: "Calcul théorique fait avec l'ACM", valeur: n(d.acm.theorique) }]
+    : cle === "Cible" ? [...Object.entries(d.cible.origines).map(([k, v]) => ({ label: ORIGINE_LOAD[k] ?? k, valeur: n(v), note: k === "DERNIER_CONNU" ? "load du mois pas importé : cible montrée, pas utilisée pour estimer" : undefined })),
+      ...Object.entries(d.cible.motifs).map(([k, v]) => ({ label: SANS_CIBLE[k] ?? k, valeur: n(v) }))] : [];
+  return { titre, bref: d || cle === "NC" ? bref : "Sites estimés avec cette source.", calcul, source, contexte: batch.label, valeur: `${n(nb)} sites`,
+    lignes: [...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: n(nb), fort: true }, { label: "Dont estimés avec cette donnée", valeur: n(estimes) }] : []),
+      ...parEtape, ...motifs, ...detail, ...(avecDonnees ? [] : [{ label: "Sites de cette carte", valeur: n(nb), fort: true }]),
+      { label: d ? "Sites du périmètre" : "Sites du lot", valeur: n(base) }, { label: d ? "Part du périmètre" : "Part du lot", valeur: `${dec((nb / base) * 100, 1)} %`, note: `${n(nb)} ÷ ${n(base)}` }],
+    lecture: avecDonnees ? "Un site a souvent plusieurs données à la fois : les cartes ne s'additionnent donc pas." : undefined };
 }

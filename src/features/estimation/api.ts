@@ -148,6 +148,7 @@ export interface EstimationResult {
     f_site_load?: string | null;
     f_site_periodes?: [string, string][];
     v12?: NouveauCalculSite;
+    cible?: { kwh: number | null; load_w: number | null; origine: "MOIS" | "REFERENTIEL" | "DERNIER_CONNU" | null; load_mois: string | null; typologie: string | null; configuration: string | null; motif: string | null };
   };
 }
 
@@ -217,6 +218,14 @@ export const fetchControle = async (batchId: number): Promise<ControleAPosterior
   return data;
 }
 
+/** Par source : sites du périmètre qui ont la donnée, et sites estimés avec. */
+export interface SourceDonnees { donnees: number; utilises: number }
+export interface SourcesLot {
+  sites: number; nc: number; grid: SourceDonnees; historique: SourceDonnees; theorique: SourceDonnees;
+  acm: SourceDonnees & { confirme: number; theorique: number };
+  cible: SourceDonnees & { origines: Record<string, number>; motifs: Record<string, number> };
+}
+export const fetchSourcesLot = async (batchId: number): Promise<SourcesLot> => (await api.get(`/estimation/batches/${batchId}/sources/`)).data;
 export const fetchNouveauCalcul = async (batchId: number): Promise<NouveauCalcul> => (await api.get(`/estimation/batches/${batchId}/nouveau-calcul/`)).data;
 export const fetchFacturesM1 = async (year: number, month: number): Promise<FacturesM1> => (await api.get("/estimation/batches/factures-m1/", { params: { year, month } })).data;
 

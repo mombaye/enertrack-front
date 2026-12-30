@@ -17,7 +17,7 @@ import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/DetailCalculTab";
 import NouveauCalculTab from "@/features/estimation/NouveauCalculTab";
 import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
-import { explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
+import { donneesSource, explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import {
   ChoisirMoisDialog, LancerEstimationDialog, ProgressBar, StatusBadge, dernierLot, enCours, libelleLot, majuscule, nbTraites,
@@ -33,7 +33,7 @@ import {
   fetchBatches, fetchBatchStatus, fetchResults,
   HistoryImportResult, importEstimationHistory, launchBatch, arreterBatch, supprimerBatch,
   ExternalImportResult, CompareData, importExternalEstimation, fetchComparison,
-  fetchControle, ControleAPosteriori, ControleIndicateurs,
+  fetchControle, fetchSourcesLot, ControleAPosteriori, ControleIndicateurs,
 } from '@/features/estimation/api'
 
 
@@ -774,19 +774,22 @@ export default function EstimationPage() {
     fontFamily: "inherit", outline: "none",
   };
 
-  // ── Résumé du batch sélectionné
-  const batchKpis = useMemo((): { label: SourceLot; value: number; color: string; pct: number }[] | null => {
+  // ── Résumé du batch sélectionné : sites qui ont chaque donnée, et sites estimés avec
+  const sourcesQ = useQuery({
+    queryKey: ["estimation-sources", selectedBatch?.id, selectedBatch?.finished_at],
+    queryFn: () => fetchSourcesLot(selectedBatch!.id),
+    enabled: selectedBatch?.status === "DONE",
+    staleTime: 5 * 60 * 1000,
+  });
+  const sources = selectedBatch?.status === "DONE" ? sourcesQ.data : undefined;
+  const batchKpis = useMemo((): { label: SourceLot; estimes: number; value: number; base: number; color: string }[] | null => {
     if (!selectedBatch || !selectedBatch.total) return null;
-    const t = selectedBatch.total;
-    return [
-      { label: "ACM",        value: selectedBatch.count_acm,   color: "#059669", pct: selectedBatch.count_acm / t * 100 },
-      { label: "Grid",       value: selectedBatch.count_grid,  color: "#0891b2", pct: selectedBatch.count_grid / t * 100 },
-      { label: "Historique", value: selectedBatch.count_histo, color: "#7c3aed", pct: selectedBatch.count_histo / t * 100 },
-      { label: "Cible",      value: selectedBatch.count_target ?? 0, color: "#1e3a8a", pct: (selectedBatch.count_target ?? 0) / t * 100 },
-      { label: "Théorique",  value: selectedBatch.count_theorique ?? 0, color: "#d97706", pct: (selectedBatch.count_theorique ?? 0) / t * 100 },
-      { label: "NC",         value: selectedBatch.count_nc,    color: "#dc2626", pct: selectedBatch.count_nc / t * 100 },
-    ];
-  }, [selectedBatch]);
+    const b = selectedBatch;
+    return ([
+      ["ACM", b.count_acm, "#059669"], ["Grid", b.count_grid, "#0891b2"], ["Historique", b.count_histo, "#7c3aed"],
+      ["Cible", b.count_target ?? 0, "#1e3a8a"], ["Théorique", b.count_theorique ?? 0, "#d97706"], ["NC", b.count_nc, "#dc2626"],
+    ] as const).map(([label, estimes, color]) => ({ label, estimes, color, value: sources ? donneesSource(label, sources) : estimes, base: sources?.sites || b.total }));
+  }, [selectedBatch, sources]);
 
   const montantTotal = useMemo(() =>
     results.reduce((a, r) => a + (Number(r.montant_estime) || 0), 0),
@@ -871,9 +874,9 @@ export default function EstimationPage() {
               <>
                 {/* KPI cards source breakdown */}
                 {batchKpis && (
-                  <GrilleKpi surUneLigne label={`Sites par source d'estimation, ${libelleLot(selectedBatch)}`}>
+                  <GrilleKpi surUneLigne label={`Sites par source de données, ${libelleLot(selectedBatch)}`}>
                     {batchKpis.map(k => (
-                      <CarteCliquable key={k.label} e={() => explicationSourceLot(k.label, selectedBatch, k.value)} style={{
+                      <CarteCliquable key={k.label} e={() => explicationSourceLot(k.label, selectedBatch, k.estimes, sources)} style={{
                         background: "white", borderRadius: 10, padding: "11px 14px",
                         border: "1px solid rgba(30,58,138,.08)",
                         boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
@@ -882,11 +885,14 @@ export default function EstimationPage() {
                           {k.label}
                         </div>
                         <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
-                          {k.value.toLocaleString("fr-FR")}
+                          {sourcesQ.isLoading ? "…" : k.value.toLocaleString("fr-FR")}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-                          <ProgressBar done={k.value} total={selectedBatch.total} color={k.color} />
-                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{k.pct.toFixed(0)}%</span>
+                          <ProgressBar done={sourcesQ.isLoading ? 0 : k.value} total={k.base} color={k.color} />
+                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{sourcesQ.isLoading ? "" : `${(k.value / k.base * 100).toFixed(0)}%`}</span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 5 }}>
+                          {k.label === "NC" ? "à estimer à la main" : sources ? `sert à estimer ${k.estimes.toLocaleString("fr-FR")} site${k.estimes > 1 ? "s" : ""}` : sourcesQ.isLoading ? "" : "sites estimés avec"}
                         </div>
                       </CarteCliquable>
                     ))}

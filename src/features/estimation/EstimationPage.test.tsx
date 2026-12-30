@@ -20,6 +20,8 @@ const dec = lot(12, 12, { status: "RUNNING", total: 1934, count_acm: 500, count_
 const nov = lot(11, 11), oct = lot(10, 10, { statut_provision: "VALIDE" }), sept = lot(9, 9, { status: "FAILED", total: 0 });
 const ligne = (batch: number) => ({ id: batch, batch, site_id: `DKR_${batch}`, site_name: "Site", source_utilisee: "ACM", conso_estimee_kwh: "100", montant_estime: "5000", etape: "1", indicateurs: [] }) as unknown as EstimationResult;
 
+const sources = { sites: 1890, nc: 20, acm: { donnees: 1565, utilises: 0, confirme: 12, theorique: 1 }, grid: { donnees: 1582, utilises: 300 }, historique: { donnees: 1800, utilises: 200 },
+  theorique: { donnees: 1487, utilises: 90 }, cible: { donnees: 1700, utilises: 100, origines: { MOIS: 1650, DERNIER_CONNU: 50 }, motifs: { SANS_LOAD: 190 } } } as apiEst.SourcesLot;
 const liste = (...l: EstimationBatch[]) => vi.spyOn(apiEst, "fetchBatches").mockResolvedValue({ results: l, count: l.length });
 const rendre = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/modules/estimation"]}><div data-testid="bandeau"><OngletsFusion /></div><EstimationPage /></MemoryRouter></QueryClientProvider>);
@@ -34,15 +36,26 @@ describe("EstimationPage", () => {
     vi.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z"), toFake: ["Date"] });
     vi.spyOn(apiEst, "fetchResults").mockImplementation(async id => ({ results: [ligne(id)], count: 1910 }));
     vi.spyOn(apiEst, "fetchBatchStatus").mockResolvedValue(dec);
+    vi.spyOn(apiEst, "fetchSourcesLot").mockResolvedValue(sources);
     vi.spyOn(apiEst, "fetchFacturesM1").mockResolvedValue({ mois: "2026-11", sites: 1934, avec: 1934, sans: 0 });
+  });
+
+  it("comptage des données en panne : les cartes gardent les sites estimés, sans inventer de zéro", async () => {
+    vi.spyOn(apiEst, "fetchSourcesLot").mockRejectedValue(new Error("panne"));
+    liste(nov);
+    rendre();
+    await screen.findByText("DKR_11");
+    const acm = within(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).getAllByRole("button")[0];
+    await waitFor(() => expect(acm.textContent?.replace(/\s/g, " ")).toBe("ACM1 20063%sites estimés avec"));
   });
 
   it("s'ouvre sur le dernier mois terminé : indicateurs et tableau, sans clic", async () => {
     liste(dec, nov, oct);
     rendre();
     expect(await screen.findByText("DKR_11")).toBeInTheDocument();
-    const kpis = within(screen.getByRole("group", { name: "Sites par source d'estimation, novembre 2026" })).getAllByRole("button");
-    expect(kpis.map(k => k.textContent)).toEqual(["ACM1 20063%", "Grid30016%", "Historique20010%", "Cible1005%", "Théorique905%", "NC201%"].map(t => t.replace("1 200", (1200).toLocaleString("fr-FR"))));
+    const kpis = within(screen.getByRole("group", { name: "Sites par source de données, novembre 2026" })).getAllByRole("button");
+    await waitFor(() => expect(kpis.map(k => k.textContent?.replace(/\s/g, " "))).toEqual(["ACM1 56583%sert à estimer 1 200 sites", "Grid1 58284%sert à estimer 300 sites", "Historique1 80095%sert à estimer 200 sites",
+      "Cible1 70090%sert à estimer 100 sites", "Théorique1 48779%sert à estimer 90 sites", "NC201%à estimer à la main"]));
     // Mois, lancement et imports sont dans le bandeau bleu, pas dans la page.
     const bandeau = within(screen.getByTestId("bandeau"));
     for (const nom of ["Novembre 2026", "Lancer estimation", "Importer"]) expect(bandeau.getByRole("button", { name: nom })).toBeInTheDocument();

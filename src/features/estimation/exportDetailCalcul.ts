@@ -7,7 +7,7 @@
 
 import * as XLSX from "xlsx";
 import type { EstimationBatch, EstimationResult } from "@/features/estimation/api";
-import { CONTROLES, CONTROLE_LABEL, ETAPE, ETAPES, SOURCE_THEO, composantesMontant, lignesCalcul, num, sansGras } from "@/features/estimation/calculTexte";
+import { CONTROLES, CONTROLE_LABEL, ETAPE, ETAPES, SOURCE_THEO, cibleSite, composantesMontant, lignesCalcul, num, sansGras } from "@/features/estimation/calculTexte";
 
 type Cell = string | number | null;
 const n = (v: string | number | null | undefined): number | null => { const x = num(v); return x === null || isNaN(x) ? null : Math.round(x * 100) / 100; };
@@ -91,7 +91,7 @@ export function classeurDetailCalcul(batch: EstimationBatch, rows: EstimationRes
     ["Historique Senelec", perim.filter(r => r.histo_disponible).length, "Au moins une facture non nulle (3 au plus)."],
     ["Conso théorique", Object.values(theo).reduce((a, b) => a + b, 0),
      Object.entries(theo).map(([k, v]) => `${SOURCE_THEO[k] ?? k} : ${v}`).join(" · ") || "—"],
-    ["Cible Aktivco", perim.filter(r => (num(r.target_conso_kwh) ?? 0) > 0).length, "Dernier recours du calcul théorique."],
+    ["Cible Aktivco", perim.filter(r => (cibleSite(r) ?? 0) > 0).length, "Dernier recours du calcul théorique."],
   ];
   if (batch.fms_erreur) synth.push([], ["Erreur FMS au calcul", batch.fms_erreur, ""]);
   XLSX.utils.book_append_sheet(wb, feuille(synth, [38, 18, 90]), "Synthèse du mois");
@@ -120,7 +120,7 @@ export function classeurDetailCalcul(batch: EstimationBatch, rows: EstimationRes
     r.site_id, r.site_name ?? "", r.numero_compte_contrat || "", r.etape ?? "", r.confiance ?? "", choixSite(r),
     n(r.mesure_brute_kwh), r.mesure_jours ?? null, r.nb_jours_mois ?? null, n(r.grid_conso_kwh), n(r.histo_kwh), r.histo_nb_mois ?? null,
     n(r.acm_conso_kwh), n(r.theorique_conso_kwh), r.load_source ? (SOURCE_THEO[r.load_source] ?? r.load_source) : "", n(r.load_w), coef(r.f_utilise),
-    n(r.target_conso_kwh), coef(r.k_utilise), r.k_source === "SITE" ? "K du site" : r.k_utilise ? "K réseau" : "",
+    n(cibleSite(r)), coef(r.k_utilise), r.k_source === "SITE" ? "K du site" : r.k_utilise ? "K réseau" : "",
     n(r.conso_estimee_kwh), c.energie, c.abonnement, c.cosphi, c.redevance, c.tco, n(r.montant_estime),
     r.c27_ecart !== null && r.c27_ecart !== undefined ? coef(r.c27_ecart) : null,
     (r.indicateurs ?? []).map(f => CONTROLE_LABEL[f] ?? f).join(" ; "),

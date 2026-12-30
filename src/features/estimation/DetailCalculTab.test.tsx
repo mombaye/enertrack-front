@@ -23,7 +23,7 @@ const rows: EstimationResult[] = [
     indicateurs: ["NO_LOAD_MANUAL"], conso_estimee_kwh: null, montant_estime: null },
 ];
 
-vi.mock("./api", async (orig) => ({ ...(await orig<typeof import("./api")>()), fetchAllResults: vi.fn(async () => rows) }));
+vi.mock("./api", async (orig) => ({ ...(await orig<typeof import("./api")>()), fetchAllResults: vi.fn(async () => rows), fetchSourcesLot: vi.fn(async () => { throw new Error("hors test"); }) }));
 
 const batch = { id: 1, year: 2026, month: 7, label: "Juillet 2026", status: "DONE", total: 3, k_reseau: "1.0412",
   k_nb_sites: 812, k_origine: "CALCULE", s_saison: "1.03", s_nb_sites: 640, s_origine: "CALCULE", version_algo: "1.1.0" } as unknown as EstimationBatch;
