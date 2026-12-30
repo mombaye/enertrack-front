@@ -785,7 +785,7 @@ export default function EstimationPage() {
     staleTime: 5 * 60 * 1000,
   });
   const sources = selectedBatch?.status === "DONE" ? sourcesQ.data : undefined;
-  const batchKpis = useMemo((): { label: SourceLot; estimes: number; value: number; base: number; color: string }[] | null => {
+  const batchKpis = useMemo((): { label: SourceLot; estimes: number; value: number | null; base: number; color: string }[] | null => {
     if (!selectedBatch || !selectedBatch.total) return null;
     const b = selectedBatch;
     return ([
@@ -890,11 +890,11 @@ export default function EstimationPage() {
                           {k.label}
                         </div>
                         <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
-                          {sourcesQ.isLoading ? "…" : k.value.toLocaleString("fr-FR")}
+                          {sourcesQ.isLoading ? "…" : k.value === null ? "n.d." : k.value.toLocaleString("fr-FR")}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-                          <ProgressBar done={sourcesQ.isLoading ? 0 : k.value} total={k.base} color={k.color} />
-                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{sourcesQ.isLoading ? "" : `${(k.value / k.base * 100).toFixed(0)}%`}</span>
+                          <ProgressBar done={sourcesQ.isLoading ? 0 : k.value ?? 0} total={k.base} color={k.color} />
+                          <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{sourcesQ.isLoading || k.value === null ? "" : `${(k.value / k.base * 100).toFixed(0)}%`}</span>
                         </div>
                         <div style={{ fontSize: 11.5, color: "#64748b", marginTop: 5 }}>
                           {k.label === "NC" ? "à estimer à la main" : sources ? `sert à estimer ${k.estimes.toLocaleString("fr-FR")} site${k.estimes > 1 ? "s" : ""}` : sourcesQ.isLoading ? "" : "sites estimés avec"}

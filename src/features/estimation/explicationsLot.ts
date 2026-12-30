@@ -67,7 +67,7 @@ const ORIGINE_LOAD: Record<string, string> = { MOIS: "Avec le load du mois", REF
 const SANS_CIBLE: Record<string, string> = { SANS_LOAD: "Sans cible : aucun load sur 12 mois", SANS_TYPOLOGIE: "Sans cible : typologie absente", SANS_CONFIGURATION: "Sans cible : Indoor ou Outdoor absent",
   HORS_CATALOGUE: "Sans cible : absent du catalogue" };
 
-/** Chiffre d'une carte : sites qui ont la donnée. Sans la réponse du serveur, seuls les sites estimés avec sont connus. */
+/** Chiffre d'une carte : sites qui ont la donnée, null si elle n'a pas été enregistrée. Sans la réponse du serveur, seuls les sites estimés avec sont connus. */
 export const donneesSource = (cle: SourceLot, d: SourcesLot) => { const s = d[SOURCES_LOT[cle].cle]; return typeof s === "number" ? s : s.donnees; };
 
 export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, estimes: number, d?: SourcesLot): Explication {
@@ -80,9 +80,9 @@ export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, est
   const detail: LigneCalcul[] = !d ? [] : cle === "ACM" ? [{ label: "Mesure Grid confirmée par l'ACM", valeur: n(d.acm.confirme) }, { label: "Calcul théorique fait avec l'ACM", valeur: n(d.acm.theorique) }]
     : cle === "Cible" ? [...Object.entries(d.cible.origines).map(([k, v]) => ({ label: ORIGINE_LOAD[k] ?? k, valeur: n(v), note: k === "DERNIER_CONNU" ? "load du mois pas importé : cible montrée, pas utilisée pour estimer" : undefined })),
       ...Object.entries(d.cible.motifs).map(([k, v]) => ({ label: SANS_CIBLE[k] ?? k, valeur: n(v) }))] : [];
-  return { titre, bref: d || cle === "NC" ? bref : "Sites estimés avec cette source.", calcul, source, contexte: batch.label, valeur: `${n(nb)} sites`,
-    lignes: [...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: n(nb), fort: true }, { label: "Dont estimés avec cette donnée", valeur: n(estimes) }] : []),
-      ...parEtape, ...motifs, ...detail, ...(avecDonnees ? [] : [{ label: "Sites de cette carte", valeur: n(nb), fort: true }]),
-      { label: d ? "Sites du périmètre" : "Sites du lot", valeur: n(base) }, { label: d ? "Part du périmètre" : "Part du lot", valeur: `${dec((nb / base) * 100, 1)} %`, note: `${n(nb)} ÷ ${n(base)}` }],
+  return { titre, bref: d || cle === "NC" ? bref : "Sites estimés avec cette source.", calcul, source, contexte: batch.label, valeur: nb === null ? "n.d." : `${n(nb)} sites`,
+    lignes: [...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: nb === null ? "n.d." : n(nb), fort: true, note: nb === null ? "mois estimé avec un ancien calcul, qui ne l'enregistrait pas" : undefined }, { label: "Dont estimés avec cette donnée", valeur: n(estimes) }] : []),
+      ...parEtape, ...motifs, ...detail, ...(avecDonnees || nb === null ? [] : [{ label: "Sites de cette carte", valeur: n(nb), fort: true }]),
+      { label: d ? "Sites du périmètre" : "Sites du lot", valeur: n(base) }, ...(nb === null ? [] : [{ label: d ? "Part du périmètre" : "Part du lot", valeur: `${dec((nb / base) * 100, 1)} %`, note: `${n(nb)} ÷ ${n(base)}` }])],
     lecture: avecDonnees ? "Un site a souvent plusieurs données à la fois : les cartes ne s'additionnent donc pas." : undefined };
 }

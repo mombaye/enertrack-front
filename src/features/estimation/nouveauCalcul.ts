@@ -9,7 +9,7 @@ export const METHODES: Record<string, { nom: string; regle: string }> = {
   M2: { nom: "Deux compteurs", regle: "Le compteur Grid et le compteur AC donnent la même consommation, une fois corrigés de leur écart habituel avec la facture : on prend leur moyenne." },
   M1: { nom: "Un compteur", regle: "Le compteur garde toujours le même écart avec la facture : on prend sa mesure, corrigée de cet écart." },
   MF: { nom: "Compteur et facture", regle: "Le compteur est moins régulier mais reste proche de la dernière facture : on prend la moyenne des deux." },
-  F: { nom: "Dernière facture", regle: "Pas de compteur utilisable : on prend la dernière facture Senelec, ramenée aux jours du mois." },
+  F: { nom: "Dernière facture", regle: "Pas de compteur utilisable : on prend la dernière facture Senelec, ramenée aux jours du mois. Si les deux dernières factures se compensent (trop facturé puis rattrapé), on prend la moyenne des trois." },
   NC: { nom: "Sans facture", regle: "Aucune facture passée : le nouveau calcul ne donne pas de valeur." },
 };
 export const methode = (e: string | null | undefined) => METHODES[e ?? "NC"]?.nom ?? e ?? "n.d.";
@@ -38,6 +38,7 @@ export function lignesNouveauCalcul(v: NouveauCalculSite): LigneCalcul[] {
   const f = v.facture;
   L.push(f ? { label: "Dernière facture", valeur: kwh(f.kwh), note: `${f.numero ? `N° ${f.numero}` : "Facture"}${f.fin ? ` au ${jourFr(f.fin)}` : ""}, ramenée aux jours du mois${f.recente ? "" : " — la facture du mois précédent manque"}` }
     : { label: "Dernière facture", valeur: "aucune" });
+  if (f?.rattrapage && v.etape === "F") L.push({ label: "Moyenne des 3 dernières factures", valeur: kwh(f.moyenne), note: "Les deux dernières s'écartent de la précédente en sens opposés de plus de 10 % : trop facturé puis rattrapé, ou l'inverse." });
   if (v.motif === "MESURE_LOIN_FACTURE") L.push({ label: "Mesure écartée", valeur: "", note: "Une fois corrigée, elle est hors de 0,5 à 2 fois la dernière facture." });
   L.push({ label: methode(v.etape), valeur: kwh(v.kwh), fort: true });
   return L;

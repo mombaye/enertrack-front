@@ -20,6 +20,10 @@ describe("cartes du haut de l'estimation", () => {
     expect(avec("ACM").lignes!.map((l) => `${l.label} = ${l.valeur}`)).toEqual(["Sites qui ont la donnée = 150", "Dont estimés avec cette donnée = 0", "Mesure Grid confirmée par l'ACM = 7", "Calcul théorique fait avec l'ACM = 1", "Sites du périmètre = 180", "Part du périmètre = 83,3 %"]);
     expect(avec("Cible").lignes!.slice(2, 5).map((l) => `${l.label} = ${l.valeur}`)).toEqual(["Avec le load du mois = 100", "Avec le dernier load connu = 60", "Sans cible : aucun load sur 12 mois = 20"]);
   });
+  it("donnée jamais enregistrée (ancien calcul) : n.d., pas 0", () => {
+    const e = explicationSourceLot("Théorique", lot, 0, { sites: 180, nc: 4, theorique: { donnees: null, utilises: 0 } } as unknown as SourcesLot);
+    expect([e.valeur, ...e.lignes!.map((l) => `${l.label} = ${l.valeur}`)]).toEqual(["n.d.", "Sites qui ont la donnée = n.d.", "Dont estimés avec cette donnée = 0", "Sites du périmètre = 180"]);
+  });
   it("cible d'un site : enregistrée, sinon relue dans le catalogue, sinon n.d.", () => {
     expect([{ target_conso_kwh: "930", diagnostic: { cible: { kwh: 1 } } }, { diagnostic: { cible: { kwh: 800 } } }, {}].map((r) => cibleSite(r as unknown as EstimationResult))).toEqual([930, 800, null]);
   });

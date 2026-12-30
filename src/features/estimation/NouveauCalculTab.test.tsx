@@ -50,6 +50,17 @@ describe("NouveauCalculTab", () => {
     expect(f).toContain("Justesse attendue 90 %");
   });
 
+  it("trop facturé puis rattrapé : la fiche montre la moyenne des 3 factures", async () => {
+    const f1: NouveauCalculSite = { ...m1, version: "1.2.1", kwh: 2920, etape: "F", score: 46, facture: { ...facture, kwh: 2250, ecart: 0.23, rattrapage: true, moyenne: 2920 }, compteurs: { grid: vide, acm: vide } };
+    montrer(data({ sites: [site("DKR_1", f1)] }));
+    rendre();
+    fireEvent.click(within(await screen.findByRole("table", { name: "Sites" })).getByRole("button", { name: /2.920 kWh/ }));
+    const f = net(screen.getByRole("dialog").textContent);
+    expect(f).toContain("Moyenne des 3 dernières factures");
+    expect(f).toContain("trop facturé puis rattrapé");
+    expect(f).toContain("2 250 kWh");
+  });
+
   it("filtre les sites à revoir ; sans facture, la valeur est absente et non nulle", async () => {
     montrer(data());
     rendre();

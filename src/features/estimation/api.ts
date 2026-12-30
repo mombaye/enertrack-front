@@ -158,7 +158,7 @@ export interface NouveauCalculSite {
   version: string; kwh: number | null; etape: "M2" | "M1" | "MF" | "F" | null; score: number | null; motif: string | null; montant: number | null;
   compteurs: { grid: CompteurNouveauCalcul; acm: CompteurNouveauCalcul };
   acm_reculs: number | null;
-  facture: { kwh: number; numero: string | null; fin: string | null; nb: number; ecart: number | null; recente: boolean } | null;
+  facture: { kwh: number; numero: string | null; fin: string | null; nb: number; ecart: number | null; recente: boolean; rattrapage?: boolean; moyenne?: number | null } | null;
 }
 export interface SiteNouveauCalcul {
   site_id: string | null; site_name: string | null; etape_actuelle: string | null; actuel_kwh: number | null; nouveau_kwh: number | null;
@@ -221,7 +221,7 @@ export const fetchControle = async (batchId: number): Promise<ControleAPosterior
 /** Par source : sites du périmètre qui ont la donnée, et sites estimés avec. */
 export interface SourceDonnees { donnees: number; utilises: number }
 export interface SourcesLot {
-  sites: number; nc: number; grid: SourceDonnees; historique: SourceDonnees; theorique: SourceDonnees;
+  sites: number; nc: number; grid: SourceDonnees; historique: SourceDonnees; theorique: { donnees: number | null; utilises: number };   // null : jamais calculé (lots d'avant la v1)
   acm: SourceDonnees & { confirme: number; theorique: number };
   cible: SourceDonnees & { origines: Record<string, number>; motifs: Record<string, number> };
 }
