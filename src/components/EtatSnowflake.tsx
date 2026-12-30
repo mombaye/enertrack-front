@@ -22,7 +22,7 @@ export default function EtatSnowflake() {
     : snowflakeConnecte(s) ? [TONS.ok, "Snowflake connecté", `Dernière synchro réussie ${ageLabel(s.age_minutes)}.`]
     : [TONS.ko, "Snowflake non connecté", s.age_minutes == null ? "Aucune synchro réussie." : `Dernière synchro réussie ${ageLabel(s.age_minutes)} : les chiffres mesurés datent de ce moment.`];
   return (
-    <span role="status" title={aide} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 12px", borderRadius: 999, background: ton.fond,
+    <span role="status" title={aide} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 10px", borderRadius: 999, background: ton.fond,
       color: ton.texte, fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", cursor: "help" }}>
       <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: ton.point, flexShrink: 0 }} />{texte}
     </span>

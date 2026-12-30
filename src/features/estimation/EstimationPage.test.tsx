@@ -1,0 +1,139 @@
+import "@testing-library/jest-dom/vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import EstimationPage from "./EstimationPage";
+import * as apiEst from "./api";
+import type { EstimationBatch, EstimationResult } from "./api";
+import { dernierLot } from "./LotsEstimation";
+import { OngletsFusion } from "@/layouts/fusions";
+
+vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
+vi.mock("@/components/EtatSnowflake", () => ({ default: () => null }));
+
+const lot = (id: number, month: number, x: Partial<EstimationBatch> = {}) => ({
+  id, year: 2026, month, label: `lot ${month}`, status: "DONE", created_at: "2026-12-01T08:00:00Z", finished_at: "2026-12-01T09:00:00Z", total: 1910,
+  count_acm: 1200, count_grid: 300, count_histo: 200, count_target: 100, count_theorique: 90, count_nc: 20, count_hors_scope: 0, count_senelec: 0, ...x,
+}) as EstimationBatch;
+const dec = lot(12, 12, { status: "RUNNING", total: 1934, count_acm: 500, count_grid: 0, count_histo: 0, count_target: 0, count_theorique: 0, count_nc: 0, finished_at: null });
+const nov = lot(11, 11), oct = lot(10, 10, { statut_provision: "VALIDE" }), sept = lot(9, 9, { status: "FAILED", total: 0 });
+const ligne = (batch: number) => ({ id: batch, batch, site_id: `DKR_${batch}`, site_name: "Site", source_utilisee: "ACM", conso_estimee_kwh: "100", montant_estime: "5000", etape: "1", indicateurs: [] }) as unknown as EstimationResult;
+
+const liste = (...l: EstimationBatch[]) => vi.spyOn(apiEst, "fetchBatches").mockResolvedValue({ results: l, count: l.length });
+const rendre = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={["/modules/estimation"]}><div data-testid="bandeau"><OngletsFusion /></div><EstimationPage /></MemoryRouter></QueryClientProvider>);
+const choisir = (mois: number, annee = 2026) => {
+  fireEvent.change(screen.getByLabelText("Mois"), { target: { value: String(mois) } });
+  fireEvent.change(screen.getByLabelText("Année"), { target: { value: String(annee) } });
+};
+
+describe("EstimationPage", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z"), toFake: ["Date"] });
+    vi.spyOn(apiEst, "fetchResults").mockImplementation(async id => ({ results: [ligne(id)], count: 1910 }));
+    vi.spyOn(apiEst, "fetchBatchStatus").mockResolvedValue(dec);
+  });
+
+  it("s'ouvre sur le dernier mois terminé : indicateurs et tableau, sans clic", async () => {
+    liste(dec, nov, oct);
+    rendre();
+    expect(await screen.findByText("DKR_11")).toBeInTheDocument();
+    const kpis = within(screen.getByRole("group", { name: "Sites par source d'estimation, novembre 2026" })).getAllByRole("button");
+    expect(kpis.map(k => k.textContent)).toEqual(["ACM1 20063%", "Grid30016%", "Historique20010%", "Cible1005%", "Théorique905%", "NC201%"].map(t => t.replace("1 200", (1200).toLocaleString("fr-FR"))));
+    // Mois, lancement et imports sont dans le bandeau bleu, pas dans la page.
+    const bandeau = within(screen.getByTestId("bandeau"));
+    for (const nom of ["Novembre 2026", "Lancer estimation", "Importer"]) expect(bandeau.getByRole("button", { name: nom })).toBeInTheDocument();
+    // Le mois en cours de calcul est signalé, et s'ouvre d'un clic.
+    fireEvent.click(screen.getByRole("button", { name: "Voir" }));
+    expect(screen.getByText("Estimation en cours…")).toBeInTheDocument();
+  });
+
+  it("change de mois depuis la fenêtre", async () => {
+    liste(nov, oct, sept);
+    rendre();
+    fireEvent.click(await screen.findByRole("button", { name: "Novembre 2026" }));
+    expect(screen.getByRole("button", { name: /Novembre 2026.*calculé le/ })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("button", { name: "Supprimer le lot septembre 2026" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Octobre 2026/ }));
+    expect(await screen.findByText("DKR_10")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("garde les imports et la comparaison dans le menu Importer", async () => {
+    liste(nov);
+    vi.spyOn(apiEst, "fetchComparison").mockRejectedValue(new Error("aucun fichier"));
+    vi.spyOn(apiEst, "fetchControle").mockRejectedValue(new Error("aucun contrôle"));
+    rendre();
+    await screen.findByText("DKR_11");
+    const ouvrir = () => fireEvent.keyDown(screen.getByRole("button", { name: "Importer" }), { key: "Enter" });
+    ouvrir();
+    expect((await screen.findAllByRole("menuitem")).map(m => m.textContent?.trim())).toEqual(["Importer historique", "Import fichier estimé", "Voir la comparaison"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Importer historique" }));
+    expect(await screen.findByText("Importer l'historique des provisions")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    ouvrir();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Voir la comparaison" }));
+    await waitFor(() => expect(apiEst.fetchComparison).toHaveBeenCalledWith(2026, 11));
+  });
+
+  it("lance un mois depuis la fenêtre puis l'affiche", async () => {
+    const lancer = vi.spyOn(apiEst, "launchBatch").mockResolvedValue({ batch_id: 12, label: "Décembre 2026" });
+    const lots = liste(nov, oct);
+    rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer estimation" }));
+    expect(screen.queryByText(/déjà estimé/)).toBeNull();
+    lots.mockResolvedValue({ results: [dec, nov, oct], count: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Lancer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(lancer.mock.calls[0][0]).toEqual({ year: 2026, month: 12 });
+    expect(await screen.findByText("Estimation en cours…")).toBeInTheDocument();
+  });
+
+  it("prévient avant de remplacer un mois, et refuse un mois validé ou un calcul en cours", async () => {
+    liste(nov, oct);
+    rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer estimation" }));
+    choisir(11);
+    expect(screen.getByText(/Novembre 2026 est déjà estimé : relancer remplace ses résultats/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lancer" })).toBeEnabled();
+    choisir(10);
+    expect(screen.getByText(/validée par le Grid Manager/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lancer" })).toBeDisabled();
+  });
+
+  it("refuse un second calcul tant qu'un autre tourne, sauf s'il est bloqué", async () => {
+    const lots = liste(dec, nov);
+    const { unmount } = rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer estimation" }));
+    expect(screen.getByText(/Une estimation est déjà en cours \(décembre 2026\)/)).toBeInTheDocument();
+    unmount();
+    lots.mockResolvedValue({ results: [{ ...dec, bloque: true }, nov], count: 2 });
+    rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer estimation" }));
+    expect(screen.getByRole("button", { name: "Lancer" })).toBeEnabled();
+  });
+
+  it("ne confond pas une panne avec l'absence d'estimation", async () => {
+    vi.spyOn(apiEst, "fetchBatches").mockRejectedValue(new Error("500"));
+    const { unmount } = rendre();
+    expect(await screen.findByText(/Données indisponibles/)).toBeInTheDocument();
+    unmount();
+    liste();
+    rendre();
+    expect(await screen.findByText("Aucune estimation pour le moment")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choisir le mois" })).toBeDisabled();
+  });
+
+  it("dernierLot : le plus récent terminé, sinon le plus récent", () => {
+    expect(dernierLot([oct, dec, nov])).toBe(nov);
+    expect(dernierLot([sept, dec])).toBe(dec);
+    expect(dernierLot([])).toBeNull();
+  });
+});

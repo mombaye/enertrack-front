@@ -68,20 +68,20 @@ export function OngletsFusion() {
   const role = user?.role ?? "";
   const visibles = f.onglets.filter((o) => !o.roles || o.roles.includes(role));
   if (f.surUneLigne) return (
-    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "12px 16px 12px 20px", marginBottom: 12, position: "relative", zIndex: 40,
-                  display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 12px" }}>
-      <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+    <div style={{ background: FT.headerGrad, color: FT.textOnDark, borderRadius: FT.radius, padding: "12px 12px 12px 18px", marginBottom: 12, position: "relative", zIndex: 40,
+                  display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+      <div style={{ flex: "1 1 275px", minWidth: 0 }}>
         <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800, letterSpacing: "-.01em", color: "#fff" }}>ESCO SN · {f.titre}</h1>
         <div style={{ fontSize: 12.5, color: FT.textOnDarkSub, marginTop: 2 }}>{f.sousTitre}</div>
       </div>
       <EtatSnowflake />
       <EmplacementActions />
-      <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
+      <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, marginLeft: "auto", borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
         {visibles.map((o) => {
           const actif = ongletCouvre(o, pathname);
           return (
             <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
-              style={{ padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
+              style={{ padding: "7px 11px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
                        color: actif ? FT.navy : "#fff", background: actif ? "#fff" : "transparent" }}>
               {o.label}
             </Link>

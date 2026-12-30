@@ -42,6 +42,7 @@ export interface EstimationBatch {
   s_valide_par_nom?: string | null;
   rapport?: RapportBatch | Record<string, never>;
   lance_auto?: boolean;
+  statut_provision?: StatutProvision;
 }
 
 /** A1 / A8 : rapport publié avec chaque batch (vide pour un batch antérieur au 22/12/2026). */
@@ -194,7 +195,7 @@ export const fetchControle = async (batchId: number): Promise<ControleAPosterior
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 export const fetchBatches = async (): Promise<{ results: EstimationBatch[]; count: number }> => {
-  const { data } = await api.get("/estimation/batches/");
+  const { data } = await api.get("/estimation/batches/", { params: { page_size: 200 } });   // tous les mois, pas les 20 derniers
   return data;
 };
 

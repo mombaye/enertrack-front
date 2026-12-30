@@ -4,11 +4,11 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 import {
-  Calculator, Play, RefreshCw, ChevronLeft, ChevronRight,
-  CheckCircle2, XCircle, Clock, AlertTriangle, Download,
+  Calculator, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
+  CheckCircle2, XCircle, Download,
   Zap, Server, BarChart3, HelpCircle, Loader2,
   TrendingUp, Activity,
-  Upload, ArrowLeftRight, FileSpreadsheet, Trash2,
+  Upload, ArrowLeftRight, FileSpreadsheet,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useSearchParams } from "react-router-dom";
@@ -18,6 +18,12 @@ import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/Detail
 import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
 import { explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
+import {
+  ChoisirMoisDialog, LancerEstimationDialog, ProgressBar, StatusBadge, dernierLot, enCours, libelleLot, majuscule, nbTraites,
+} from "@/features/estimation/LotsEstimation";
+import { ActionsBandeau, BoutonBandeau } from "@/components/ActionsBandeau";
+import { GrilleKpi } from "@/components/CarteKpi";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import ComparaisonFactureBloc from "@/features/estimation/ComparaisonFactureBloc";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -46,10 +52,6 @@ const fmtM = (v: string | number | null) => {
 const money = (v: string | number | null) =>
   v === null || v === undefined || Number(v) === 0 ? "—" : `${fmt.format(Math.round(Number(v)))} F`;
 
-function getMonthName(month: number) {
-  return new Date(2024, month - 1, 1).toLocaleString("fr-FR", { month: "long" });
-}
-
 // ─── Source config ────────────────────────────────────────────────────────────
 const SOURCE_CONFIG: Record<string, { label: string; color: string; bg: string; border: string; icon: React.ReactNode }> = {
   ACM:        { label: "ACM",        color: "#059669", bg: "#f0fdf4", border: "#bbf7d0", icon: <Zap size={11}/> },
@@ -58,7 +60,7 @@ const SOURCE_CONFIG: Record<string, { label: string; color: string; bg: string; 
   NC:         { label: "NC",         color: "#dc2626", bg: "#fef2f2", border: "#fecaca", icon: <XCircle size={11}/> },
   HORS_SCOPE: { label: "Hors scope", color: "#94a3b8", bg: "#f8fafc", border: "#e2e8f0", icon: <HelpCircle size={11}/> },
   THEORIQUE:  { label: "Théorique",  color: "#d97706", bg: "#fffbeb", border: "#fde68a", icon: <Calculator size={11}/> },
-  TARGET:     { label: "Target",     color: "#1e3a8a", bg: "#eff6ff", border: "#bfdbfe", icon: <TrendingUp size={11}/> },
+  TARGET:     { label: "Cible",      color: "#1e3a8a", bg: "#eff6ff", border: "#bfdbfe", icon: <TrendingUp size={11}/> },
 };
 
 function SourceBadge({ source }: { source: string }) {
@@ -74,12 +76,6 @@ function SourceBadge({ source }: { source: string }) {
       {cfg.icon} {cfg.label}
     </span>
   );
-}
-
-// Sites traités (toutes sources) : sert aux barres de progression
-function nbTraites(b: EstimationBatch) {
-  return b.count_acm + b.count_grid + b.count_histo + b.count_nc
-    + (b.count_target ?? 0) + (b.count_theorique ?? 0) + (b.count_senelec ?? 0) + (b.count_hors_scope ?? 0);
 }
 
 // ─── Étape de la cascade v1.0 ─────────────────────────────────────────────────
@@ -192,30 +188,6 @@ function EtapeCell({ r }: { r: EstimationResult }) {
   );
 }
 
-// ─── Status badge ─────────────────────────────────────────────────────────────
-function StatusBadge({ status, bloque }: { status: EstimationBatch["status"]; bloque?: boolean }) {
-  const map = {
-    PENDING: { label: "En attente", color: "#d97706", bg: "#fffbeb", border: "#fde68a", icon: <Clock size={11}/> },
-    RUNNING: { label: "En cours",   color: "#2563eb", bg: "#eff6ff", border: "#bfdbfe", icon: <Loader2 size={11} style={{ animation: "spin 1s linear infinite" }}/> },
-    DONE:    { label: "Terminé",    color: "#059669", bg: "#f0fdf4", border: "#bbf7d0", icon: <CheckCircle2 size={11}/> },
-    FAILED:  { label: "Échoué",     color: "#dc2626", bg: "#fef2f2", border: "#fecaca", icon: <XCircle size={11}/> },
-  };
-  const cfg = bloque && (status === "RUNNING" || status === "PENDING")
-    ? { label: "Bloqué", color: "#b45309", bg: "#fff7ed", border: "#fed7aa", icon: <XCircle size={11}/> }
-    : map[status];
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center", gap: 4,
-      fontSize: 11, fontWeight: 700,
-      color: cfg.color, background: cfg.bg,
-      border: `1px solid ${cfg.border}`,
-      borderRadius: 6, padding: "2px 8px",
-    }}>
-      {cfg.icon} {cfg.label}
-    </span>
-  );
-}
-
 // ─── Fiabilité badge ──────────────────────────────────────────────────────────
 function FiabBadge({ v }: { v: string }) {
   const map: Record<string, { label: string; color: string }> = {
@@ -226,43 +198,6 @@ function FiabBadge({ v }: { v: string }) {
   };
   const cfg = map[v] ?? { label: v, color: "#94a3b8" };
   return <span style={{ fontSize: 11, fontWeight: 700, color: cfg.color }}>{cfg.label}</span>;
-}
-
-// ─── Progress bar ──────────────────────────────────────────────────────────────
-function ProgressBar({ done, total, color }: { done: number; total: number; color: string }) {
-  const pct = total > 0 ? Math.min((done / total) * 100, 100) : 0;
-  return (
-    <div style={{ height: 4, background: "#f1f5f9", borderRadius: 99, overflow: "hidden", flex: 1 }}>
-      <div style={{ height: "100%", width: `${pct}%`, background: color, borderRadius: 99, transition: "width .4s" }}/>
-    </div>
-  );
-}
-
-// ─── Source donut (mini bars) ─────────────────────────────────────────────────
-function SourceBreakdown({ batch }: { batch: EstimationBatch }) {
-  const total = batch.total || 1;
-  const sources = [
-    { key: "count_acm",   label: "ACM",   color: "#059669", value: batch.count_acm },
-    { key: "count_grid",  label: "Grid",  color: "#0891b2", value: batch.count_grid },
-    { key: "count_histo", label: "Histo", color: "#7c3aed", value: batch.count_histo },
-    { key: "count_nc",    label: "NC",    color: "#dc2626", value: batch.count_nc },
-  ];
-  return (
-    <div style={{ display: "flex", gap: 3, height: 6, borderRadius: 99, overflow: "hidden", flex: 1 }}>
-      {sources.map(s => (
-        <div
-          key={s.key}
-          title={`${s.label}: ${s.value}`}
-          style={{
-            flex: s.value / total,
-            background: s.color,
-            minWidth: s.value > 0 ? 3 : 0,
-            transition: "flex .4s",
-          }}
-        />
-      ))}
-    </div>
-  );
 }
 
 // ─── Export ───────────────────────────────────────────────────────────────────
@@ -626,10 +561,9 @@ type EstimationTab = typeof ESTIMATION_TABS[number];
 export default function EstimationPage() {
   const qc = useQueryClient();
 
-  const now   = new Date();
-  const [launchYear,  setLaunchYear]  = useState(now.getFullYear());
-  const [launchMonth, setLaunchMonth] = useState(now.getMonth() + 1);
-  const [selectedBatch, setSelectedBatch] = useState<EstimationBatch | null>(null);
+  // Mois affiché : d'office le dernier estimé, puis celui choisi dans la fenêtre « Choisir le mois ».
+  const [lotId, setLotId] = useState<number | null>(null);
+  const [fenetre, setFenetre] = useState<"mois" | "lancer" | null>(null);
   const [resultPage,  setResultPage]  = useState(1);
   const [fiche, setFiche] = useState<EstimationResult | null>(null);
   const [filterSource, setFilterSource] = useState("");
@@ -656,6 +590,10 @@ export default function EstimationPage() {
   const [externalImportResult,  setExternalImportResult]  = useState<ExternalImportResult | null>(null);
   const [externalImportError,   setExternalImportError]   = useState<string | null>(null);
   const externalImportInputRef = useRef<HTMLInputElement>(null);
+
+  function ouvrirImportEstime() {
+    setShowExternalImport(true); setExternalImportFile(null); setExternalImportResult(null); setExternalImportError(null);
+  }
 
   async function handleExternalImport() {
     if (!externalImportFile) return;
@@ -686,10 +624,7 @@ export default function EstimationPage() {
       const fresh = await batchesQ.refetch();
       const relaunched = fresh.data?.results?.find(b => b.id === res.relaunched?.batch_id);
       if (relaunched) {
-        setSelectedBatch(relaunched);
-        setResultPage(1);
-        setFilterSource("");
-        setChosenSource({});
+        choisirLot(relaunched.id);
         setActiveTab("comparaison");
       }
     } catch (e: any) {
@@ -710,10 +645,21 @@ export default function EstimationPage() {
     },
   });
 
-  const batches = batchesQ.data?.results ?? [];
+  const batches = useMemo(() => batchesQ.data?.results ?? [], [batchesQ.data]);
+  const selectedBatch = batches.find(b => b.id === lotId) ?? null;
+  const autreEnCours = batches.find(b => enCours(b) && b.id !== lotId);
+
+  function choisirLot(id: number) {
+    setLotId(id); setResultPage(1); setFilterSource(""); setChosenSource({}); setFiche(null);
+  }
+
+  // À l'ouverture (ou si le mois affiché vient d'être supprimé) : le dernier mois estimé.
+  useEffect(() => {
+    if (!selectedBatch && batches.length) choisirLot(dernierLot(batches)!.id);
+  }, [batches, selectedBatch]);
 
   // Polling automatique si le batch sélectionné est en attente ou en cours
-  const selectedInProgress = !!selectedBatch && (selectedBatch.status === "RUNNING" || selectedBatch.status === "PENDING");
+  const selectedInProgress = !!selectedBatch && enCours(selectedBatch);
   const statusQ = useQuery({
     queryKey: ["estimation-batch-status", selectedBatch?.id],
     queryFn:  () => fetchBatchStatus(selectedBatch!.id),
@@ -728,14 +674,6 @@ export default function EstimationPage() {
       qc.invalidateQueries({ queryKey: ["estimation-compare"] });
     }
   }, [statusQ.data]);
-
-  // Mettre à jour selectedBatch depuis la liste
-  useEffect(() => {
-    if (selectedBatch && batches.length) {
-      const updated = batches.find(b => b.id === selectedBatch.id);
-      if (updated) setSelectedBatch(updated);
-    }
-  }, [batches]);
 
   const resultsQ = useQuery({
     queryKey: ["estimation-results", selectedBatch?.id, resultPage, filterSource],
@@ -796,9 +734,12 @@ export default function EstimationPage() {
   // ── Launch mutation
   const launchMut = useMutation({
     mutationFn: launchBatch,
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       toast.success(`Estimation ${res.label} lancée`);
-      qc.invalidateQueries({ queryKey: ["estimation-batches"] });
+      // La liste d'abord : le mois lancé s'affiche avec son avancement, la fenêtre se ferme ensuite.
+      await batchesQ.refetch();
+      choisirLot(res.batch_id);
+      setFenetre(null);
     },
     onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur au lancement"),
   });
@@ -807,7 +748,6 @@ export default function EstimationPage() {
     mutationFn: arreterBatch,
     onSuccess: (res) => {
       toast.success(res.detail);
-      setSelectedBatch(b => (b && b.id === res.batch_id ? { ...b, status: "FAILED", bloque: false } : b));
       qc.invalidateQueries({ queryKey: ["estimation-batches"] });
     },
     onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur à l'arrêt"),
@@ -815,9 +755,8 @@ export default function EstimationPage() {
 
   const supprimerMut = useMutation({
     mutationFn: supprimerBatch,
-    onSuccess: (res, id) => {
+    onSuccess: (res) => {
       toast.success(res.detail);
-      setSelectedBatch(b => (b && b.id === id ? null : b));
       qc.invalidateQueries({ queryKey: ["estimation-batches"] });
     },
     onError: (e: any) => toast.error(e?.response?.data?.detail || "Erreur à la suppression"),
@@ -860,253 +799,57 @@ export default function EstimationPage() {
         @keyframes spin { to { transform: rotate(360deg); } }
         .ep-row { transition: background .12s; }
         .ep-row:hover { background: #f8faff !important; }
+        .lot-mois:hover { border-color: #1A56C4 !important; }
+        .lot-mois:focus-visible { outline: 2px solid #1A56C4; outline-offset: 2px; }
         .ep input:focus, .ep select:focus {
           outline: none; border-color: #1e3a8a !important;
           box-shadow: 0 0 0 3px rgba(30,58,138,.09) !important;
         }
       `}</style>
 
-      <div className="ep" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="ep" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
 
-        {/* ── Header ──────────────────────────────────────────────────────── */}
-        <div className="ep-card" style={{
-          background: "white", borderRadius: 10,
-          border: "1px solid rgba(30,58,138,.08)",
-          boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
-          overflow: "hidden", position: "relative",
-        }}>
-          <div style={{ padding: "14px 16px", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
-            <div>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#EBF2FF", borderRadius: 100, padding: "3px 10px", marginBottom: 6 }}>
-                <Calculator size={11} color="#0B1F4D"/>
-                <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: ".06em", color: "#0B1F4D", textTransform: "uppercase" }}>Estimation</span>
-              </div>
-              <h2 style={{ fontSize: 15.5, fontWeight: 800, color: "#0B1220", margin: 0, lineHeight: 1.25 }}>
-                Provisions mensuelles
-              </h2>
-              <p style={{ fontSize: 13, color: "#64748b", marginTop: 5, margin: "5px 0 0" }}>
-                Estimation de la consommation et du montant pour chaque site actif — sources ACM, Grid, Historique Sénélec.
-              </p>
-            </div>
-
-            {/* Launch form */}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <select
-                value={launchMonth}
-                onChange={e => setLaunchMonth(Number(e.target.value))}
-                style={{ ...inputStyle, width: 130 }}
-              >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
-                  <option key={m} value={m}>{getMonthName(m)}</option>
-                ))}
-              </select>
-              <select
-                value={launchYear}
-                onChange={e => setLaunchYear(Number(e.target.value))}
-                style={{ ...inputStyle, width: 90 }}
-              >
-                {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-              <button
-                onClick={() => launchMut.mutate({ year: launchYear, month: launchMonth })}
-                disabled={launchMut.isPending}
-                style={{
-                  display: "flex", alignItems: "center", gap: 7,
-                  padding: "9px 20px", borderRadius: 10,
-                  background: launchMut.isPending ? "#94a3b8" : "#0B1F4D",
-                  color: "white", border: "none",
-                  fontSize: 13, fontWeight: 700,
-                  cursor: launchMut.isPending ? "not-allowed" : "pointer",
-                  boxShadow: "none",
-                  fontFamily: "inherit",
-                  transition: "all .18s",
-                }}
-              >
-                {launchMut.isPending
-                  ? <Loader2 size={14} style={{ animation: "spin 1s linear infinite" }}/>
-                  : <Play size={14}/>
-                }
-                Lancer
-              </button>
-
-              <button
-                onClick={() => { setShowImport(true); setImportFile(null); setImportResult(null); setImportError(null); }}
-                style={{
-                  display: "flex", alignItems: "center", gap: 7,
-                  padding: "9px 16px", borderRadius: 10,
-                  background: "white",
-                  color: "#475569", border: "1.5px solid rgba(0,0,0,.1)",
-                  fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  fontFamily: "inherit",
-                }}
-              >
-                <Upload size={14} />
-                Importer historique
-              </button>
-
-              <button
-                onClick={() => { setShowExternalImport(true); setExternalImportFile(null); setExternalImportResult(null); setExternalImportError(null); }}
-                style={{
-                  display: "flex", alignItems: "center", gap: 7,
-                  padding: "9px 16px", borderRadius: 10,
-                  background: "white",
-                  color: "#0891b2", border: "1.5px solid rgba(8,145,178,.25)",
-                  fontSize: 13, fontWeight: 600, cursor: "pointer",
-                  fontFamily: "inherit",
-                }}
-              >
-                <FileSpreadsheet size={14} />
-                Import fichier estimé
-              </button>
-
-              <button
-                onClick={() => {
-                  if (!selectedBatch || selectedBatch.status !== "DONE") {
-                    const latest = batches.find(b => b.status === "DONE");
-                    if (latest) { setSelectedBatch(latest); setResultPage(1); setFilterSource(""); setChosenSource({}); }
-                  }
+        {/* Actions de la page, dans le bandeau bleu comme sur Suivi Conso (demande du 30/12/2026) */}
+        <ActionsBandeau>
+          <BoutonBandeau onClick={() => setFenetre("mois")} disabled={!batches.length} aria-haspopup="dialog" title="Choisir le mois affiché">
+            <CalendarDays size={14}/> {selectedBatch ? majuscule(libelleLot(selectedBatch)) : "Choisir le mois"} <ChevronDown size={14}/>
+          </BoutonBandeau>
+          <BoutonBandeau onClick={() => setFenetre("lancer")} aria-haspopup="dialog">
+            Lancer estimation
+          </BoutonBandeau>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <BoutonBandeau>Importer <ChevronDown size={14}/></BoutonBandeau>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" style={{ minWidth: 210, borderRadius: 10, padding: 5 }}>
+              {([
+                { icone: <Upload/>, texte: "Importer historique", fn: () => { setShowImport(true); setImportFile(null); setImportResult(null); setImportError(null); } },
+                { icone: <FileSpreadsheet/>, texte: "Import fichier estimé", fn: ouvrirImportEstime },
+                { icone: <ArrowLeftRight/>, texte: "Voir la comparaison", inactif: !batches.some(b => b.status === "DONE"), fn: () => {
+                  const latest = batches.find(b => b.status === "DONE");
+                  if (latest && selectedBatch?.status !== "DONE") choisirLot(latest.id);
                   setActiveTab("comparaison");
-                }}
-                disabled={!batches.some(b => b.status === "DONE")}
-                style={{
-                  display: "flex", alignItems: "center", gap: 7,
-                  padding: "9px 18px", borderRadius: 10,
-                  background: batches.some(b => b.status === "DONE")
-                    ? "linear-gradient(135deg,#7c3aed,#0891b2)"
-                    : "#e2e8f0",
-                  color: batches.some(b => b.status === "DONE") ? "white" : "#94a3b8",
-                  border: "none",
-                  fontSize: 13, fontWeight: 700, cursor: batches.some(b => b.status === "DONE") ? "pointer" : "not-allowed",
-                  boxShadow: batches.some(b => b.status === "DONE") ? "0 4px 12px rgba(124,58,237,.28)" : "none",
-                  fontFamily: "inherit",
-                  transition: "all .18s",
-                }}
-              >
-                <ArrowLeftRight size={14} />
-                Comparaison
-              </button>
+                } },
+              ]).map(a => (
+                <DropdownMenuItem key={a.texte} disabled={a.inactif} onSelect={a.fn} style={{ fontSize: 13, fontWeight: 700, color: "#0B1F4D", padding: "8px 10px", cursor: "pointer" }}>
+                  {a.icone} {a.texte}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ActionsBandeau>
 
-            </div>
+        {/* Un autre mois se calcule pendant qu'on lit celui-ci */}
+        {autreEnCours && (
+          <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderRadius: 10, background: "#eff6ff", border: "1px solid #bfdbfe", fontSize: 13, color: "#1e40af" }}>
+            <StatusBadge status={autreEnCours.status} bloque={autreEnCours.bloque} />
+            <span style={{ flex: 1 }}>Estimation {libelleLot(autreEnCours)} : {nbTraites(autreEnCours)} sites traités{autreEnCours.total > 0 ? ` sur ${autreEnCours.total}` : ""}</span>
+            <button type="button" onClick={() => choisirLot(autreEnCours.id)} style={{ border: "1px solid #bfdbfe", background: "white", color: "#1e40af", borderRadius: 8, padding: "5px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Voir</button>
           </div>
-        </div>
+        )}
 
-        {/* ── Body : liste batches + détail ────────────────────────────────── */}
-        <div style={{ display: "grid", gridTemplateColumns: "300px minmax(0, 1fr)", gap: 14 }}>
-
-          {/* Colonne gauche : liste des batchs */}
-          <div className="ep-card" style={{
-            background: "white", borderRadius: 10,
-            border: "1px solid rgba(30,58,138,.08)",
-            boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
-            overflow: "hidden", display: "flex", flexDirection: "column",
-          }}>
-            <div style={{ padding: "14px 16px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: ".07em" }}>
-                Batchs
-              </span>
-              <button
-                onClick={() => qc.invalidateQueries({ queryKey: ["estimation-batches"] })}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", display: "grid", placeItems: "center" }}
-              >
-                <RefreshCw size={13} style={{ animation: batchesQ.isFetching ? "spin 1s linear infinite" : "none" }}/>
-              </button>
-            </div>
-
-            <div style={{ flex: 1, overflowY: "auto", padding: "8px" }}>
-              {batchesQ.isLoading ? (
-                <div style={{ padding: "20px", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
-                  Chargement…
-                </div>
-              ) : batches.length === 0 ? (
-                <div style={{ padding: "24px 16px", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
-                  Aucun batch.<br/>Lancez une estimation ci-dessus.
-                </div>
-              ) : (
-                batches.map(b => {
-                  const isSelected = selectedBatch?.id === b.id;
-                  return (
-                    <div
-                      key={b.id}
-                      onClick={() => { setSelectedBatch(b); setResultPage(1); setFilterSource(""); setChosenSource({}); }}
-                      style={{
-                        padding: "11px 12px", borderRadius: 10, marginBottom: 4,
-                        cursor: "pointer", transition: "all .15s",
-                        background: isSelected ? "#f0f4ff" : "transparent",
-                        border: `1px solid ${isSelected ? "rgba(30,58,138,.2)" : "transparent"}`,
-                      }}
-                      onMouseEnter={e => { if (!isSelected) (e.currentTarget as HTMLDivElement).style.background = "#f8faff"; }}
-                      onMouseLeave={e => { if (!isSelected) (e.currentTarget as HTMLDivElement).style.background = "transparent"; }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                        <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 14, fontWeight: 800, color: "#0f172a" }}>
-                          {getMonthName(b.month)} {b.year}
-                        </span>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                          <StatusBadge status={b.status} bloque={b.bloque} />
-                          {b.status === "FAILED" && (
-                            <button
-                              type="button"
-                              title={`Supprimer le lot ${getMonthName(b.month)} ${b.year}`}
-                              aria-label={`Supprimer le lot ${getMonthName(b.month)} ${b.year}`}
-                              disabled={supprimerMut.isPending}
-                              onClick={e => {
-                                e.stopPropagation();
-                                if (window.confirm(`Supprimer définitivement le lot ${getMonthName(b.month)} ${b.year} et ses résultats ? Le mois pourra être relancé.`))
-                                  supprimerMut.mutate(b.id);
-                              }}
-                              style={{
-                                display: "inline-flex", alignItems: "center", justifyContent: "center",
-                                width: 24, height: 24, borderRadius: 6, border: "1px solid #fecaca",
-                                background: "white", color: "#dc2626",
-                                cursor: supprimerMut.isPending ? "not-allowed" : "pointer",
-                              }}
-                            >
-                              <Trash2 size={12}/>
-                            </button>
-                          )}
-                        </span>
-                      </div>
-
-                      {b.status === "DONE" && b.total > 0 && (
-                        <>
-                          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
-                            <SourceBreakdown batch={b} />
-                            <span style={{ fontSize: 10, color: "#94a3b8", flexShrink: 0 }}>{b.total} sites</span>
-                          </div>
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            {[
-                              { label: "ACM", value: b.count_acm, color: "#059669" },
-                              { label: "Grid", value: b.count_grid, color: "#0891b2" },
-                              { label: "Histo", value: b.count_histo, color: "#7c3aed" },
-                              { label: "Cible", value: b.count_target ?? 0, color: "#1e3a8a" },
-                              { label: "Théorique", value: b.count_theorique ?? 0, color: "#d97706" },
-                              { label: "NC", value: b.count_nc, color: "#dc2626" },
-                            ].filter(s => s.value > 0).map(s => (
-                              <span key={s.label} style={{ fontSize: 10, fontWeight: 700, color: s.color }}>
-                                {s.label}: {s.value}
-                              </span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-
-                      {b.status === "RUNNING" && (
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <ProgressBar done={nbTraites(b)} total={b.total || 1} color="#7c3aed" />
-                          <span style={{ fontSize: 10, color: "#7c3aed", flexShrink: 0 }}>
-                            {nbTraites(b)} / {b.total || "?"}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Colonne droite : détail du batch */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Mois affiché : indicateurs puis tableau, sur toute la largeur */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
 
             {!selectedBatch ? (
               <div className="ep-card" style={{
@@ -1116,17 +859,21 @@ export default function EstimationPage() {
                 color: "#94a3b8",
               }}>
                 <Calculator size={36} style={{ margin: "0 auto 12px", display: "block", opacity: .3 }}/>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Sélectionnez un batch pour voir les résultats</div>
-                <div style={{ fontSize: 12, marginTop: 4 }}>Ou lancez une nouvelle estimation pour le mois souhaité</div>
+                <div role="status" style={{ fontSize: 14, fontWeight: 600 }}>
+                  {batchesQ.isError ? "Données indisponibles : le serveur n'a pas répondu." : batchesQ.isSuccess && !batches.length ? "Aucune estimation pour le moment" : "Chargement…"}
+                </div>
+                {batchesQ.isError
+                  ? <button type="button" onClick={() => batchesQ.refetch()} style={{ marginTop: 10, border: "1px solid rgba(0,0,0,.1)", background: "white", borderRadius: 8, padding: "6px 14px", fontSize: 12.5, fontWeight: 700, color: "#475569", cursor: "pointer", fontFamily: "inherit" }}>Réessayer</button>
+                  : batchesQ.isSuccess && !batches.length && <div style={{ fontSize: 12.5, marginTop: 4 }}>Cliquez sur « Lancer estimation » pour calculer un premier mois.</div>}
               </div>
             ) : (
               <>
                 {/* KPI cards source breakdown */}
                 {batchKpis && (
-                  <div className="ep-card" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                  <GrilleKpi surUneLigne label={`Sites par source d'estimation, ${libelleLot(selectedBatch)}`}>
                     {batchKpis.map(k => (
                       <CarteCliquable key={k.label} e={() => explicationSourceLot(k.label, selectedBatch, k.value)} style={{
-                        background: "white", borderRadius: 10, padding: "14px 16px",
+                        background: "white", borderRadius: 10, padding: "11px 14px",
                         border: "1px solid rgba(30,58,138,.08)",
                         boxShadow: "0 1px 2px rgba(15,23,42,.04), 0 1px 1px rgba(15,23,42,.03)",
                       }}>
@@ -1134,7 +881,7 @@ export default function EstimationPage() {
                           {k.label}
                         </div>
                         <div style={{ fontVariantNumeric: "tabular-nums", fontSize: 22, fontWeight: 800, color: k.color }}>
-                          {k.value}
+                          {k.value.toLocaleString("fr-FR")}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
                           <ProgressBar done={k.value} total={selectedBatch.total} color={k.color} />
@@ -1142,6 +889,12 @@ export default function EstimationPage() {
                         </div>
                       </CarteCliquable>
                     ))}
+                  </GrilleKpi>
+                )}
+
+                {selectedBatch.status === "FAILED" && (
+                  <div role="status" style={{ padding: "16px 20px", borderRadius: 10, background: "#fef2f2", border: "1px solid #fecaca", fontSize: 13, color: "#991b1b" }}>
+                    L'estimation de {libelleLot(selectedBatch)} a échoué ou a été arrêtée. Relancez-la avec « Lancer estimation », ou choisissez un autre mois.
                   </div>
                 )}
 
@@ -1165,14 +918,14 @@ export default function EstimationPage() {
                         {nbTraites(selectedBatch)} sites traités
                         {selectedBatch.total > 0 ? ` sur ${selectedBatch.total}` : ""}
                         {selectedBatch.bloque
-                          ? " — arrêtez-la, ou relancez directement le mois avec « Lancer »."
+                          ? " — arrêtez-la, ou relancez directement le mois avec « Lancer estimation »."
                           : activeTab === "comparaison" && " — la comparaison avec le fichier s'affichera à la fin."}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`Arrêter l'estimation ${getMonthName(selectedBatch.month)} ${selectedBatch.year} ? Le mois pourra être relancé.`))
+                        if (window.confirm(`Arrêter l'estimation ${libelleLot(selectedBatch)} ? Le mois pourra être relancé.`))
                           arreterMut.mutate(selectedBatch.id);
                       }}
                       disabled={arreterMut.isPending}
@@ -1213,8 +966,8 @@ export default function EstimationPage() {
                               display: "flex", alignItems: "center", gap: 6,
                               padding: "13px 16px", border: "none", background: "none",
                               fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                              color: activeTab === tab.key ? "#7c3aed" : "#64748b",
-                              borderBottom: activeTab === tab.key ? "2px solid #7c3aed" : "2px solid transparent",
+                              color: activeTab === tab.key ? "#1A56C4" : "#64748b",
+                              borderBottom: activeTab === tab.key ? "2px solid #1A56C4" : "2px solid transparent",
                               fontFamily: "inherit",
                               transition: "color .15s",
                             }}
@@ -1226,14 +979,14 @@ export default function EstimationPage() {
                       {/* Toolbar actions — only for Résultats tab */}
                       {activeTab === "resultats" && (
                       <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 0" }}>
-                        <span style={{ fontSize: 12, color: "#94a3b8" }}>{totalRes} sites</span>
+                        <span style={{ fontSize: 12, color: "#64748b" }}>{totalRes.toLocaleString("fr-FR")} sites</span>
                         {montantTotal > 0 && (
-                          <span style={{
-                            fontSize: 12, fontWeight: 700, color: "#7c3aed",
-                            background: "#faf5ff", border: "1px solid #ddd6fe",
+                          <span title="Somme des montants des sites affichés sur cette page du tableau" style={{
+                            fontSize: 12, fontWeight: 700, color: "#0B1F4D",
+                            background: "#EBF2FF", border: "1px solid #BFD4F8",
                             borderRadius: 6, padding: "2px 8px",
                           }}>
-                            {money(montantTotal)}
+                            Cette page : {money(montantTotal)}
                           </span>
                         )}
                         <select
@@ -1242,7 +995,7 @@ export default function EstimationPage() {
                           style={{ ...inputStyle, width: 130, padding: "6px 10px" }}
                         >
                           <option value="">Toutes sources</option>
-                          {["ACM", "GRID", "HISTO", "NC", "HORS_SCOPE"].map(s => (
+                          {["ACM", "GRID", "HISTO", "TARGET", "THEORIQUE", "NC", "HORS_SCOPE"].map(s => (
                             <option key={s} value={s}>{SOURCE_CONFIG[s]?.label ?? s}</option>
                           ))}
                         </select>
@@ -1383,7 +1136,7 @@ export default function EstimationPage() {
                         data={compareQ.data ?? null}
                         isLoading={compareQ.isLoading}
                         isError={compareQ.isError}
-                        onRequestImport={() => { setShowExternalImport(true); setExternalImportFile(null); setExternalImportResult(null); setExternalImportError(null); }}
+                        onRequestImport={ouvrirImportEstime}
                         chosenSource={chosenSource}
                         onChoose={(siteId, src) => setChosenSource(prev => ({ ...prev, [siteId]: src }))}
                         onChooseAll={(src) => {
@@ -1402,8 +1155,21 @@ export default function EstimationPage() {
               </>
             )}
           </div>
-        </div>
       </div>
+
+      {fenetre === "mois" && (
+        <ChoisirMoisDialog
+          lots={batches}
+          choisi={lotId}
+          suppression={supprimerMut.isPending}
+          onChoisir={b => { choisirLot(b.id); setFenetre(null); }}
+          onSupprimer={b => supprimerMut.mutate(b.id)}
+          onClose={() => setFenetre(null)}
+        />
+      )}
+      {fenetre === "lancer" && (
+        <LancerEstimationDialog lots={batches} enAttente={launchMut.isPending} onLancer={v => launchMut.mutate(v)} onClose={() => setFenetre(null)} />
+      )}
 
             {showImport && (
       <Dialog open onOpenChange={(next) => { if (!next && !importing) setShowImport(false); }}>
