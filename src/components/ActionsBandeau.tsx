@@ -34,12 +34,13 @@ export function OngletsBandeau<K extends string>({ label, onglets, actif, onChoi
   label: string; onglets: ReadonlyArray<readonly [K, string]>; actif: K; onChoisir: (k: K) => void; inactif?: string;
 }) {
   const cible = useEmplacement(ID_ONGLETS);
+  const serre = onglets.length > 7;      // huit parties : resserrées pour tenir sur une ligne à 1440 px
   const nav = (
-    <nav aria-label={label} style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 2, ...(cible
-      ? { borderTop: "1px solid rgba(255,255,255,.16)", margin: "12px 6px -12px 0" } : { background: FT.headerGrad, borderRadius: FT.radius }) }}>
+    <nav aria-label={label} style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: serre ? 0 : 2, ...(cible
+      ? { borderTop: "1px solid rgba(255,255,255,.16)", margin: serre ? "12px -8px -12px" : "12px 6px -12px 0" } : { background: FT.headerGrad, borderRadius: FT.radius }) }}>
       {onglets.map(([k, lib]) => (
         <button key={k} type="button" aria-current={actif === k ? "page" : undefined} disabled={!!inactif} title={inactif} onClick={() => onChoisir(k)}
-          style={{ padding: "10px clamp(7px, calc(2vw - 18px), 11px)", border: "none", background: "none", fontFamily: "inherit", fontSize: "clamp(12.5px, .95vw, 13.5px)", fontWeight: 700, whiteSpace: "nowrap", cursor: inactif ? "not-allowed" : "pointer",
+          style={{ padding: serre ? "10px clamp(5px, calc(1.2vw - 10px), 11px)" : "10px clamp(7px, calc(2vw - 18px), 11px)", border: "none", background: "none", fontFamily: "inherit", fontSize: serre ? "clamp(12px, .87vw, 13.5px)" : "clamp(12.5px, .95vw, 13.5px)", fontWeight: 700, whiteSpace: "nowrap", cursor: inactif ? "not-allowed" : "pointer",
                    color: actif === k ? "#fff" : FT.textOnDarkSub, borderBottom: `3px solid ${actif === k ? "#fff" : "transparent"}`, opacity: inactif ? 0.6 : 1 }}>
           {lib}
         </button>

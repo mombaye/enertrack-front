@@ -61,7 +61,7 @@ describe("EstimationPage", () => {
     for (const nom of ["Novembre 2026", "Lancer estimation", "Importer"]) expect(bandeau.getByRole("button", { name: nom })).toBeInTheDocument();
     // Les parties aussi : la page n'a plus que les indicateurs et le tableau.
     const parties = within(bandeau.getByRole("navigation", { name: "Parties de l'estimation" })).getAllByRole("button");
-    expect(parties.map(b => b.textContent)).toEqual(["Résultats EnerTrack", "Fiabilité et validation", "Détail du calcul", "Comparaison", "Contrôle a posteriori", "Coefficients K · S · F", "Nouveau calcul"]);
+    expect(parties.map(b => b.textContent)).toEqual(["Résultats EnerTrack", "Fiabilité et validation", "Détail du calcul", "Comparaison", "Contrôle a posteriori", "Coefficients K · S · F", "Nouveau calcul", "Méthode calcul conso"]);
     expect(parties[0]).toHaveAttribute("aria-current", "page");
     expect(screen.getAllByRole("button", { name: "Fiabilité et validation" })).toHaveLength(1);
     // Le mois en cours de calcul est signalé, et s'ouvre d'un clic.

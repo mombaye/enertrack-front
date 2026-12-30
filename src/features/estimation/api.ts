@@ -167,7 +167,15 @@ export interface SiteNouveauCalcul {
 }
 /** Sites qui ont, ou non, leur facture du mois précédent. */
 export interface FacturesM1 { mois: string; sites: number; avec: number; sans: number }
+/** Seuils des deux calculs, tels que paramétrés pour le mois. */
+export interface SeuilsAlgos {
+  jours_mesure: number; histo_nb: number; histo_ecart: number; acm_ecart: number; k_max: number; nb_periodes: number; nb_periodes_min: number;
+  rapport: number[]; stabilite: number; stabilite_facture: number; accord_facture: number; accord_compteurs: number; garde: number[]; rattrapage: number; malus_facture: number;
+}
+/** Les deux calculs face aux factures certifiées d'un mois. version_actuelle vide : lot d'avant l'algorithme v1. */
+export interface JustesseMois { year: number; month: number; version_actuelle: string; version_nouvelle: string; actuel: ControleIndicateurs; nouveau: ControleIndicateurs }
 export interface NouveauCalcul {
+  seuils?: SeuilsAlgos;
   disponible: boolean; version: string; nb_sites: number; factures_m1: FacturesM1 | null; score_attendu: number | null;
   totaux: { actuel_kwh: number; nouveau_kwh: number; actuel_montant: number; nouveau_montant: number; sites_kwh: number; sites_montant: number };
   factures: { actuel: ControleIndicateurs; nouveau: ControleIndicateurs };
@@ -227,6 +235,7 @@ export interface SourcesLot {
 }
 export const fetchSourcesLot = async (batchId: number): Promise<SourcesLot> => (await api.get(`/estimation/batches/${batchId}/sources/`)).data;
 export const fetchNouveauCalcul = async (batchId: number): Promise<NouveauCalcul> => (await api.get(`/estimation/batches/${batchId}/nouveau-calcul/`)).data;
+export const fetchJustesse = async (): Promise<JustesseMois[]> => (await api.get("/estimation/batches/justesse/")).data;
 export const fetchFacturesM1 = async (year: number, month: number): Promise<FacturesM1> => (await api.get("/estimation/batches/factures-m1/", { params: { year, month } })).data;
 
 // ─── API ──────────────────────────────────────────────────────────────────────

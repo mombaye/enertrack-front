@@ -16,6 +16,7 @@ import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/DetailCalculTab";
 import NouveauCalculTab from "@/features/estimation/NouveauCalculTab";
+import MethodeCalculTab from "@/features/estimation/MethodeCalculTab";
 import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
 import { donneesSource, explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
@@ -559,6 +560,7 @@ function ComparisonTab({
 const PARTIES = [
   ["resultats", "Résultats EnerTrack"], ["fiabilite", "Fiabilité et validation"], ["detail", "Détail du calcul"], ["comparaison", "Comparaison"],
   ["controle", "Contrôle a posteriori"], ["coefficients", "Coefficients K · S · F"], ["nouveau", "Nouveau calcul"],
+  ["methode", "Méthode calcul conso"],
 ] as const;
 type EstimationTab = typeof PARTIES[number][0];
 
@@ -1111,6 +1113,7 @@ export default function EstimationPage() {
                     {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
                     {activeTab === "detail" && <DetailCalculTab batch={selectedBatch} />}
                     {activeTab === "nouveau" && <NouveauCalculTab key={selectedBatch.id} batch={selectedBatch} />}
+                    {activeTab === "methode" && <MethodeCalculTab batch={selectedBatch} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
                     {activeTab === "comparaison" && (
