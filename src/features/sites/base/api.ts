@@ -133,8 +133,8 @@ export type Filtres = Record<string, string>;
 
 const propres = (f: Filtres) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== "" && v !== "all"));
 
-export const fetchBaseSites = async (params: Filtres & { page: number; page_size: number; ordering: string }): Promise<Page<SiteBase>> =>
-  (await api.get("/core/base-complete/sites/", { params: propres(params as Filtres) })).data;
+export const fetchBaseSites = async (params: Record<string, string | number> & { page: number; page_size: number; ordering: string }): Promise<Page<SiteBase>> =>
+  (await api.get("/core/base-complete/sites/", { params: propres(params as unknown as Filtres) })).data;
 
 export const fetchBaseSynthese = async (f: Filtres): Promise<Synthese> =>
   (await api.get("/core/base-complete/synthese/", { params: propres(f) })).data;

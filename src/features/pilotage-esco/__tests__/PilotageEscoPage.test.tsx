@@ -41,9 +41,9 @@ vi.mock("@/services/api", () => ({
 
 import PilotageEscoPage from "../PilotageEscoPage";
 
-const afficher = () => render(
+const afficher = (adresse = "/pilotage-esco") => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter><PilotageEscoPage /></MemoryRouter>
+    <MemoryRouter initialEntries={[adresse]}><PilotageEscoPage /></MemoryRouter>
   </QueryClientProvider>,
 );
 
@@ -61,13 +61,24 @@ describe("Pilotage ESCO", () => {
     expect(screen.getAllByText("DKR_0028").length).toBeGreaterThan(0);
   });
 
-  it("tickets en 4 colonnes, choix du mois, qualité des données sans 0 inventé", async () => {
+  it("choix du mois, qualité des données sans 0 inventé, et un lien vers les tickets au lieu de la liste", async () => {
     afficher();
-    for (const c of ["À qualifier", "En cours", "Réclamé à Sénélec", "Clos — gain validé"]) expect(await screen.findByRole("region", { name: c })).toBeTruthy();
-    expect(screen.getByText(/aucun ticket clos en 90 jours/)).toBeTruthy();
     expect(await screen.findByText("75 %")).toBeTruthy();
     expect(screen.getByText("Stocks projetés indisponibles.")).toBeTruthy();
     expect((screen.getByLabelText("Mois de la marge") as HTMLSelectElement).options.length).toBe(2);
+    expect(screen.queryByRole("region", { name: "À qualifier" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Voir tous les tickets/ }).getAttribute("href")).toBe("/pilotage-esco#tickets");
+  });
+
+  it("« Anomalies & tickets » : seulement les tickets, sans le pilotage au-dessus", async () => {
+    afficher("/pilotage-esco#tickets");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("ESCO SN · Anomalies & tickets");
+    for (const c of ["À qualifier", "En cours", "Réclamé à Sénélec", "Clos — gain validé"]) expect(await screen.findByRole("region", { name: c })).toBeTruthy();
+    expect(screen.getByText(/aucun ticket clos en 90 jours/)).toBeTruthy();
+    expect(screen.queryByText("Qualité des données")).toBeNull();
+    expect(screen.queryByText("Leviers identifiés")).toBeNull();
+    expect(screen.queryByLabelText("Mois de la marge")).toBeNull();
+    expect(screen.queryByText("148")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Liste" }));
     expect(await screen.findByLabelText("Rechercher")).toBeTruthy();
   });
@@ -79,5 +90,6 @@ describe("Pilotage ESCO", () => {
     await waitFor(() => expect(screen.queryByText("148")).toBeNull());
     expect(screen.getByText("Coût carburant estimé")).toBeTruthy();
     expect(screen.getByText(/Tickets carburant/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Voir tous les tickets/ }).getAttribute("href")).toBe("/pilotage-esco?type=CARBURANT#tickets");
   });
 });

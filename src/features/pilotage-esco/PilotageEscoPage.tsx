@@ -1,10 +1,11 @@
 // Accueil « Pilotage ESCO » (MVP0, retours CG du 21/12/2026) : agrège les chiffres déjà calculés par la plateforme,
 // sans nouveau calcul. Un bloc sans source s'affiche « non disponible » avec sa raison. La bascule GRID / Fuel de
 // l'en-tête filtre les blocs.
+// 30/12/2026 : « Anomalies & tickets » (/pilotage-esco#tickets) est un écran à part, sans le pilotage au-dessus.
 // 22/12/2026 : même design que le module Fuel (en-tête dégradé, KPI, tableaux à en-tête bleu marine, bande de filtres).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { keepPreviousData, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fuel, Layers, Search, Zap } from "lucide-react";
 import { definirFocus, useFocus, type Focus } from "@/layouts/focus";
 import { FT } from "@/features/fuel-tracking/theme";
@@ -15,7 +16,7 @@ import TicketDialog from "./TicketDialog";
 import { QualiteDonnees } from "./PanneauxGrid";
 import { TableauColonnes } from "./TableauColonnes";
 import { OuvrirTicket } from "./OuvrirTicket";
-import { champEntete } from "@/components/EnTetePage";
+import { btnEntete, btnEntetePlein, champEntete, EnTetePage } from "@/components/EnTetePage";
 import { telechargerExcel } from "@/features/fuel-tracking/exportExcel";
 import { KpiRow } from "@/features/pilotage-grid/PgUi";
 import { useActualisation } from "@/components/ActualisationModal";
@@ -162,7 +163,7 @@ function Indicateurs({ d, focus }: { d: Accueil; focus: Focus }) {
           sous={<>sur {nf0.format(m.nb_sites)} sites évalués · perte {fcfa(m.perte_sites_nok == null ? null : Math.abs(m.perte_sites_nok))} F{m.nb_nok_critiques ? ` · ${m.nb_nok_critiques} critiques (≥ 6 mois)` : ""}</>} />
       )}
       {grid && (
-        <Kpi titre="FCFA en jeu" valeur={`${fcfa(d.en_jeu.montant)} F`} ton={d.en_jeu.montant ? FT.orange : undefined}
+        <Kpi titre="FCFA en jeu" lien={lienTickets()} valeur={`${fcfa(d.en_jeu.montant)} F`} ton={d.en_jeu.montant ? FT.orange : undefined}
           sous={<>{nf0.format(d.en_jeu.nb)} ticket{d.en_jeu.nb > 1 ? "s" : ""} ouvert{d.en_jeu.nb > 1 ? "s" : ""}{d.en_jeu.nb_en_retard ? <> · <b style={{ color: FT.red }}>{d.en_jeu.nb_en_retard} en retard</b></> : ""}</>} />
       )}
       {grid && (estNd(r)
@@ -277,7 +278,7 @@ function TousLesTickets({ onOuvrir, famille }: { onOuvrir: (id: number) => void;
   const maj = (p: Partial<FiltresTickets>) => { setF((x) => ({ ...x, ...p })); setPage(1); };
   return (
     <section style={carte}>
-      <Titre sous={vue === "LISTE" && q.data ? `${nf0.format(q.data.count)} tickets${q.isFetching ? " · mise à jour…" : ""}` : "Un ticket = un problème, un montant, un responsable, une échéance."}
+      <Titre sous={vue === "LISTE" && q.data ? `${nf0.format(q.data.count)} tickets${q.isFetching ? " · mise à jour…" : ""}` : undefined}
         action={(
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <div role="group" aria-label="Affichage" style={{ display: "inline-flex", border: `1px solid ${FT.border}`, borderRadius: 8, overflow: "hidden" }}>
@@ -286,9 +287,8 @@ function TousLesTickets({ onOuvrir, famille }: { onOuvrir: (id: number) => void;
                   style={{ height: 32, padding: "0 12px", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700, background: vue === v ? FT.navy : "#fff", color: vue === v ? "#fff" : FT.textMid }}>{l}</button>
               ))}
             </div>
-            <OuvrirTicket />
           </div>
-        )}>{famille === "CARBURANT" ? "Tickets carburant" : "Anomalies & tickets"}</Titre>
+        )}>Tous les tickets</Titre>
       {s.data && (
         <div style={{ marginBottom: 12 }}>
           <KpiRow items={[
@@ -310,14 +310,12 @@ function TousLesTickets({ onOuvrir, famille }: { onOuvrir: (id: number) => void;
             ))}
           </div>
         </div>}
-        {!famille && (
-          <label style={etiquette}>Type
-            <select aria-label="Type" value={f.famille ?? ""} onChange={(e) => maj({ famille: e.target.value, source: "" })} style={champ}>
-              <option value="">Tous</option>
-              {q.data?.familles?.map((x) => <option key={x.valeur} value={x.valeur}>{x.libelle}</option>)}
-            </select>
-          </label>
-        )}
+        <label style={etiquette}>Type
+          <select aria-label="Type" value={f.famille ?? ""} onChange={(e) => maj({ famille: e.target.value, source: "" })} style={champ}>
+            <option value="">Tous</option>
+            {q.data?.familles?.map((x) => <option key={x.valeur} value={x.valeur}>{x.libelle}</option>)}
+          </select>
+        </label>
         <label style={etiquette}>Source
           <select aria-label="Source" value={f.source} onChange={(e) => maj({ source: e.target.value })} style={champ}>
             <option value="">Toutes</option>
@@ -381,17 +379,57 @@ function exporterPilotage(d: Accueil) {
 }
 
 // ── Page ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Adresse de l'écran « Anomalies & tickets » (menu GRID, mails d'alerte). `type` : famille de tickets déjà choisie. */
+const lienTickets = (type?: string) => `/pilotage-esco${type ? `?type=${type}` : ""}#tickets`;
+const VoirTickets = ({ type }: { type?: string }) => (
+  <Link to={lienTickets(type)} style={{ fontSize: 12.5, fontWeight: 800, color: FT.blue, textDecoration: "none", whiteSpace: "nowrap" }}>Voir tous les tickets →</Link>
+);
+
+/** Deux écrans, une adresse : le pilotage, et « Anomalies & tickets » (#tickets), qui n'affiche que les tickets. */
 export default function PilotageEscoPage() {
+  return useLocation().hash === "#tickets" ? <PageTickets /> : <Pilotage />;
+}
+
+function PageTickets() {
+  const qc = useQueryClient();
+  const type = useSearchParams()[0].get("type") ?? "";
+  const [ouvert, setOuvert] = useState<number | null>(null);
+  const enCours = useIsFetching({ queryKey: ["esco", "tickets"] }) > 0;
+  const haut = useRef<HTMLDivElement>(null);
+  useEffect(() => { haut.current?.scrollIntoView?.({ block: "start" }); }, []);
+  return (
+    <div ref={haut} className="fuelbook" style={{ maxWidth: 1600, margin: "0 auto", display: "flex", flexDirection: "column", gap: 16 }}>
+      <style>{GLOBAL_STYLES}</style>
+      <EnTetePage titre="Anomalies & tickets" sousTitre="Un ticket = un problème, un montant, un responsable, une échéance.">
+        <button type="button" style={btnEntete} onClick={() => qc.invalidateQueries({ queryKey: ["esco", "tickets"] })}>{enCours ? "Actualisation…" : "Actualiser"}</button>
+        <OuvrirTicket style={btnEntetePlein} />
+      </EnTetePage>
+      <TousLesTickets key={type} famille={type} onOuvrir={setOuvert} />
+      <TicketDialog id={ouvert} onClose={() => setOuvert(null)} />
+    </div>
+  );
+}
+
+/** Focus Fuel : les tickets carburant les plus importants, comme « Argent en jeu » pour le GRID. */
+function ActionsCarburant({ onOuvrir }: { onOuvrir: (id: number) => void }) {
+  const f = { ...FILTRES0, famille: "CARBURANT" };
+  const q = useQuery({ queryKey: ["esco", "tickets", f, 1, 10], queryFn: () => fetchTickets(f, 1, 10) });
+  return (
+    <section style={carte}>
+      <Titre sous="Les 10 premiers tickets ouverts." action={<VoirTickets type="CARBURANT" />}>Tickets carburant — actions prioritaires</Titre>
+      {q.isError ? <div role="alert" style={{ color: FT.red, fontSize: 12.5 }}>Impossible de charger les tickets.</div>
+        : q.data ? <TableTickets lignes={q.data.results} onOuvrir={onOuvrir} vide="Aucun ticket carburant ouvert." /> : <Skeleton h={160} />}
+    </section>
+  );
+}
+
+function Pilotage() {
   const focus = useFocus();
   const qc = useQueryClient();
   const [periode, setPeriode] = useState<string>();
   const q = useQuery({ queryKey: ["esco", "accueil", periode ?? ""], queryFn: () => fetchAccueil(periode), refetchInterval: 5 * 60_000, placeholderData: keepPreviousData });
   const [ouvert, setOuvert] = useState<number | null>(null);
   const d = q.data;
-  // Entrée de menu « Anomalies & tickets » (/pilotage-esco#tickets) : on descend jusqu'à la liste des tickets.
-  const { hash } = useLocation();
-  const refTickets = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (hash === "#tickets" && d) refTickets.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [hash, d]);
   const sources = d?.fraicheur.sources.filter((s) => focus === "TOUT"
     || (focus === "FUEL" ? s.cle.startsWith("fuel_") || s.cle === "closing_carburant" : !s.cle.startsWith("fuel_") && s.cle !== "closing_carburant")) ?? [];
 
@@ -418,11 +456,14 @@ export default function PilotageEscoPage() {
           <Indicateurs d={d} focus={focus} />
 
           {focus === "FUEL" ? (
-            <QualiteDonnees periode={periode} />
+            <>
+              <ActionsCarburant onOuvrir={setOuvert} />
+              <QualiteDonnees periode={periode} />
+            </>
           ) : (
             <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 340px)", alignItems: "start" }} className="esco-deux-colonnes">
               <section style={carte}>
-                <Titre sous={d.en_jeu.note}>Argent en jeu — actions prioritaires</Titre>
+                <Titre sous={d.en_jeu.note} action={<VoirTickets />}>Argent en jeu — actions prioritaires</Titre>
                 <TableTickets lignes={d.actions} onOuvrir={setOuvert} vide="Aucun ticket ouvert. Les tickets sont créés chaque nuit après le recalcul de la marge." />
               </section>
               <div style={{ display: "grid", gap: 16 }}>
@@ -431,7 +472,6 @@ export default function PilotageEscoPage() {
               </div>
             </div>
           )}
-          <div id="tickets" ref={refTickets} style={{ scrollMarginTop: 12 }}><TousLesTickets key={focus} famille={focus === "FUEL" ? "CARBURANT" : undefined} onOuvrir={setOuvert} /></div>
         </div>
       )}
       <style>{"@media (max-width: 1100px) { .esco-deux-colonnes { grid-template-columns: 1fr !important; } .esco-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }"

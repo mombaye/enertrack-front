@@ -6,7 +6,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Fuel, Search, Zap } from "lucide-react";
+import { Fuel, Zap } from "lucide-react";
 import { FT } from "@/features/fuel-tracking/theme";
 import { GLOBAL_STYLES, Skeleton } from "@/features/fuel-tracking/ui";
 import { tdCompact, thCompact } from "@/features/fuel-tracking/sheets/SuivisConsoVues";
@@ -16,7 +16,9 @@ import { fetchEvaluationDetail, type EvaluationDetail } from "@/features/financi
 import { getCphSiteDetail, getStockProjectionSite } from "@/services/fuelTracking";
 import { fetchHistoriqueSite, fetchTickets, type HistoriqueSite } from "@/features/pilotage-esco/api";
 import { OuvrirTicket } from "@/features/pilotage-esco/OuvrirTicket";
-import { btnEntetePlein } from "@/components/EnTetePage";
+import { btnEntete, btnEntetePlein } from "@/components/EnTetePage";
+import { RechercheSite } from "@/components/RechercheSite";
+import { ListeSites } from "./ListeSites";
 import { CarteKpi } from "../../components/CarteKpi";
 
 type Focus = "TOUT" | "GRID" | "FUEL";
@@ -29,9 +31,8 @@ const ND = "non disponible";
 const moisFr = (p: string) => { const [a, m] = p.split("-").map(Number); return new Date(a, (m || 1) - 1, 1).toLocaleDateString("fr-FR", { month: "short", year: "numeric" }); };
 const jour = (d: Date) => d.toISOString().slice(0, 10);
 
-export default function FicheSite360({ siteId, onChoisir }: { siteId: string | null; onChoisir: (id: string) => void }) {
+export default function FicheSite360({ siteId, onChoisir, onListe }: { siteId: string | null; onChoisir: (id: string) => void; onListe?: () => void }) {
   const [focus, setFocus] = useState<Focus>("TOUT");
-  const [saisie, setSaisie] = useState(siteId ?? "");
   const grid = focus !== "FUEL", fuel = focus !== "GRID";
   const annee = new Date().getFullYear();
   const fin = new Date(); fin.setDate(fin.getDate() - 1);
@@ -60,14 +61,8 @@ export default function FicheSite360({ siteId, onChoisir }: { siteId: string | n
                : "GRID, carburant, groupe électrogène et solaire d'un site, au même endroit"}
           </div>
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); if (saisie.trim()) onChoisir(saisie.trim().toUpperCase()); }} style={{ display: "flex", gap: 6 }}>
-          <span style={{ position: "relative" }}>
-            <Search size={14} style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: FT.textSub }} aria-hidden />
-            <input value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="Site_ID (ex. DKR_0028)" aria-label="Site à afficher"
-              style={{ height: 34, width: 200, borderRadius: 9, border: "none", padding: "0 10px 0 28px", fontSize: 13, color: FT.text }} />
-          </span>
-          <button type="submit" style={{ height: 34, padding: "0 13px", borderRadius: 9, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Afficher</button>
-        </form>
+        {siteId && onListe && <button type="button" onClick={onListe} style={{ ...btnEntete, height: 34 }}>← Tous les sites</button>}
+        <RechercheSite valeur={siteId} onChoisir={onChoisir} />
         {b && <OuvrirTicket style={{ ...btnEntetePlein, height: 34 }} pre={{ site_code: b.site_id }} />}
         <div role="radiogroup" aria-label="Focus de la fiche" style={{ display: "inline-flex", padding: 3, borderRadius: 11, background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.2)" }}>
           {([["TOUT", "Tout", null], ["GRID", "GRID", <Zap key="z" size={13} />], ["FUEL", "Fuel", <Fuel key="f" size={13} />]] as const).map(([v, l, ic]) => (
@@ -78,7 +73,7 @@ export default function FicheSite360({ siteId, onChoisir }: { siteId: string | n
         </div>
       </header>
 
-      {!siteId && <Vide texte="Saisissez un Site_ID pour ouvrir sa fiche (ou cliquez sur un site dans Synthèse ou Paiements)." />}
+      {!siteId && <ListeSites onChoisir={onChoisir} />}
       {siteId && base.isLoading && <div style={{ display: "grid", gap: 12 }}><Skeleton h={110} /><Skeleton h={260} /></div>}
       {siteId && base.isError && <Vide alerte texte={`Site ${siteId} introuvable dans la base des sites.`} />}
 

@@ -66,7 +66,7 @@ export default function PilotageGridPage() {
   // accessible par « Fiche GRID détaillée » (?vue=detail).
   const vue360 = section.tab === "fic" && params.get("vue") !== "detail";
   if (vue360) {
-    return <FicheSite360 siteId={params.get("site")} onChoisir={(id) => setParams({ site: id })} />;
+    return <FicheSite360 siteId={params.get("site")} onChoisir={(id) => setParams({ site: id })} onListe={() => setParams({})} />;
   }
 
   let content;

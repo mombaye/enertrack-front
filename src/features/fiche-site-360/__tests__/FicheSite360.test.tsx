@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
@@ -15,7 +15,14 @@ const hist = [
   { period: "2026-11", redevance: "360000", montant_htva: "402300", marge: "-42300", marge_statut: "NOK" },
 ];
 vi.mock("@/services/api", () => ({
-  api: { get: (url: string) => {
+  api: { get: (url: string, o?: { params?: Record<string, unknown> }) => {
+    if (url.includes("/core/base-complete/synthese/")) return Promise.resolve({ data: { total: 2, avec_contrat: 1, avec_cuves: 1, par_statut_ge: { GE_FIXE: 1, SANS_GE: 1 }, zones: ["DAKAR", "THIES"] } });
+    if (url.endsWith("/core/base-complete/sites/")) {
+      const q = String(o?.params?.search ?? "").toUpperCase();
+      const r = [{ ...base, pg_ttc_dernier_mois: 395000, pg_mois_complet: "2026-11" }, { ...base, site_id: "THI_0100", name: "MBOUR02", zone: "THIES", statut_ge: "SANS_GE" }]
+        .filter((s) => `${s.site_id} ${s.name}`.includes(q));
+      return Promise.resolve({ data: { count: r.length, next: null, previous: null, results: r } });
+    }
     if (url.includes("/core/base-complete/sites/DKR_0028/")) return Promise.resolve({ data: base });
     if (url.includes("/financial/evaluations/DKR_0028/detail/")) return Promise.resolve({ data: { period: { year: 2026 }, current: null, history: hist } });
     if (url.includes("/stock/projection/site/DKR_0028/")) return Promise.resolve({ data: { historique: [{ date: "2026-12-20", conso_l: 15, total_l: 0, stock_l: 460 }, { date: "2026-12-21", conso_l: 16, total_l: 600, stock_l: 1044 }], projection: [] } });
@@ -28,16 +35,65 @@ vi.mock("@/services/api", () => ({
 
 import FicheSite360 from "../FicheSite360";
 
-const afficher = (siteId: string | null) => render(
+const afficher = (siteId: string | null, onChoisir: (id: string) => void = () => {}, onListe?: () => void) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter><FicheSite360 siteId={siteId} onChoisir={() => {}} /></MemoryRouter>
+    <MemoryRouter><FicheSite360 siteId={siteId} onChoisir={onChoisir} onListe={onListe} /></MemoryRouter>
   </QueryClientProvider>,
 );
 
+const proposes = () => within(screen.getByRole("listbox", { name: "Sites proposés" })).queryAllByRole("option").length;
+
 describe("Fiche site 360", () => {
-  it("sans site : invite à en choisir un", () => {
-    afficher(null);
-    expect(screen.getByText(/Saisissez un Site_ID/)).toBeTruthy();
+  it("sans site : la base des sites est déjà affichée et une ligne ouvre la fiche", async () => {
+    const choisir = vi.fn();
+    afficher(null, choisir);
+    expect(await screen.findByText("MBOUR02")).toBeTruthy();
+    expect(screen.getByText(/395.000 F/)).toBeTruthy();
+    expect(screen.getAllByText("n.d.").length).toBeGreaterThan(0);            // facture absente : n.d., jamais 0
+    expect(screen.queryByText("0 F")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "THI_0100" }));
+    expect(choisir).toHaveBeenCalledWith("THI_0100");
+  });
+
+  it("la recherche propose les sites, par nom comme par identifiant", async () => {
+    const choisir = vi.fn();
+    afficher(null, choisir);
+    fireEvent.change(screen.getByRole("combobox", { name: "Site à afficher" }), { target: { value: "mbour" } });
+    const option = await screen.findByRole("option", { name: /THI_0100/ });
+    expect(proposes()).toBe(1);
+    fireEvent.mouseDown(option);
+    expect(choisir).toHaveBeenCalledWith("THI_0100");
+  });
+
+  it("clavier : flèche puis Entrée ; un nom tapé puis Entrée ouvre le site trouvé", async () => {
+    const choisir = vi.fn();
+    afficher(null, choisir);
+    const champ = screen.getByRole("combobox", { name: "Site à afficher" });
+    fireEvent.change(champ, { target: { value: "_0" } });
+    await waitFor(() => expect(proposes()).toBe(2));
+    fireEvent.keyDown(champ, { key: "ArrowDown" }); fireEvent.keyDown(champ, { key: "ArrowDown" });
+    fireEvent.submit(champ.closest("form")!);
+    expect(choisir).toHaveBeenLastCalledWith("THI_0100");
+    fireEvent.change(champ, { target: { value: "almadies" } });
+    fireEvent.submit(champ.closest("form")!);
+    await waitFor(() => expect(choisir).toHaveBeenLastCalledWith("DKR_0028"));
+  });
+
+  it("recherche sans résultat : un message, aucune fiche ouverte", async () => {
+    const choisir = vi.fn();
+    afficher(null, choisir);
+    const champ = screen.getByRole("combobox", { name: "Site à afficher" });
+    fireEvent.change(champ, { target: { value: "ZZZ" } });
+    fireEvent.submit(champ.closest("form")!);
+    expect(await screen.findByText(/Aucun site ne correspond à « ZZZ »/)).toBeTruthy();
+    expect(choisir).not.toHaveBeenCalled();
+  });
+
+  it("depuis une fiche, « Tous les sites » ramène à la liste", async () => {
+    const liste = vi.fn();
+    afficher("DKR_0028", () => {}, liste);
+    fireEvent.click(screen.getByRole("button", { name: /Tous les sites/ }));
+    expect(liste).toHaveBeenCalled();
   });
 
   it("marge GRID = redevance − Sénélec HT, carburant à part, O&M non disponible, CPH absent non converti en 0", async () => {
