@@ -25,7 +25,7 @@ export const ETAPES: { key: string; regle: string; conf: string; simple: string 
     simple: "Pas de mesure FMS utilisable (absente, moins de 20 jours, compteur à zéro ou pic) : on prend la moyenne des dernières factures Senelec." },
   { key: "3", regle: "Mesure FMS × K (pas d'historique, confirmée par l'ACM à ±10 %)", conf: "B",
     simple: "Pas de facture passée pour comparer, mais la mesure FMS est confirmée par l'énergie ACM à ±10 % : on la retient, corrigée par K." },
-  { key: "4", regle: "Théorique : ACM, puis load PwC/PwM, load proposé, load M−1 (× F), puis cible", conf: "C",
+  { key: "4", regle: "Théorique : ACM, puis load du mois (Snowflake), load PwC/PwM, load proposé, load M−1 (× F), puis cible", conf: "C",
     simple: "Ni mesure fiable ni historique : on calcule une conso théorique à partir de la puissance du site (load en W × 24 h × jours), dans l'ordre de priorité des sources, puis la cible Aktivco en dernier recours." },
   { key: "NC", regle: "Aucune source : traitement manuel", conf: "—",
     simple: "Aucune source utilisable : le site doit être estimé à la main." },
@@ -71,7 +71,7 @@ const SOURCE_COSPHI: Record<string, string> = {
 export const CONTROLE_LABEL: Record<string, string> = Object.fromEntries(CONTROLES.map(c => [c.code, c.label]));
 
 export const SOURCE_THEO: Record<string, string> = {
-  ACM: "énergie ACM", LOAD_AC: "load AC", PWC: "load PwC", PWM: "load PwM",
+  ACM: "énergie ACM", LOAD_AC: "load AC", LOAD_DC: "load du mois (Snowflake)", PWC: "load PwC", PWM: "load PwM",
   ANALYSIS_LOAD: "load proposé", LOAD_M1: "load du mois précédent", TARGET: "cible Aktivco",
 };
 export const CONF_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };

@@ -8,13 +8,14 @@ import {
   CheckCircle2, XCircle, Download,
   Zap, Server, BarChart3, HelpCircle, Loader2,
   TrendingUp, Activity,
-  Upload, ArrowLeftRight, FileSpreadsheet,
+  Upload, ArrowLeftRight, FileSpreadsheet, GitCompareArrows,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/services/api";
 import CoefficientsPanel from "@/features/grid-v11/CoefficientsPanel";
 import DetailCalculTab, { FicheCalculDialog } from "@/features/estimation/DetailCalculTab";
+import NouveauCalculTab from "@/features/estimation/NouveauCalculTab";
 import { CarteCliquable, ExplicationProvider } from "@/components/Explication";
 import { explicationSourceLot, type SourceLot } from "@/features/estimation/explicationsLot";
 import FiabiliteTab from "@/features/estimation/FiabiliteTab";
@@ -85,7 +86,7 @@ const ETAPE_LABEL: Record<string, string> = {
 };
 const CONFIANCE_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };
 const LOAD_LABEL: Record<string, string> = {
-  ACM: "énergie ACM", PWC: "load PwC", PWM: "load PwM", ANALYSIS_LOAD: "load proposé",
+  ACM: "énergie ACM", LOAD_DC: "load du mois (Snowflake)", PWC: "load PwC", PWM: "load PwM", ANALYSIS_LOAD: "load proposé",
   LOAD_M1: "load M−1", TARGET: "cible Aktivco",
 };
 
@@ -555,7 +556,7 @@ function ComparisonTab({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-const ESTIMATION_TABS = ["resultats", "fiabilite", "detail", "comparaison", "controle", "coefficients"] as const;
+const ESTIMATION_TABS = ["resultats", "fiabilite", "detail", "comparaison", "controle", "coefficients", "nouveau"] as const;
 type EstimationTab = typeof ESTIMATION_TABS[number];
 
 export default function EstimationPage() {
@@ -949,7 +950,7 @@ export default function EstimationPage() {
                     overflow: "hidden",
                   }}>
                     {/* Tab bar */}
-                    <div style={{ padding: "0 18px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <div style={{ padding: "0 8px", borderBottom: "1px solid rgba(30,58,138,.07)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
                       <div style={{ display: "flex", gap: 0, flexWrap: "wrap" }}>
                         {([
                           { key: "resultats",   label: "Résultats EnerTrack", icon: <BarChart3 size={13}/> },
@@ -958,13 +959,14 @@ export default function EstimationPage() {
                           { key: "comparaison", label: "Comparaison", icon: <ArrowLeftRight size={13}/> },
                           { key: "controle",    label: "Contrôle a posteriori", icon: <TrendingUp size={13}/> },
                           { key: "coefficients", label: "Coefficients K · S · F", icon: <Calculator size={13}/> },
+                          { key: "nouveau",     label: "Nouveau calcul", icon: <GitCompareArrows size={13}/> },
                         ] as const).map(tab => (
                           <button
                             key={tab.key}
                             onClick={() => setActiveTab(tab.key)}
                             style={{
                               display: "flex", alignItems: "center", gap: 6,
-                              padding: "13px 16px", border: "none", background: "none",
+                              padding: "13px 10px", border: "none", background: "none",
                               fontSize: 12.5, fontWeight: 700, cursor: "pointer",
                               color: activeTab === tab.key ? "#1A56C4" : "#64748b",
                               borderBottom: activeTab === tab.key ? "2px solid #1A56C4" : "2px solid transparent",
@@ -1126,6 +1128,7 @@ export default function EstimationPage() {
                     {activeTab === "fiabilite" && <FiabiliteTab key={selectedBatch.id} batch={selectedBatch} />}
                     {activeTab === "coefficients" && <CoefficientsPanel batch={selectedBatch} />}
                     {activeTab === "detail" && <DetailCalculTab batch={selectedBatch} />}
+                    {activeTab === "nouveau" && <NouveauCalculTab key={selectedBatch.id} batch={selectedBatch} />}
 
                     {/* ── Onglet Comparaison ────────────────────────────── */}
                     {activeTab === "comparaison" && (

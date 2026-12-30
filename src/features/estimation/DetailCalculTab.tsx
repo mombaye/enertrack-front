@@ -13,7 +13,8 @@ import { EstimationBatch, EstimationResult, fetchAllResults } from "@/features/e
 import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
 import { LignesCalcul } from "@/features/estimation/LignesCalcul";
 import { explicationLot, type CleLot } from "@/features/estimation/explicationsLot";
-import { ExplicationProvider, CarteCliquable } from "@/components/Explication";
+import { ExplicationProvider, CarteCliquable, LignesCalculees } from "@/components/Explication";
+import { METHODES, lignesNouveauCalcul } from "@/features/estimation/nouveauCalcul";
 import { exporterDetailCalcul } from "@/features/estimation/exportDetailCalcul";
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
@@ -274,6 +275,14 @@ function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; 
             </div>
           ) : (
             <LignesCalcul lignes={lignesCalcul(r, batch)} />
+          )}
+
+          {r.diagnostic?.v12 && (
+            <section aria-label="Nouveau calcul">
+              <div style={titre}>Nouveau calcul, pour comparer</div>
+              <div style={{ fontSize: 12.5, color: "#475569" }}>{METHODES[r.diagnostic.v12.etape ?? "NC"].regle} La provision garde le calcul ci-dessus.</div>
+              <LignesCalculees lignes={lignesNouveauCalcul(r.diagnostic.v12)} />
+            </section>
           )}
 
           {r.error_message && (

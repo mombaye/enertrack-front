@@ -34,6 +34,7 @@ describe("EstimationPage", () => {
     vi.useFakeTimers({ now: new Date("2026-12-30T10:00:00Z"), toFake: ["Date"] });
     vi.spyOn(apiEst, "fetchResults").mockImplementation(async id => ({ results: [ligne(id)], count: 1910 }));
     vi.spyOn(apiEst, "fetchBatchStatus").mockResolvedValue(dec);
+    vi.spyOn(apiEst, "fetchFacturesM1").mockResolvedValue({ mois: "2026-11", sites: 1934, avec: 1934, sans: 0 });
   });
 
   it("s'ouvre sur le dernier mois terminé : indicateurs et tableau, sans clic", async () => {
@@ -104,6 +105,17 @@ describe("EstimationPage", () => {
     choisir(10);
     expect(screen.getByText(/validée par le Grid Manager/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lancer" })).toBeDisabled();
+  });
+
+  it("prévient quand la facture du mois précédent manque, sans bloquer", async () => {
+    liste(nov);
+    vi.spyOn(apiEst, "fetchFacturesM1").mockResolvedValue({ mois: "2026-11", sites: 1934, avec: 1522, sans: 412 });
+    rendre();
+    await screen.findByText("DKR_11");
+    fireEvent.click(screen.getByRole("button", { name: "Lancer estimation" }));
+    expect(await screen.findByText(/La facture de novembre 2026 manque pour 412 sites/)).toBeInTheDocument();
+    expect(apiEst.fetchFacturesM1).toHaveBeenCalledWith(2026, 12);
+    expect(screen.getByRole("button", { name: "Lancer" })).toBeEnabled();
   });
 
   it("refuse un second calcul tant qu'un autre tourne, sauf s'il est bloqué", async () => {

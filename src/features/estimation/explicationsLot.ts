@@ -11,6 +11,7 @@ export type StatsLot = { perimetre: number; etapes: Record<string, { n: number; 
 
 const ORIGINE: Record<string, string> = { CALCULE: "calculé sur les sites du mois", FORCE: "valeur imposée dans les paramètres", DEFAUT: "valeur par défaut : moins de 100 sites utilisables" };
 const LOT = "Lot d'estimation du mois. Les chiffres ne changent que si l'estimation est relancée.";
+const SOURCE_LOADS = "Loads des sites (Snowflake, sinon fichiers PwC et PwM importés, référentiel, mois précédent) et ACM.";
 const FMS = "Snowflake, rapport Grid : index du compteur du site, lu au moment du calcul.";
 
 export function explicationLot(cle: CleLot, batch: EstimationBatch, s: StatsLot, valeur: string): Explication {
@@ -39,8 +40,8 @@ export function explicationLot(cle: CleLot, batch: EstimationBatch, s: StatsLot,
       lignes: sur("ACM utilisable", s.acm), source: "Snowflake, compteur AC (AC_METER), lu au moment du calcul." };
     case "histo": return { ...base, titre: "Historique Senelec", bref: "Sites qui ont au moins une facture passée non nulle.", calcul: "Historique = conso moyenne par jour des 3 dernières factures non nulles × jours du mois × S saison.",
       lignes: sur("Avec historique", s.histo), source: "Factures Senelec importées dans EnerTrack." };
-    case "theorique": return { ...base, titre: "Conso théorique", bref: "Sites dont la consommation peut être calculée à partir de leur puissance.", calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. La première source disponible est prise : ACM, load PwC ou PwM, load proposé, load du mois précédent, puis cible.",
-      lignes: [...Object.entries(s.theo).map(([k, v]) => ({ label: SOURCE_THEO[k] ?? k, valeur: n(v) })), { label: "Total", valeur: n(s.theoTotal), fort: true }], source: "Loads des sites (fichiers PwC et PwM, référentiel, loads mensuels) et ACM." };
+    case "theorique": return { ...base, titre: "Conso théorique", bref: "Sites dont la consommation peut être calculée à partir de leur puissance.", calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. La première source disponible est prise : ACM, load du mois sur Snowflake, load PwC ou PwM importé, load proposé, load du mois précédent, puis cible.",
+      lignes: [...Object.entries(s.theo).map(([k, v]) => ({ label: SOURCE_THEO[k] ?? k, valeur: n(v) })), { label: "Total", valeur: n(s.theoTotal), fort: true }], source: SOURCE_LOADS };
     case "cible": return { ...base, titre: "Cible Aktivco", bref: "Sites qui ont une consommation cible au catalogue.", calcul: "La cible est utilisée en dernier recours, quand aucune autre source n'existe.", lignes: sur("Avec une cible", s.cible), source: "Catalogue Redevance et cible Aktivco." };
   }
 }
@@ -56,7 +57,7 @@ const SOURCES_LOT = {
   Cible: { titre: "Estimés avec la cible", bref: "Sites estimés avec la cible Aktivco, en dernier recours.", etapes: [],
     calcul: "La cible du catalogue est prise quand il n'y a ni mesure fiable, ni facture passée, ni puissance connue.", source: "Catalogue Redevance et cible Aktivco." },
   "Théorique": { titre: "Estimés par le calcul théorique", bref: "Sites estimés à partir de leur puissance.", etapes: [],
-    calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. Utilisé quand il n'y a ni mesure fiable ni facture passée.", source: "Loads des sites (fichiers PwC et PwM, référentiel, loads mensuels) et ACM." },
+    calcul: "Puissance (W) × 24 h × jours ÷ 1 000, corrigée par le facteur F de la typologie. Utilisé quand il n'y a ni mesure fiable ni facture passée.", source: SOURCE_LOADS },
   NC: { titre: "Non calculables", bref: "Sites sans aucune source utilisable : à estimer à la main.", etapes: [],
     calcul: "Aucune source (ni mesure, ni facture passée, ni puissance, ni cible), ou un blocage comme un contrat Senelec absent. Ces sites n'ont pas de consommation estimée : ils ne valent pas 0.", source: "Rapport du lot d'estimation." },
 } satisfies Record<string, { titre: string; bref: string; etapes: string[]; calcul: string; source: string }>;

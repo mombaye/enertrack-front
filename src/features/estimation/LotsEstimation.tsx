@@ -3,9 +3,12 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CheckCircle2, Clock, Loader2, Play, Trash2, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import type { EstimationBatch } from "@/features/estimation/api";
+import { useQuery } from "@tanstack/react-query";
+import { fetchFacturesM1, type EstimationBatch } from "@/features/estimation/api";
 
 export const nomMois = (mois: number) => new Date(2024, mois - 1, 1).toLocaleString("fr-FR", { month: "long" });
+/** « de novembre 2026 », « d'octobre 2026 » ; mois écrit AAAA-MM. */
+export const deMois = (c: string) => { const m = nomMois(Number(c.slice(5))); return `${/^[aeiouy]/.test(m) ? "d'" : "de "}${m} ${c.slice(0, 4)}`; };
 export const libelleLot = (b: Pick<EstimationBatch, "year" | "month">) => `${nomMois(b.month)} ${b.year}`;
 export const enCours = (b: EstimationBatch) => b.status === "RUNNING" || b.status === "PENDING";
 const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Africa/Dakar" });
@@ -129,6 +132,8 @@ export function LancerEstimationDialog({ lots, enAttente, onLancer, onClose }: {
   // Mêmes refus que le serveur (provision validée, estimation déjà en cours) : on les dit avant le clic.
   const refus = valide ? `La provision de ${libelleLot(existant!)} est validée par le Grid Manager : rouvrez-la avant de la recalculer.`
     : actif ? `Une estimation est déjà en cours (${libelleLot(actif)}) : attendez sa fin ou arrêtez-la.` : null;
+  // La facture du mois précédent est l'entrée qui pèse le plus sur la justesse : on prévient, sans bloquer.
+  const m1 = useQuery({ queryKey: ["estimation-factures-m1", year, month], queryFn: () => fetchFacturesM1(year, month), enabled: !refus, staleTime: 60_000, retry: false }).data;
   const champ: CSSProperties = { width: "100%", background: "#f8faff", border: "1.5px solid #dde5ff", borderRadius: 8, padding: "9px 12px", fontSize: 13.5, color: "#0B1F4D", fontFamily: "inherit" };
   const etiquette: CSSProperties = { display: "grid", gap: 6, fontSize: 12, fontWeight: 700, color: "#475569" };
   const note = refus ? ["#fff7ed", "#fed7aa", "#9a3412"] : ["#eff6ff", "#bfdbfe", "#1e40af"];
@@ -150,6 +155,11 @@ export function LancerEstimationDialog({ lots, enAttente, onLancer, onClose }: {
           </label>
         </div>
         {texte && <div role="status" style={{ marginTop: 14, padding: "10px 12px", borderRadius: 8, fontSize: 13, background: note[0], border: `1px solid ${note[1]}`, color: note[2] }}>{texte}</div>}
+        {!refus && !!m1?.sans && (
+          <div role="status" style={{ marginTop: 14, padding: "10px 12px", borderRadius: 8, fontSize: 13, background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e" }}>
+            La facture {deMois(m1.mois)} manque pour {m1.sans.toLocaleString("fr-FR")} sites sur {m1.sites.toLocaleString("fr-FR")}. L'estimation est plus juste si vous l'importez avant de lancer.
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
           <button type="button" onClick={onClose} style={btn(false)}>Annuler</button>
           <button type="submit" disabled={!!refus || enAttente} style={btn(true, !!refus || enAttente)}>

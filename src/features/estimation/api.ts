@@ -147,7 +147,31 @@ export interface EstimationResult {
     f_site_n?: number | null;
     f_site_load?: string | null;
     f_site_periodes?: [string, string][];
+    v12?: NouveauCalculSite;
   };
+}
+
+// Nouveau calcul (v1.2), à côté de l'estimation en vigueur : ne change ni la conso retenue ni la provision
+export interface CompteurNouveauCalcul { mesure: number | null; k: number | null; n: number; ecart: number | null; corrigee: number | null }
+export interface NouveauCalculSite {
+  version: string; kwh: number | null; etape: "M2" | "M1" | "MF" | "F" | null; score: number | null; motif: string | null; montant: number | null;
+  compteurs: { grid: CompteurNouveauCalcul; acm: CompteurNouveauCalcul };
+  acm_reculs: number | null;
+  facture: { kwh: number; numero: string | null; fin: string | null; nb: number; ecart: number | null; recente: boolean } | null;
+}
+export interface SiteNouveauCalcul {
+  site_id: string | null; site_name: string | null; etape_actuelle: string | null; actuel_kwh: number | null; nouveau_kwh: number | null;
+  etape: string | null; score: number | null; ecart: number | null; facture_kwh: number | null; ecart_actuel: number | null; ecart_nouveau: number | null;
+  a_revoir: string | null; detail: NouveauCalculSite;
+}
+/** Sites qui ont, ou non, leur facture du mois précédent. */
+export interface FacturesM1 { mois: string; sites: number; avec: number; sans: number }
+export interface NouveauCalcul {
+  disponible: boolean; version: string; nb_sites: number; factures_m1: FacturesM1 | null; score_attendu: number | null;
+  totaux: { actuel_kwh: number; nouveau_kwh: number; actuel_montant: number; nouveau_montant: number; sites_kwh: number; sites_montant: number };
+  factures: { actuel: ControleIndicateurs; nouveau: ControleIndicateurs };
+  par_etape: { etape: string; sites: number; montant: number; score_moyen: number | null; actuel: ControleIndicateurs; nouveau: ControleIndicateurs }[];
+  a_revoir: Record<string, number>; sites: SiteNouveauCalcul[];
 }
 
 // ES-11 / C25 : provision face aux factures certifiées
@@ -192,6 +216,9 @@ export const fetchControle = async (batchId: number): Promise<ControleAPosterior
   const { data } = await api.get<ControleAPosteriori>(`/estimation/batches/${batchId}/controle/`);
   return data;
 }
+
+export const fetchNouveauCalcul = async (batchId: number): Promise<NouveauCalcul> => (await api.get(`/estimation/batches/${batchId}/nouveau-calcul/`)).data;
+export const fetchFacturesM1 = async (year: number, month: number): Promise<FacturesM1> => (await api.get("/estimation/batches/factures-m1/", { params: { year, month } })).data;
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 export const fetchBatches = async (): Promise<{ results: EstimationBatch[]; count: number }> => {
