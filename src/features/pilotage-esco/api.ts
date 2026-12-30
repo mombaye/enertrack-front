@@ -14,6 +14,8 @@ export interface BlocMarge {
   nb_sites_nok: number;
   perte_sites_nok: number | null;
   nb_provisoires: number;
+  /** Redevance calculée avec un load mesuré ou repris, en attendant le load du mois. */
+  nb_load_provisoire?: number;
   nb_nok_critiques: number;
   nb_sites_sans_marge_reelle: number;
   formule: string;

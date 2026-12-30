@@ -4,6 +4,7 @@ import type { Explication, LigneCalcul } from "@/components/Explication";
 import type { EstimationBatch, SourcesLot } from "@/features/estimation/api";
 import { ETAPE, SOURCE_THEO, dec, nf0 } from "@/features/estimation/calculTexte";
 import { MOTIFS } from "@/features/grid-v11/RapportBatch";
+import { loadProvisoire } from "@/features/financial/origineLoad";
 
 export type CleLot = "k" | "s" | "conso" | "montant" | "mesure" | "acm" | "histo" | "theorique" | "cible";
 export type StatsLot = { perimetre: number; etapes: Record<string, { n: number; kwh: number; montant: number; sansMontant: number }>;
@@ -63,7 +64,7 @@ const SOURCES_LOT = {
 } satisfies Record<string, { cle: keyof SourcesLot; titre: string; bref: string; etapes: string[]; calcul: string; source: string }>;
 export type SourceLot = keyof typeof SOURCES_LOT;
 
-const ORIGINE_LOAD: Record<string, string> = { MOIS: "Avec le load du mois", REFERENTIEL: "Avec le load du référentiel", DERNIER_CONNU: "Avec le dernier load connu" };
+const ORIGINE_LOAD: Record<string, string> = { MOIS: "Avec le load du mois", REFERENTIEL: "Avec le load du référentiel", MESURE: "Avec le load mesuré du mois", DERNIER_CONNU: "Avec le dernier load connu", FACTURE: "Avec la puissance facturée" };
 const SANS_CIBLE: Record<string, string> = { SANS_LOAD: "Sans cible : aucun load sur 12 mois", SANS_TYPOLOGIE: "Sans cible : typologie absente", SANS_CONFIGURATION: "Sans cible : Indoor ou Outdoor absent",
   HORS_CATALOGUE: "Sans cible : absent du catalogue" };
 
@@ -78,7 +79,7 @@ export function explicationSourceLot(cle: SourceLot, batch: EstimationBatch, est
   const parMotif = Object.entries((cle === "NC" && batch.rapport?.nc_par_motif) || {}), somme = parMotif.reduce((t, [, v]) => t + v, 0);
   const motifs: LigneCalcul[] = somme === estimes ? parMotif.map(([k, v]) => ({ label: MOTIFS[k] ?? k, valeur: n(v) })) : [];
   const detail: LigneCalcul[] = !d ? [] : cle === "ACM" ? [{ label: "Mesure Grid confirmée par l'ACM", valeur: n(d.acm.confirme) }, { label: "Calcul théorique fait avec l'ACM", valeur: n(d.acm.theorique) }]
-    : cle === "Cible" ? [...Object.entries(d.cible.origines).map(([k, v]) => ({ label: ORIGINE_LOAD[k] ?? k, valeur: n(v), note: k === "DERNIER_CONNU" ? "load du mois pas importé : cible montrée, pas utilisée pour estimer" : undefined })),
+    : cle === "Cible" ? [...Object.entries(d.cible.origines).map(([k, v]) => ({ label: ORIGINE_LOAD[k] ?? k, valeur: n(v), note: loadProvisoire(k) ? "load du mois pas importé : cible montrée, pas utilisée pour estimer" : undefined })),
       ...Object.entries(d.cible.motifs).map(([k, v]) => ({ label: SANS_CIBLE[k] ?? k, valeur: n(v) }))] : [];
   return { titre, bref: d || cle === "NC" ? bref : "Sites estimés avec cette source.", calcul, source, contexte: batch.label, valeur: nb === null ? "n.d." : `${n(nb)} sites`,
     lignes: [...(avecDonnees ? [{ label: "Sites qui ont la donnée", valeur: nb === null ? "n.d." : n(nb), fort: true, note: nb === null ? "mois estimé avec un ancien calcul, qui ne l'enregistrait pas" : undefined }, { label: "Dont estimés avec cette donnée", valeur: n(estimes) }] : []),

@@ -70,6 +70,18 @@ describe("EstimationPage", () => {
     expect(parties[1]).toBeDisabled();
   });
 
+  it("site sans source : valeur proposée visible, à confirmer, et bouton pour les calculer", async () => {
+    vi.spyOn(apiEst, "fetchResults").mockResolvedValue({ count: 1, results: [{ ...ligne(11), source_utilisee: "NC", etape: "NC", conso_estimee_kwh: null, montant_estime: null, nb_jours_mois: 30,
+      error_message: "Aucune source disponible", diagnostic: { sans_source: { statut: "PROPOSE", source: "ACM_PARTIEL", kwh: 1680, mesure: 640, jours: 12 } } } as unknown as EstimationResult] });
+    vi.spyOn(apiEst, "fetchSansSource").mockResolvedValue({ sites: 20, empechement: null, etat: null, message: null, par: null, fini_le: null, bilan: null, lignes: [] });
+    liste(nov);
+    rendre();
+    expect((await screen.findByText("proposé, à confirmer")).parentElement?.textContent?.replace(/\s/g, " ")).toBe("1 680 kWhproposé, à confirmer");
+    expect(screen.getByText("Proposé d'après : compteur AC, mois incomplet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Calculer les sites sans source (20)" }));
+    expect(await screen.findByRole("button", { name: "Calculer 20 sites" })).toBeEnabled();
+  });
+
   it("change de partie depuis le bandeau : le tableau laisse la place", async () => {
     liste(nov);
     vi.spyOn(apiEst, "fetchControle").mockRejectedValue(new Error("aucun contrôle"));

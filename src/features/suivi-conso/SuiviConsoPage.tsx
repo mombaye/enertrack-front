@@ -56,7 +56,8 @@ import { CarteKpi, GrilleKpi } from "../../components/CarteKpi";
 import { ActionsBandeau } from "@/components/ActionsBandeau";
 import { useSyncFreshness } from "@/components/SyncFreshnessBanner";
 import { ExplicationProvider, useExpliquer, type Explication } from "@/components/Explication";
-import { MONTHS_FR, deltaPct, fmtDuree, fmtInt, fmtKwh, fmtMois, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow } from "./calculs";
+import { mentionLoad } from "@/features/financial/origineLoad";
+import { MONTHS_FR, deltaPct, fmtDuree, fmtInt, fmtKwh, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow } from "./calculs";
 import { explicationCellule, explicationKpi, type AnalyseBo, type CleCellule, type CleKpi } from "./explications";
 
 const C = {
@@ -306,6 +307,7 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
       { key: "typology", label: "Typologie" },
       { key: "load_w", label: "Load (W)" },
       { key: "load_repris_de", label: "Load repris du mois" },
+      { key: "load_origine", label: "Origine du load" },
     ],
   },
   {
@@ -379,7 +381,7 @@ const DEFAULT_EXPORT_COLUMNS = [
   "fms_grid_kwh", "fms_acm_kwh", "solar_kwh", "solar_target",
   "montant_ht", "montant_estime", "marge_statut", "recurrence_type",
   "hors_catalogue", "typology", "load_w",
-  "fms_grid_jours", "fms_grid_ramene", "fms_acm_motif", "load_repris_de",
+  "fms_grid_jours", "fms_grid_ramene", "fms_acm_motif", "load_repris_de", "load_origine",
 ];
 
 const PRESETS = [
@@ -1212,7 +1214,7 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD right e={e("estimee")}>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
       <TD center e={e("source_estimation")}><SourceBadge source={r.source_estimation} /></TD>
       <TD e={e("typologie")}><span style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}><TypoBadge typo={r.typology} />{r.load_w ? <span style={{ fontSize: 10, color: C.slate[400] }}>{fmtInt(r.load_w)} W</span> : null}</span></TD>
-      <TD right e={e("target")}>{fmtKwh(r.conso_target)}{r.load_repris_de && r.conso_target ? <div style={{ fontSize: 10, color: C.slate[500] }}>load : {fmtMois(r.load_repris_de)}</div> : null}</TD>
+      <TD right e={e("target")}>{fmtKwh(r.conso_target)}{r.conso_target && mentionLoad(r.load_origine, r.load_repris_de) ? <div style={{ fontSize: 10, color: C.slate[500] }}>{mentionLoad(r.load_origine, r.load_repris_de)}</div> : null}</TD>
       <TD center e={e("statut")}><TargetStatusBadge row={r} /></TD>
       <TD center e={e("ecart_target")}><DeltaBadge value={st.gapPct} /></TD>
       <TD e={e("bo")}>

@@ -29,6 +29,7 @@ import {
   Loader2,
   Lock,
   RefreshCw,
+  Scale,
   Search,
   ShieldCheck,
   Sparkles,
@@ -59,6 +60,8 @@ import { financialLock, financialUnlock, isFinancialUnlocked } from "./Financial
 import FinancialAccessGate from "./FinancialAccessGate";
 import FinancialDataPage from "./FinancialDataPage";
 import FinancialSiteDetailModal from "./FinancialSiteDetailModal";
+import EcartRedevanceTab from "./EcartRedevanceTab";
+import { mentionLoad, phraseLoad } from "./origineLoad";
 import {
   exportEvaluationsCSV,
   fetchAnalyticsFullReport,
@@ -127,7 +130,7 @@ const PAGE_BG = "linear-gradient(180deg,#F8FAFC 0%,#EEF4FF 100%)";
 const MONTHS = ["Jan", "Fév", "Mar", "Avr", "Mai", "Jun", "Jul", "Aoû", "Sep", "Oct", "Nov", "Déc"];
 const ZONES = ["DKR", "THIES", "DIOURBEL", "LOUGA", "KAOLACK", "ZIGUINCHOR", "SAINT-LOUIS", "TAMBACOUNDA", "KOLDA", "FATICK", "MATAM", "KAFFRINE", "SEDHIOU", "KEDOUGOU"];
 
-type TabKey = "evaluations" | "dashboard" | "recurrents" | "analyse" | "donnees";
+type TabKey = "evaluations" | "ecarts" | "dashboard" | "recurrents" | "analyse" | "donnees";
 type EvalRow = FinancialEvaluation & {
   id: number;
   site_id: string;
@@ -805,6 +808,7 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {([
             ["evaluations", "Évaluations", <ShieldCheck size={14} />],
+            ["ecarts", "Écart de redevance", <Scale size={14} />],
             ["dashboard", "Dashboard", <BarChart3 size={14} />],
             ["recurrents", "Récurrents", <AlertTriangle size={14} />],
             ["donnees", "Données & imports", <Database size={14} />],
@@ -838,6 +842,8 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
             onBulkActivateBO={() => setShowBulkBO(true)}
           />
         ) : null}
+
+        {activeTab === "ecarts" ? <EcartRedevanceTab annee={yearEnd} mois={monthEnd} /> : null}
 
         {activeTab === "dashboard" ? (
           <DashboardView loading={loadingChart} chartRows={chartRows} margeData={margeData} />
@@ -985,8 +991,8 @@ function EvaluationTable({ rows, onOpenDetail, selectedIds, onToggleSelect, allO
                 </Td>
                 <Td><span title={ev.typology || ""} style={{ display: "inline-block", maxWidth: 170, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontWeight: 800, color: C.slate[700] }}>{ev.typology || "—"}</span></Td>
                 <Td center>{ev.configuration ? <Badge tone={ev.configuration === "OUTDOOR" ? "ok" : "cyan"}>{ev.configuration}</Badge> : "—"}</Td>
-                <Td right>{ev.load_w ? `${ev.load_w.toLocaleString("fr-FR")} W` : "—"}</Td>
-                <Td right><strong style={{ color: C.blue[700], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtMoney(ev.redevance)}</strong></Td>
+                <Td right>{ev.load_w ? `${ev.load_w.toLocaleString("fr-FR")} W` : "—"}{mentionLoad(ev.load_origine, ev.load_mois) ? <div title={phraseLoad(ev.load_origine, ev.load_mois)} style={{ fontSize: 10, color: C.warn.dark }}>{mentionLoad(ev.load_origine, ev.load_mois)}</div> : null}</Td>
+                <Td right><strong style={{ color: C.blue[700], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtMoney(ev.redevance)}</strong>{ev.redevance_facturee && n(ev.redevance_facturee) > 0 ? <div style={{ fontSize: 10, color: C.slate[500] }}>Facturée : {fmtMoney(ev.redevance_facturee)}{ev.ecart_redevance && n(ev.ecart_redevance) !== 0 ? <div style={{ fontWeight: 800, color: C.warn.dark }}>Écart : {n(ev.ecart_redevance) > 0 ? "+" : ""}{fmtMoney(ev.ecart_redevance)}</div> : null}</div> : null}</Td>
                 <Td right>
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
                     <strong style={{ color: C.orange.dark, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>

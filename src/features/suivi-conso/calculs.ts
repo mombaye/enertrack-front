@@ -57,6 +57,8 @@ export type ConsoRow = {
   hors_catalogue?: boolean;
   /** « 2026-10 » : load du mois absent, target calculée avec le load de ce mois-là. */
   load_repris_de?: string | null;
+  /** D'où vient le load (financial/origineLoad.ts) : provisoire s'il est mesuré, repris ou facturé. */
+  load_origine?: string | null;
 };
 
 /** « 2026-10 » → « Oct 2026 ». */

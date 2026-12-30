@@ -41,6 +41,8 @@ export interface MargeDashboardMeta {
   available_periods: MargePeriod[];
   reelle_year: number;
   reelle_month: number;
+  /** Sites du mois dont la redevance vient d'un load provisoire (load du mois pas encore importé). */
+  load_provisoire?: number;
 }
 
 export interface MargeDashboardData {

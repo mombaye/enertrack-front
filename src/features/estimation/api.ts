@@ -1,4 +1,5 @@
 import { api } from "@/services/api";
+import type { OrigineLoad } from "@/features/financial/origineLoad";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface EstimationBatch {
@@ -148,7 +149,9 @@ export interface EstimationResult {
     f_site_load?: string | null;
     f_site_periodes?: [string, string][];
     v12?: NouveauCalculSite;
-    cible?: { kwh: number | null; load_w: number | null; origine: "MOIS" | "REFERENTIEL" | "DERNIER_CONNU" | null; load_mois: string | null; typologie: string | null; configuration: string | null; motif: string | null };
+    /** Bouton « Calculer les sites sans source » : ce qu'il a donné pour ce site. */
+    sans_source?: SansSource;
+    cible?: { kwh: number | null; load_w: number | null; origine: OrigineLoad | null; load_mois: string | null; typologie: string | null; configuration: string | null; motif: string | null };
   };
 }
 
@@ -268,6 +271,25 @@ export const fetchAllResults = async (batchId: number): Promise<EstimationResult
 };
 
 /** Arrête un lot en attente / en cours : il passe « Échoué » et le mois peut être relancé. */
+// Sites « Aucune source disponible » : calcul demandé par le bouton de « Résultats EnerTrack »
+export type SourceProposee = "COMPTEUR_NON_CONFIRME" | "GRID_PARTIEL" | "ACM_PARTIEL" | "MOIS_PRECEDENT" | "CIBLE_DERNIER_LOAD";
+/** CALCULE : estimé avec les règles en vigueur. PROPOSE : valeur à confirmer, hors provision. SANS_DONNEE : ``manque`` dit quoi compléter. */
+export interface SansSource {
+  statut: "CALCULE" | "PROPOSE" | "SANS_DONNEE"; manque?: string[];
+  source?: SourceProposee; kwh?: number | null; montant?: number | null; motif_montant?: string | null;
+  mesure?: number; jours?: number; k?: number; mois?: string; compteur?: "GRID" | "ACM"; load_w?: number; load_origine?: OrigineLoad;
+}
+export interface LigneSansSource extends SansSource {
+  id: number; site_id: string | null; site_name: string | null; etape?: string | null; load_source?: string | null;
+  decision_gm: string; valeur_validee_kwh: number | null;
+}
+export interface EtatSansSource {
+  sites: number; empechement: string | null; etat: "EN_COURS" | "TERMINE" | "ECHEC" | null; message: string | null; par: string | null; fini_le: string | null;
+  bilan: { traites: number; calcules: number; proposes: number; sans_donnee: number } | null; lignes: LigneSansSource[];
+}
+export const fetchSansSource = async (batchId: number): Promise<EtatSansSource> => (await api.get(`/estimation/batches/${batchId}/sans-source/`)).data;
+export const lancerSansSource = async (batchId: number): Promise<EtatSansSource> => (await api.post(`/estimation/batches/${batchId}/sans-source/`)).data;
+
 export const arreterBatch = async (id: number): Promise<{ batch_id: number; label: string; status: string; detail: string }> => {
   const { data } = await api.post(`/estimation/batches/${id}/arreter/`);
   return data;

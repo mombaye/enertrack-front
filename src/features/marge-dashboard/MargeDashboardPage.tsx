@@ -658,6 +658,7 @@ export default function MargeDashboardPage() {
                   </select>
                   <div style={{ fontSize: 11, color: C.slate[400], marginTop: 9, lineHeight: 1.4 }}>
                     {filteredPeriods.length} mois avec facture Sénélec rapprochée dans la plage choisie (sur {meta.available_periods.length} au total).
+                    {meta.load_provisoire ? ` ${meta.load_provisoire.toLocaleString("fr-FR")} sites de ${periodLabel} ont une marge provisoire : leur load du mois n'est pas encore importé.` : ""}
                   </div>
                 </div>
               )}

@@ -23,6 +23,7 @@ import FiabiliteTab from "@/features/estimation/FiabiliteTab";
 import {
   ChoisirMoisDialog, LancerEstimationDialog, ProgressBar, StatusBadge, dernierLot, enCours, libelleLot, majuscule, nbTraites,
 } from "@/features/estimation/LotsEstimation";
+import SansSourceDialog from "@/features/estimation/SansSourceDialog";
 import { ActionsBandeau, BoutonBandeau, OngletsBandeau } from "@/components/ActionsBandeau";
 import { GrilleKpi } from "@/components/CarteKpi";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -42,7 +43,7 @@ import {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
-import { composantesMontant } from "@/features/estimation/calculTexte";
+import { SOURCE_PROPOSEE, composantesMontant, detailProposition } from "@/features/estimation/calculTexte";
 const fmtM = (v: string | number | null) => {
   if (v === null || v === undefined) return "—";
   const n = Number(v);
@@ -569,7 +570,7 @@ export default function EstimationPage() {
 
   // Mois affiché : d'office le dernier estimé, puis celui choisi dans la fenêtre « Choisir le mois ».
   const [lotId, setLotId] = useState<number | null>(null);
-  const [fenetre, setFenetre] = useState<"mois" | "lancer" | null>(null);
+  const [fenetre, setFenetre] = useState<"mois" | "lancer" | "sans-source" | null>(null);
   const [resultPage,  setResultPage]  = useState(1);
   const [fiche, setFiche] = useState<EstimationResult | null>(null);
   const [filterSource, setFilterSource] = useState("");
@@ -975,11 +976,19 @@ export default function EstimationPage() {
                             Cette page : {money(montantTotal)}
                           </span>
                         )}
+                        {selectedBatch.count_nc > 0 && (
+                          <button type="button" onClick={() => setFenetre("sans-source")} aria-haspopup="dialog" style={{
+                            display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 9, marginLeft: "auto",
+                            background: "white", color: "#0B1F4D", border: "1.5px solid #BFD4F8", fontSize: 12, fontWeight: 700, fontFamily: "inherit", cursor: "pointer",
+                          }}>
+                            <Calculator size={13}/> Calculer les sites sans source ({selectedBatch.count_nc.toLocaleString("fr-FR")})
+                          </button>
+                        )}
                         <select
                           value={filterSource}
                           onChange={e => { setFilterSource(e.target.value); setResultPage(1); }}
                           aria-label="Filtrer par source"
-                          style={{ ...inputStyle, width: 150, padding: "6px 10px", marginLeft: "auto" }}
+                          style={{ ...inputStyle, width: 150, padding: "6px 10px", marginLeft: selectedBatch.count_nc > 0 ? 0 : "auto" }}
                         >
                           <option value="">Toutes sources</option>
                           {["ACM", "GRID", "HISTO", "TARGET", "THEORIQUE", "NC", "HORS_SCOPE"].map(s => (
@@ -1044,6 +1053,11 @@ export default function EstimationPage() {
                                 <td style={{ padding: "10px 14px", whiteSpace: "nowrap" }}>
                                   {r.conso_estimee_kwh
                                     ? <span style={{ fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: "#0f172a" }}>{fmt.format(Math.round(Number(r.conso_estimee_kwh)))} kWh</span>
+                                    : r.diagnostic?.sans_source?.statut === "PROPOSE"
+                                    ? <span title={`Valeur proposée, hors provision. ${detailProposition(r.diagnostic.sans_source, r.nb_jours_mois)}`} style={{ display: "block", fontVariantNumeric: "tabular-nums", fontSize: 13, fontWeight: 800, color: "#b45309" }}>
+                                        {fmt.format(Math.round(Number(r.diagnostic.sans_source.kwh)))} kWh
+                                        <span style={{ display: "block", fontSize: 11, fontWeight: 600 }}>{r.decision_gm === "AJUSTE" ? "tranché par le Grid Manager" : "proposé, à confirmer"}</span>
+                                      </span>
                                     : <span style={{ color: "#94a3b8" }}>—</span>
                                   }
                                 </td>
@@ -1069,7 +1083,9 @@ export default function EstimationPage() {
                                 </td>
                                 {/* Erreur */}
                                 <td style={{ padding: "10px 14px", maxWidth: 220 }}>
-                                  {r.error_message
+                                  {r.diagnostic?.sans_source?.source
+                                    ? <span style={{ fontSize: 11.5, color: "#b45309" }}>Proposé d'après : {SOURCE_PROPOSEE[r.diagnostic.sans_source.source]}</span>
+                                    : r.error_message
                                     ? <span style={{ fontSize: 11, color: "#dc2626", overflow: "hidden", textOverflow: "ellipsis", display: "block", whiteSpace: "nowrap" }} title={r.error_message}>{r.error_message}</span>
                                     : <span style={{ color: "#94a3b8" }}>—</span>
                                   }
@@ -1158,6 +1174,8 @@ export default function EstimationPage() {
       {fenetre === "lancer" && (
         <LancerEstimationDialog lots={batches} enAttente={launchMut.isPending} onLancer={v => launchMut.mutate(v)} onClose={() => setFenetre(null)} />
       )}
+
+      {fenetre === "sans-source" && selectedBatch && <SansSourceDialog batch={selectedBatch} onClose={() => setFenetre(null)} />}
 
             {showImport && (
       <Dialog open onOpenChange={(next) => { if (!next && !importing) setShowImport(false); }}>

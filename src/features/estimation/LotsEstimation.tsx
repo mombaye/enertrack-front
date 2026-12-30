@@ -5,10 +5,9 @@ import { CheckCircle2, Clock, Loader2, Play, Trash2, XCircle } from "lucide-reac
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { fetchFacturesM1, type EstimationBatch } from "@/features/estimation/api";
+import { deMois, nomMois } from "@/features/estimation/mois";
 
-export const nomMois = (mois: number) => new Date(2024, mois - 1, 1).toLocaleString("fr-FR", { month: "long" });
-/** « de novembre 2026 », « d'octobre 2026 » ; mois écrit AAAA-MM. */
-export const deMois = (c: string) => { const m = nomMois(Number(c.slice(5))); return `${/^[aeiouy]/.test(m) ? "d'" : "de "}${m} ${c.slice(0, 4)}`; };
+export { nomMois, deMois };
 export const libelleLot = (b: Pick<EstimationBatch, "year" | "month">) => `${nomMois(b.month)} ${b.year}`;
 export const enCours = (b: EstimationBatch) => b.status === "RUNNING" || b.status === "PENDING";
 const jour = (d: string) => new Date(d).toLocaleDateString("fr-FR", { timeZone: "Africa/Dakar" });
@@ -58,17 +57,17 @@ export function ProgressBar({ done, total, color }: { done: number; total: numbe
   );
 }
 
-const btn = (plein: boolean, inactif = false): CSSProperties => ({
+export const btn = (plein: boolean, inactif = false): CSSProperties => ({
   display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, fontSize: 13, fontWeight: 700, fontFamily: "inherit",
   border: plein ? "none" : "1.5px solid rgba(0,0,0,.1)", cursor: inactif ? "not-allowed" : "pointer",
   background: plein ? (inactif ? "#94a3b8" : "#0B1F4D") : "white", color: plein ? "white" : "#475569",
 });
 
-function Fenetre({ titre, aide, onClose, children }: { titre: string; aide: string; onClose: () => void; children: ReactNode }) {
+export function Fenetre({ titre, aide, largeur = 520, onClose, children }: { titre: string; aide: string; largeur?: number; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
       <DialogContent aria-describedby={undefined} className="p-0 gap-0 border-0"
-        style={{ background: "white", borderRadius: 10, padding: 24, maxWidth: 520, width: "calc(100% - 32px)", maxHeight: "85vh", overflowY: "auto", boxShadow: "0 32px 80px rgba(0,0,0,.22)" }}>
+        style={{ background: "white", borderRadius: 10, padding: 24, maxWidth: largeur, width: "calc(100% - 32px)", maxHeight: "85vh", overflowY: "auto", boxShadow: "0 32px 80px rgba(0,0,0,.22)" }}>
         <DialogTitle asChild><h3 style={{ fontSize: 16, fontWeight: 800, color: "#0B1220", margin: "0 24px 4px 0" }}>{titre}</h3></DialogTitle>
         <p style={{ fontSize: 13, color: "#64748b", margin: "0 0 16px" }}>{aide}</p>
         {children}

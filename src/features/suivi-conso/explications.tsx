@@ -9,7 +9,8 @@ import { ETAPE, lignesCalcul } from "@/features/estimation/calculTexte";
 import { LignesCalcul } from "@/features/estimation/LignesCalcul";
 import type { EstimationBatch, EstimationResult } from "@/features/estimation/api";
 import type { ConsoSynthese } from "@/features/pilotage-esco/api";
-import { deltaPct, fmtDuree, fmtInt, fmtKwh, fmtMois, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow, type TargetSource } from "./calculs";
+import { loadProvisoire, mentionLoad, phraseLoad } from "@/features/financial/origineLoad";
+import { deltaPct, fmtDuree, fmtInt, fmtKwh, fmtPct, fmtPeriod, getTargetStatus, LIBELLE_SOURCE, maybeNum, sommeOuNull, type ConsoRow, type TargetSource } from "./calculs";
 
 const RELECTURE = "Relu toutes les 30 minutes pour les 4 derniers mois, et chaque nuit pour les 13 derniers mois.";
 const SOURCE_FACTURES = "Factures Senelec importées dans EnerTrack, payées et impayées ; les factures annulées ou hors périmètre ne comptent pas. Sites Aktivco avec redevance Grid.";
@@ -104,7 +105,7 @@ export function explicationCellule(cle: CleCellule, r: ConsoRow, bo: AnalyseBo =
     { label: `Référence : ${REFERENCE[st.source]}`, valeur: fmtKwh(st.reference) }, { label: "Conso target", valeur: fmtKwh(st.target) },
     ...(st.gapPct === null ? [] : [{ label: "Écart", valeur: fmtPct(st.gapPct), note: `${fmtInt(st.reference!)} ÷ ${fmtInt(st.target!)} − 1`, fort: true }])];
   const sansTarget = st.status === "NO_TARGET" ? "Pas de target pour ce mois : comparaison impossible." : st.status === "NO_DATA" ? "Aucune consommation ce mois : ni facture, ni mesure, ni estimation." : undefined;
-  const loadRepris = r.load_repris_de ? `Le load de ce mois n'est pas encore importé : le calcul utilise le dernier load connu (${fmtMois(r.load_repris_de)}). La valeur sera mise à jour avec le load du mois.` : undefined;
+  const loadRepris = phraseLoad(r.load_origine, r.load_repris_de), mention = mentionLoad(r.load_origine, r.load_repris_de);
   const horsCatalogue = r.hors_catalogue ? "Le load du site n'est pas dans le catalogue : la règle du load supérieur le plus proche est appliquée." : undefined;
   const ensemble = (...t: (string | undefined)[]) => t.filter(Boolean).join(" ") || undefined;
   const joursGrid = r.fms_grid_jours, sommeGrid = r.fms_grid_ramene && joursGrid && jours && maybeNum(r.fms_grid_kwh) !== null ? (maybeNum(r.fms_grid_kwh)! * joursGrid) / jours : null;
@@ -177,12 +178,12 @@ export function explicationCellule(cle: CleCellule, r: ConsoRow, bo: AnalyseBo =
       detail: s ? <DetailEstimation r={r} /> : undefined, source: SOURCE_ESTIMATION }; }
     case "typologie": return { titre: "Typologie et load", contexte, valeur: r.typology ? `${r.typology}${r.load_w ? ` · ${fmtInt(r.load_w)} W` : ""}` : "—", bref: "Type de site et puissance consommée, utilisés pour trouver la target.",
       motif: absent(r.typology, "Pas d'évaluation financière pour ce site ce mois."),
-      calcul: "Typologie de facturation du site ; à défaut la typologie installée, puis la typologie commandée. Load du mois importé ; à défaut le load d'analyse du site ; à défaut le dernier load connu, 12 mois au plus.",
+      calcul: "Typologie de facturation du site ; à défaut la typologie installée, puis la typologie commandée. Load du mois importé ; à défaut le load d'analyse du site ; à défaut le load mesuré du mois (données du Fuel, arrondi aux 500 W au-dessus) ; à défaut le dernier load connu, 12 mois au plus ; à défaut la puissance facturée par Aktivco.",
       lecture: ensemble(loadRepris, horsCatalogue), source: "Référentiel des sites et fichier des loads mensuels, repris dans l'évaluation financière du mois." };
     case "target": return { titre: "Conso target", contexte, valeur: fmtKwh(target), bref: "Consommation maximale prévue pour ce site sur le mois.",
       motif: absent(target, !r.typology ? "Pas d'évaluation financière pour ce site ce mois." : !r.load_w ? "Aucun load connu pour ce site sur les 12 derniers mois." : "Aucune règle du catalogue pour la typologie, la configuration et le load de ce site."),
       calcul: "Cible par jour du catalogue × jours du mois. Si le catalogue n'a qu'une cible au mois, elle est reprise telle quelle.",
-      lignes: target !== null && jours ? [{ label: "Typologie et load", valeur: r.typology ?? "n.d.", note: r.load_w ? `${fmtInt(r.load_w)} W${r.load_repris_de ? `, load : ${fmtMois(r.load_repris_de)}` : ""}` : undefined }, { label: "Soit par jour", valeur: `${dec(target / jours, 2)} kWh`, note: `sur ${jours} jours` },
+      lignes: target !== null && jours ? [{ label: "Typologie et load", valeur: r.typology ?? "n.d.", note: r.load_w ? `${fmtInt(r.load_w)} W${mention ? `, ${mention}` : ""}` : undefined }, { label: "Soit par jour", valeur: `${dec(target / jours, 2)} kWh`, note: `sur ${jours} jours` },
         { label: "Target du mois", valeur: fmtKwh(target), fort: true }] : undefined,
       lecture: ensemble(loadRepris, horsCatalogue), source: SOURCE_TARGET };
     case "statut": return { titre: "Statut target", contexte, valeur: { OK: "Target OK", NOK: "Target NOK", NO_TARGET: "Sans target", NO_DATA: "Sans donnée" }[st.status], bref: "Dit si la consommation du site respecte sa target.", motif: sansTarget,
@@ -216,8 +217,8 @@ export function explicationKpi(cle: CleKpi, c: ContexteKpi): Explication {
   const pret = c.etat === "pret";
   const vide = (v: number | null, motif: string) => (pret && v === null ? { motif } : {});
   const avec = (v: (r: ConsoRow) => number | null) => rows.filter((r) => v(r) !== null);
-  const nbAnciens = avec((r) => (r.load_repris_de ? maybeNum(r.conso_target) : null)).length;
-  const anciensLoads: LigneCalcul[] = nbAnciens ? [{ label: "Dont target avec un ancien load", valeur: fmtInt(nbAnciens), note: "load du mois pas encore importé : dernier load connu" }] : [];
+  const nbAnciens = avec((r) => (loadProvisoire(r.load_origine) ? maybeNum(r.conso_target) : null)).length;
+  const anciensLoads: LigneCalcul[] = nbAnciens ? [{ label: "Dont target avec un load provisoire", valeur: fmtInt(nbAnciens), note: "load du mois pas encore importé : load mesuré ou dernier load connu" }] : [];
   const statuts = rows.map((r) => getTargetStatus(r)), compares = statuts.filter((s) => s.gapPct !== null);
 
   switch (cle) {
@@ -268,6 +269,6 @@ export function explicationSynthese(cle: CleSynthese, d: ConsoSynthese, valeur: 
       lignes: [{ label: "Sites évalués", valeur: nb(k.evalues_target) }, { label: "Au-dessus de la target", valeur: nb(k.au_dessus) }, { label: "En dessous de la target", valeur: k.hors_target == null ? "n.d." : nb(k.hors_target - k.au_dessus) }, { label: "Hors target", valeur, fort: true }],
       lecture: `Règle différente du statut « Target NOK » du tableau, qui compte tout dépassement, même de 1 %, et jamais les sites en dessous.`, source: `Factures Senelec et target du catalogue. ${SOURCE_TARGET}` };
     case "sans_target": return { ...base, titre: "Sans target", bref: "Sites du mois pour lesquels aucune target n'est connue.", calcul: "Sites sans évaluation financière ce mois, ou sans règle du catalogue pour leur typologie, leur configuration et leur load.",
-      lignes: [sites, ...(k.target_load_repris ? [{ label: "Target avec un ancien load", valeur: nb(k.target_load_repris), note: "load du mois pas encore importé : dernier load connu" }] : []), { label: "Sans target", valeur, fort: true }], source: SOURCE_TARGET };
+      lignes: [sites, ...(k.target_load_repris ? [{ label: "Target avec un load provisoire", valeur: nb(k.target_load_repris), note: "load du mois pas encore importé : load mesuré ou dernier load connu" }] : []), { label: "Sans target", valeur, fort: true }], source: SOURCE_TARGET };
   }
 }

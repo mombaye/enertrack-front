@@ -5,7 +5,8 @@
 // EstimationResult) : aucun chiffre recalculé ni inventé ; une valeur absente donne « n.d. ».
 // Dans les textes, **x** marque la valeur à mettre en gras à l'écran (retiré dans Excel).
 
-import type { EstimationBatch, EstimationResult } from "@/features/estimation/api";
+import type { EstimationBatch, EstimationResult, SansSource, SourceProposee } from "@/features/estimation/api";
+import { deMois } from "@/features/estimation/mois";
 
 // ─── Formats ──────────────────────────────────────────────────────────────────
 export const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
@@ -76,6 +77,29 @@ export const SOURCE_THEO: Record<string, string> = {
 };
 export const CONF_COLOR: Record<string, string> = { A: "#059669", B: "#d97706", C: "#dc2626" };
 
+// ─── Sites sans source : valeur proposée (services/sans_source.py) ────────────
+export const SOURCE_PROPOSEE: Record<SourceProposee, string> = {
+  COMPTEUR_NON_CONFIRME: "compteur Grid du mois, non confirmé", GRID_PARTIEL: "compteur Grid, mois incomplet", ACM_PARTIEL: "compteur AC, mois incomplet",
+  MOIS_PRECEDENT: "dernier mois mesuré", CIBLE_DERNIER_LOAD: "cible avec un load provisoire",
+};
+const MANQUE: Record<string, string> = {
+  FACTURE: "une facture Senelec", COMPTEUR: "une mesure du compteur", SANS_LOAD: "le load", SANS_TYPOLOGIE: "la typologie",
+  SANS_CONFIGURATION: "la configuration (Indoor / Outdoor)", HORS_CATALOGUE: "sa typologie et son load dans le catalogue des cibles",
+};
+export const texteManque = (p: SansSource) => (p.manque ?? []).map(m => MANQUE[m] ?? m).join(", ") || "n.d.";
+/** D'où vient la valeur proposée, avec les nombres qui l'ont produite. */
+export function detailProposition(p: SansSource, jours: number | null | undefined): string {
+  const k = p.k ? ` × K ${dec(p.k)}` : "", D = jours ?? "n.d.";
+  switch (p.source) {
+    case "COMPTEUR_NON_CONFIRME": return `Compteur Grid : ${kwh(p.mesure)} sur ${p.jours} j, ramenés à ${D} j${k}. Ni facture ni compteur AC pour le confirmer.`;
+    case "GRID_PARTIEL": return `Compteur Grid : ${kwh(p.mesure)} sur ${p.jours} j seulement, × ${D} / ${p.jours}${k}.`;
+    case "ACM_PARTIEL": return `Compteur AC : ${kwh(p.mesure)} sur ${p.jours} j seulement, × ${D} / ${p.jours}.`;
+    case "MOIS_PRECEDENT": return `Conso mesurée ${p.mois ? deMois(p.mois) : ""} (${p.compteur === "ACM" ? "compteur AC" : "compteur Grid"}), par jour × ${D} j${k}.`;
+    case "CIBLE_DERNIER_LOAD": return `Cible Aktivco avec ${p.load_origine === "MESURE" ? "le load mesuré" : p.load_origine === "FACTURE" ? "la puissance facturée" : "le dernier load connu"}${p.load_w ? ` : ${nf0.format(p.load_w)} W` : ""}${p.mois ? `, ${deMois(p.mois)}` : ""}.`;
+    default: return "n.d.";
+  }
+}
+
 /** Une ligne de la fiche : ok = contrôle réussi (vrai), échoué (faux) ou étape de calcul (null). */
 export type Ligne = { ok: boolean | null; texte: string };
 
@@ -135,6 +159,9 @@ export function lignesCalcul(r: EstimationResult, batch: EstimationBatch): Ligne
     L.push({ ok: null, texte: `Théorique (rang ${r.load_rang ?? "?"}) : ${calc} = **${kwh(conso)}**${flags.has("F_DEFAULT") ? " (F par défaut)" : ""}` });
   } else if (r.etape === "NC") {
     L.push({ ok: false, texte: "Aucune source utilisable (mesure, historique, loads, cible) : estimation à faire manuellement." });
+    const p = r.diagnostic?.sans_source;
+    if (p?.statut === "PROPOSE") L.push({ ok: null, texte: `Valeur proposée, hors provision tant que le Grid Manager ne l'a pas retenue : **${kwh(p.kwh)}**. ${detailProposition(p, D)}` });
+    if (p?.statut === "SANS_DONNEE") L.push({ ok: false, texte: `Aucune donnée propre au site. Il manque : ${texteManque(p)}.` });
   }
 
   // 6. Montant

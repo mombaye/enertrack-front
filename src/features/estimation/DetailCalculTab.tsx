@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EstimationBatch, EstimationResult, fetchAllResults, fetchSourcesLot } from "@/features/estimation/api";
 import { CONF_COLOR, CONTROLES, CONTROLE_LABEL, ETAPES, cibleSite, SOURCE_THEO, dec, fcfa, kwh, lignesCalcul, nf0, num } from "@/features/estimation/calculTexte";
 import { LignesCalcul } from "@/features/estimation/LignesCalcul";
+import { mentionLoad } from "@/features/financial/origineLoad";
 import { explicationLot, type CleLot } from "@/features/estimation/explicationsLot";
 import { ExplicationProvider, CarteCliquable, LignesCalculees } from "@/components/Explication";
 import { METHODES, lignesNouveauCalcul } from "@/features/estimation/nouveauCalcul";
@@ -262,7 +263,7 @@ function FicheCalculDialog({ r, batch, onClose }: { r: EstimationResult | null; 
               ["ACM du mois", kwh(r.acm_conso_kwh)],
               ["Historique H", r.histo_kwh ? `${kwh(r.histo_kwh)} (${r.histo_nb_mois ?? "?"} fact.)` : "n.d."],
               ["Théorique", r.theorique_conso_kwh ? `${kwh(r.theorique_conso_kwh)} (${SOURCE_THEO[r.load_source ?? ""] ?? r.load_source ?? "?"})` : "n.d."],
-              ["Cible", `${kwh(cibleSite(r))}${r.diagnostic?.cible?.origine === "DERNIER_CONNU" ? ` (load de ${r.diagnostic.cible.load_mois})` : ""}`],
+              ["Cible", `${kwh(cibleSite(r))}${mentionLoad(r.diagnostic?.cible?.origine, r.diagnostic?.cible?.load_mois) ? ` (${mentionLoad(r.diagnostic!.cible!.origine, r.diagnostic!.cible!.load_mois)})` : ""}`],
             ].map(([l, v]) => (
               <div key={l} style={{ ...card, padding: "8px 10px" }}>
                 <div style={{ fontSize: 11, color: "#64748b" }}>{l}</div>

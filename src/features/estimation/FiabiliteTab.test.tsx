@@ -67,6 +67,21 @@ describe("FiabiliteTab", () => {
     await waitFor(() => expect(envoi).toHaveBeenCalledWith(1, { decision: "AJUSTE", commentaire: "contrat tiers", kwh: "", montant: "100000" }));
   });
 
+  it("reprend la valeur proposée d'un site sans source, avec son origine en commentaire", async () => {
+    vi.spyOn(apiEst, "fetchSitesRevue").mockResolvedValue({ count: 1, results: [{ ...sites[0], nb_jours_mois: 30,
+      diagnostic: { sans_source: { statut: "PROPOSE", source: "ACM_PARTIEL", kwh: 1600.4, mesure: 640, jours: 12 } } }] });
+    vi.spyOn(apiEst, "fetchJournalSite").mockResolvedValue({ journal: [] });
+    const envoi = vi.spyOn(apiEst, "deciderSite").mockResolvedValue(sites[0]);
+    rendre();
+    fireEvent.click(await screen.findByText("Saisir le montant"));
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer la décision" }));
+    await waitFor(() => expect(envoi).toHaveBeenCalled());
+    const [id, corps] = envoi.mock.calls[0];
+    expect([id, corps.decision, corps.kwh]).toEqual([1, "AJUSTE", "1600"]);
+    expect(corps.commentaire?.replace(/\s/g, " ")).toBe("Valeur proposée retenue. Compteur AC : 640 kWh sur 12 j seulement, × 30 / 12.");
+  });
+
   it("lecture seule sans le droit, et message d'erreur du serveur", async () => {
     vi.spyOn(apiEst, "fetchValidation").mockResolvedValue({ ...etat, peut_valider: false });
     const { unmount } = rendre();

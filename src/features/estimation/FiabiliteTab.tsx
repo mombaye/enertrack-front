@@ -12,6 +12,7 @@ import {
   changerStatutLot, deciderSite, fetchFiabilite, fetchJournalSite, fetchSitesAbsents, fetchSitesRevue, fetchValidation,
   leverGardeFou, telechargerProvision,
 } from "@/features/estimation/api";
+import { detailProposition } from "@/features/estimation/calculTexte";
 
 const nf0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -44,7 +45,7 @@ const DECISION: Record<string, string> = { VALIDE: "Gardé", AJUSTE: "Ajusté", 
 const STATUT: Record<string, string> = { CALCULE: "Calculé", A_VALIDER: "S à valider", EN_REVUE_GM: "En revue", VALIDE: "Validé", TRANSMIS_COMPTA: "Transmis" };
 const JOURNAL: Record<string, string> = {
   OUVRIR_REVUE: "Revue ouverte", VALIDER: "Provision validée", ROUVRIR: "Lot rouvert", TRANSMETTRE: "Transmis en comptabilité",
-  RECALCUL: "Lot recalculé", DEROGATION_HORS_NORME: "Dérogation : hors norme", DEROGATION_SITES_ABSENTS: "Dérogation : sites absents",
+  RECALCUL: "Lot recalculé", SANS_SOURCE: "Sites sans source calculés", DEROGATION_HORS_NORME: "Dérogation : hors norme", DEROGATION_SITES_ABSENTS: "Dérogation : sites absents",
   SITE_VALIDE: "Estimation gardée", SITE_AJUSTE: "Valeur ajustée", SITE_REVUE_TERRAIN: "Revue terrain demandée",
 };
 const ETAPES_CIRCUIT = ["Calculé", "Revue du Grid Manager", "Validé", "Transmis en comptabilité"];
@@ -95,6 +96,8 @@ function DialogueDecision({ site, fermer, apres }: { site: EstimationResult; fer
     onSuccess: () => { toast.success(`${site.site_id} : décision enregistrée`); apres(); fermer(); },
     onError: (e) => toast.error(erreur(e)),
   });
+  const ss = site.diagnostic?.sans_source;
+  const propose = site.montant_estime === null && ss?.statut === "PROPOSE" ? ss : null;
   const incomplet = choix === "AJUSTE" && (!commentaire.trim() || (!kwh.trim() && !montant.trim()));
   const options: [DecisionGM, string, string][] = [
     ["VALIDE", "Garder l'estimation", `${K(site.conso_estimee_kwh)} kWh · ${F(site.montant_estime)}`],
@@ -121,6 +124,14 @@ function DialogueDecision({ site, fermer, apres }: { site: EstimationResult; fer
               );
             })}
           </fieldset>
+          {choix === "AJUSTE" && propose && (
+            <div style={{ ...carte, background: "#fffbeb", borderColor: "#fde68a", display: "flex", alignItems: "center", gap: 12, fontSize: 12.5, color: "#92400e" }}>
+              <span style={{ flex: 1 }}><b>Valeur proposée : {K(propose.kwh)} kWh</b><br />{detailProposition(propose, site.nb_jours_mois)}</span>
+              <button type="button" style={bouton()} onClick={() => { setKwh(String(Math.round(Number(propose.kwh)))); if (!commentaire.trim()) setCommentaire(`Valeur proposée retenue. ${detailProposition(propose, site.nb_jours_mois)}`); }}>
+                Reprendre
+              </button>
+            </div>
+          )}
           {choix === "AJUSTE" && (
             <div style={{ display: "flex", gap: 10 }}>
               <label style={{ flex: 1, fontSize: 12, fontWeight: 700 }}>Conso (kWh)

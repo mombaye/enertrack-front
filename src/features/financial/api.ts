@@ -34,9 +34,17 @@ export interface FinancialEvaluation {
   year:                number;
   month:               number;
   load_w:              number | null;
+  /** D'où vient le load (origineLoad.ts) ; absent sur les lignes d'avant le 30/12/2026. */
+  load_origine?:       string | null;
+  load_mois?:          string | null;
   typology:            string | null;
   configuration:       string | null;
   redevance:           string | null;
+  /** Redevance facturée par Aktivco, ramenée au mois entier, et écart (EnerTrack − facturée). */
+  redevance_facturee?: string | null;
+  ecart_redevance?:    string | null;
+  ecart_cause?:        CauseEcart | null;
+  facture_aktivco?:    string | null;
   montant_htva:        string | null;
   marge:               string | null;
   marge_statut:        "OK" | "NOK" | null;
@@ -450,6 +458,32 @@ export const exportEvaluationsCSV = (params?: PeriodParams & {
     a.click();
     URL.revokeObjectURL(href);
   });
+};
+
+// ─── Écart entre la redevance d'EnerTrack et celle facturée par Aktivco ──────
+export type CauseEcart = "LOAD" | "TYPOLOGIE" | "LES_DEUX" | "MONTANT" | "EGAL" | "NON_FACTURE" | "ABSENT_FACTURE" | "SANS_REDEVANCE";
+export interface LigneEcart {
+  site_id: string; site_name: string | null; zone: string | null; cause: CauseEcart; ecart: string | null;
+  /** Dans l'évaluation financière du mois ; dans la Gestion des sites. */
+  evalue: boolean; connu: boolean;
+  enertrack: { redevance: string | null; typologie: string | null; configuration: string | null; load_w: number | null; load_origine: string | null; load_mois: string | null } | null;
+  aktivco: { typologie: string | null; configuration: string | null; load_w: number | null; prorata: string | null; redevance: string | null; mois_entier: string | null; cible_kwh: string | null } | null;
+}
+export interface EcartsRedevance {
+  periode: string; date_facture: string | null; fichier: string | null; sites_compares: number; sites_en_ecart: number;
+  redevance_enertrack: string; redevance_facturee: string; ecart_plus: string; ecart_moins: string;
+  causes: Partial<Record<CauseEcart, { sites: number; ecart: string }>>; loads: Partial<Record<string, number>>; lignes: LigneEcart[];
+}
+export const fetchEcartsRedevance = async (year: number, month: number): Promise<EcartsRedevance> =>
+  (await api.get("/financial/ecarts-redevance/", { params: { year, month } })).data;
+export const exportEcartsRedevance = async (periode: string) => {
+  const [year, month] = periode.split("-").map(Number);
+  const { data } = await api.get("/financial/ecarts-redevance/", { params: { year, month, export: "csv" }, responseType: "blob" });
+  const href = URL.createObjectURL(data), a = document.createElement("a");
+  a.href = href;
+  a.download = `ecarts_redevance_${periode}.csv`;
+  a.click();
+  URL.revokeObjectURL(href);
 };
 
 export const fetchEvaluationDetail = async (

@@ -161,7 +161,7 @@ function Indicateurs({ d, focus }: { d: Accueil; focus: Focus }) {
           {estNd(m)
             ? <Kpi titre="Marge ESCO nette" nd={m.raison} />
             : <Kpi titre="Marge ESCO nette" valeur={`${fcfa(m.marge_grid)} F`} ton={(m.marge_grid ?? 0) < 0 ? FT.red : undefined} lien="/modules/dashboard-marge"
-                sous={<>Redevance {fcfa(m.redevance_grid)} − Sénélec HT {fcfa(m.cout_grid_ht)} · GRID seul, carburant et O&amp;M non disponibles</>} />}
+                sous={<>Redevance {fcfa(m.redevance_grid)} − Sénélec HT {fcfa(m.cout_grid_ht)} · GRID seul, carburant et O&amp;M non disponibles{m.nb_load_provisoire ? ` · provisoire : load du mois pas encore importé pour ${nf0.format(m.nb_load_provisoire)} sites` : ""}</>} />}
           {estNd(m)
             ? <Kpi titre="Sites en marge négative" nd={m.raison} />
             : <Kpi titre="Sites en marge négative" valeur={nf0.format(m.nb_sites_nok)} ton={m.nb_sites_nok ? FT.red : undefined} lien="/modules/dashboard-marge"
