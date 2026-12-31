@@ -245,7 +245,8 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const droits = droitsQ.data;
   const tousDroits = !!droits && !droits.role_fuel && Object.values(droits.actions).length > 0 && Object.values(droits.actions).every(Boolean);
 
-  const params: ConsoFilters = { ...f, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
+  // F4 : le tri d'une colonne ne vaut que pour le tableau détaillé ; la vue compacte garde son ordre par écart
+  const params: ConsoFilters = { ...f, tri_colonne: modeSites === "detail" ? f.tri_colonne : undefined, site: site || undefined, date_debut: debut || undefined, date_fin: fin || undefined, page, page_size: pageSize };
   const periods = useQuery({ queryKey: ["conso-periods"], queryFn: getConsommationsPeriodes, staleTime: 60_000 });
   // Une seule nouvelle tentative (plus de relances en boucle) ; tant que des valeurs FMS / ENOC sont lues en tâche de fond,
   // la page se relance seule : toutes les 3 s la première minute, puis toutes les 15 s jusqu'à 20 min (une lecture de
@@ -272,7 +273,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   useEffect(() => { setPage(1); }, [debut, fin]);
   const d = q.data;
   // Vues de la maquette qui lisent tous les sites (À qualifier, Synthèse analyses, Synthèse inventaire) : même filtre, une page de 1 000
-  const tousParams: ConsoFilters = { ...params, page: 1, page_size: 1000 };
+  const tousParams: ConsoFilters = { ...params, tri_colonne: undefined, page: 1, page_size: 1000 };
   const besoinTous = (vue === "analyste" && (onglet === "qualifier" || onglet === "certification" || onglet === "repartition")) || drill !== null || vue === "analyses" || vue === "inventaire";
   const tous = useQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), enabled: besoinTous, staleTime: 60_000, retry: 1 });
   const seuilLib = (s: { code: string; options: Array<{ code: string; libelle: string }> } | undefined) => s?.options.find((o) => o.code === s.code)?.libelle;
@@ -310,11 +311,12 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   };
 
   // Moteur unique : « Anomalies Fuel » et « Priorités données » sont faits des valeurs de l'écran, sur les mêmes sites filtrés
-  const toutesLesLignes = async () => {
-    const r = await qc.fetchQuery({ queryKey: ["consommations", tousParams], queryFn: () => getConsommations(tousParams), staleTime: 60_000 });
+  const toutesLesLignes = async (tri?: string) => {
+    const lus: ConsoFilters = { ...tousParams, tri_colonne: tri };
+    const r = await qc.fetchQuery({ queryKey: ["consommations", lus], queryFn: () => getConsommations(lus), staleTime: 60_000 });
     const rows = [...r.rows];
     for (let page = 2; rows.length < r.total; page++) {        // le serveur rend 1 000 lignes au plus par page
-      const s = await getConsommations({ ...tousParams, page });
+      const s = await getConsommations({ ...lus, page });
       if (!s.rows.length) break;
       rows.push(...s.rows);
     }
@@ -335,7 +337,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const exporterTableau = async () => {
     setBusy("tableau"); setMsg(null);
     try {
-      const { r, rows } = await toutesLesLignes();
+      const { r, rows } = await toutesLesLignes(params.tri_colonne);
       const x = lignesTableauDetaille(rows.map(safeRow), r.totaux_lignes ?? (r.totaux ? [{ cle: "tableau", libelle: "Total", sites: r.total, totaux: r.totaux }] : null), r.analyse_mensuelle, !!r.vue_ensemble?.certification.type);
       telechargerExcel(`tableau_detaille_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, "Tableau détaillé");
       setMsg(`Tableau détaillé : ${rows.length.toLocaleString("fr-FR")} site(s), ${x.entetes.length.toLocaleString("fr-FR")} colonnes.${(r.sources_en_attente ?? 0) > 0 ? ` Lecture en cours pour ${r.sources_en_attente} site(s) : leurs cases « n.d. » ne sont pas définitives.` : ""}`);
@@ -374,7 +376,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   // Moteur unique (décembre 2026) : l'analyse 1 suit la règle du § 15.3, jamais le seuil choisi dans le tableau détaillé
   const mu = !!d?.vue_ensemble?.certification.type;
   // Même définition que le serveur : les seuils et le tri ne sont pas des filtres
-  const filtreActif = !!site || Object.entries(f).some(([k, v]) => v != null && v !== "" && !["tri", "seuil", "seuil_target", "seuil_mensuel"].includes(k));
+  const filtreActif = !!site || Object.entries(f).some(([k, v]) => v != null && v !== "" && !["tri", "tri_colonne", "seuil", "seuil_target", "seuil_mensuel"].includes(k));
 
   if (q.isLoading) return <Skeleton h={420} />;
   // Période de plus de 92 jours : le serveur la calcule en tâche de fond ; on garde le sélecteur pour pouvoir changer de période.
@@ -603,6 +605,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
         <div style={{ opacity: pageLoading ? 0.45 : 1, transition: "opacity .15s", pointerEvents: pageLoading ? "none" : undefined }} aria-busy={pageLoading}>
           {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} totauxLignes={d?.totaux_lignes} nbSites={d?.total} moteurUnique={mu}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
+            tri={f.tri_colonne} onTri={(t) => set("tri_colonne", t ?? "")} seuilsUrgence={d?.seuils_urgence_j}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
             seuilTarget={d?.seuil_alerte_target} onSeuilTarget={(code) => set("seuil_target", code === d?.seuil_alerte_target?.defaut ? "" : code)}
             seuilMensuel={d?.seuil_alerte_mensuel} onSeuilMensuel={(code) => set("seuil_mensuel", code === d?.seuil_alerte_mensuel?.defaut ? "" : code)} />}

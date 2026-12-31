@@ -14,6 +14,12 @@ const ISO = /^\d{4}-\d{2}-\d{2}/;
 /** Plages des colonnes de chiffres, comprises par le serveur ; une case « n.d. » n'entre dans aucune plage. */
 const PLAGES: Array<[string, string, string, (x: number) => boolean]> = [["plage:0", "0", "exactement 0", (x) => x === 0], ["plage:1-100", "1 à 100", "plus de 0, jusqu'à 100 compris", (x) => x > 0 && x <= 100],
   ["plage:>100", "Plus de 100", "au-dessus de 100", (x) => x > 100], ["plage:<0", "Négatif", "en dessous de 0", (x) => x < 0]];
+/** Une valeur passe-t-elle le filtre ? Même règle que le serveur : valeur cochée, plage, ou tout sauf une valeur (« sauf:… »). */
+const passe = (v: string, choix: string[]) => {
+  if (choix.includes(v)) return true;
+  const sauf = choix.filter((x) => x.startsWith("sauf:")).map((x) => x.slice(5));
+  return (sauf.length > 0 && !sauf.includes(v)) || (v !== "" && NUM.test(v) && PLAGES.some(([cle, , , dans]) => choix.includes(cle) && dans(Number(v))));
+};
 export const valueLabel = (v: string) => {
   if (v === "") return "(Vides)";
   if (NUM.test(v)) return Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
@@ -42,14 +48,19 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
     load().then((v) => {
       if (!alive) return;
       setValues(v);
-      setChecked(new Set(selected ?? v.map((x) => x.valeur)));
+      setChecked(new Set(v.map((x) => x.valeur).filter((x) => !selected || passe(x, selected))));
     }).catch(() => alive && setError("Valeurs indisponibles. Réessayez."));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const valider = useRef<() => void>(() => undefined);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Échap annule ; Entrée valide, sauf sur un bouton, qui garde alors son propre rôle
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "Enter" && ref.current?.contains(e.target as Node) && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); valider.current(); }
+    };
     const click = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
     // la page ou le tableau défile : l'en-tête bouge, la fenêtre se ferme (comme Excel) ; défilement de la liste : rien
     const scroll = (e: Event) => { if (!(ref.current && e.target instanceof Node && ref.current.contains(e.target))) onClose(); };
@@ -73,8 +84,10 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
     if (!values) return;
     // recherche saisie : comme Excel, seules les valeurs trouvées et cochées sont gardées
     const keep = q.trim() ? shown.filter((v) => checked.has(v.valeur)).map((v) => v.valeur) : values.filter((v) => checked.has(v.valeur)).map((v) => v.valeur);
+    if (!keep.length) return;
     onApply(!q.trim() && keep.length === values.length ? null : keep);
   };
+  valider.current = apply;
 
   // Juste sous l'en-tête ; la liste raccourcit pour tenir dans l'écran. Seulement si l'en-tête touche le bas de l'écran
   // (moins de LIST_MIN px de liste possibles dessous) : ouverture collée au-dessus de l'en-tête, jamais au milieu de la page.
@@ -107,7 +120,7 @@ export function ColumnFilterMenu({ title, anchor, selected, load, onApply, onClo
           : (
             <>
               <label style={{ display: "flex", gap: 6, alignItems: "center", padding: "3px 0", fontWeight: 700 }}>
-                <input type="checkbox" checked={allShown} onChange={toggleAll} /> (Sélectionner tout)
+                <input type="checkbox" checked={allShown} onChange={toggleAll} /> Tout sélectionner
               </label>
               {shown.map((v) => (
                 <label key={v.valeur} style={{ display: "flex", gap: 6, alignItems: "center", padding: "3px 0" }}>

@@ -510,6 +510,8 @@ export type MoteurLigne = {
   /** A1 : site du tableau que la chaîne de stock ne suit pas (sans cuve, ou absent de la clôture de novembre). */
   hors_chaine?: string | boolean | null;
   releve_a_faire?: boolean | null; livraison_non_confirmee?: boolean | null;
+  /** Bilan(s) terrain fermé(s) entre deux relevés réels, à leurs dates : base de la variation mesurée et du DELTA. */
+  mesure?: { debut: string; fin: string; bilans?: number; variation_l?: number | null; conso_theorique_l?: number | null } | null;
   /** C8 : le calcul complet de la conso théorique, heures retenues × CPH, sur la fenêtre de la période. */
   theorique_detail?: TheoriqueDetail | null; theorique_comparee_l?: number | null;
 };
@@ -525,7 +527,7 @@ export type DernierReleve = { date: string | null; quantite_l: number | null; so
 export type TicketsRefuses = { nb?: number; liste?: Array<{ ref: string | null; jour: string; motif: string }>; libelle?: string | null; motifs?: string | null; motif_nd?: string | null };
 /** C11 : une ligne de totaux du tableau détaillé. */
 export type LigneTotaux = { cle: "tableau" | "boostes" | "hors_tableau" | "ensemble"; libelle: string; sites: number; note?: string | null;
-  totaux: Record<string, Record<string, { total: number | null; sites: number; comptage?: boolean; oui?: boolean; valeur?: string; autres?: Record<string, number> }>> };
+  totaux: Record<string, Record<string, { total: number | null; sites: number; moyenne?: number | null; comptage?: boolean; oui?: boolean; valeur?: string; autres?: Record<string, number> }>> };
 export type BilanTerrainCourt = { debut: string; fin: string; ecart_l: number; seuil_l: number };
 /** GE = calculé (DG_COUNT Snowflake > 0) ; SANS_GE = affiché hors calcul carburant, avec motif. */
 export type CphPerimetre = "GE" | "SANS_GE";
@@ -2293,6 +2295,10 @@ export type ConsoRow = {
   /** C7 (décembre 2026 et après) : relevés réels de la chaîne terrain et tickets refusés comme borne. */
   stock_initial_terrain?: BlocTerrain | null; stock_final_terrain?: BlocTerrain | null; tickets_refuses?: TicketsRefuses | null;
   dernier_releve?: DernierReleve | null;
+  /** F6 (31/12/2026) : période fermée, ou jours sans relevé réel jusqu'au dernier jour du mois. `etat` null : rien à dire, voir `motif`. */
+  fin_periode?: { etat: string | null; niveau: "vert" | "gris" | "ambre" | "rouge" | "hors" | null; jours: number | null; depuis: string | null; motif: string | null } | null;
+  /** F10 : chiffres affichés du même site qui se contredisent ; `colonnes` = « bloc.champ » en cause. */
+  incoherences?: { nb: number; codes: string | null; liste: Array<{ code: string; colonnes: string[]; motif: string }> } | null;
   /** Bloc « ESTIMATION CONSOMMATION FUEL THÉORIQUE » : fabricant (Snowflake puis ENOC) / type de GE (ENOC puis Snowflake). */
   estimation_theorique?: { fabricant_ge: string | null; type_ge: string | null; source_ge: string | null;
     /** Puissance PRP par GE (GENSET DB du fichier de clôture) ; kW = kVA × 0,8 ; null + motif si introuvable / ambiguë. */
@@ -2393,6 +2399,8 @@ export type ConsoRow = {
     conso_boost_l?: number | null;
     /** C8 : chaque grandeur sous son nom. Déclarée = chaîne comptable ; mesurée = entre deux relevés réels ; delta mesuré = théorique − mesurée. */
     conso_declaree_l?: number | null; variation_mesuree_l?: number | null; variation_mesuree_motif?: string | null; variation_mesuree_note?: string | null;
+    /** F9 : départ + entrées nettes − pertes − fin = variation mesurée, entre les deux relevés réels (null si les bilans ne se suivent pas). */
+    variation_mesuree_base?: { debut: string; fin: string; stock_debut_l: number; entrees_l: number; pertes_l: number; stock_fin_l: number } | null;
     theorique_mesuree_l?: number | null; delta_mesure_l?: number | null; theorique_comparee_l?: number | null; conso_comparee_l?: number | null;
     taux_projection_l_j?: number | null; taux_projection_source?: string | null };
   /** Site facturé SANS GE qui a reçu du carburant sur la période (Pure Solar boosté, Good Grid en manque secteur…), 17/12/2026. */
@@ -2613,7 +2621,9 @@ export type ConsoResponse = {
   perimetre_ge?: PerimetreGe;
   avertissement_sources?: string | null;
   /** Ligne de totaux du tableau : {bloc: {champ: {total, sites}}} sur tous les sites du filtre (null si indisponible). */
-  totaux?: Record<string, Record<string, { total: number | null; sites: number }>> | null;
+  totaux?: Record<string, Record<string, { total: number | null; sites: number; moyenne?: number | null }>> | null;
+  /** F6 : jours sans relevé réel à partir desquels la barre passe à l'ambre, puis au rouge (réglages du serveur). */
+  seuils_urgence_j?: { ambre: number; rouge: number };
   /** C11 : Total des lignes affichées, puis sites boostés, sites hors tableau et ensemble du parc, chacun sur sa ligne. */
   totaux_lignes?: LigneTotaux[] | null;
   /** Sites de la page dont les valeurs Snowflake FMS / ENOC gardien sont en cours de lecture (tâche de fond) : 0 = tout est là. */
@@ -2659,6 +2669,7 @@ export type ConsoFilters = {
   qualite?: string; correspondance?: string; tri?: string; page?: number; page_size?: number;
   fabricant_ge?: string; type_ge?: string; source_ge?: string; avec_ge?: string; type_site?: string;
   filtres_colonnes?: string;   // JSON {colonne: [valeurs cochées]} (filtres « comme Excel » des en-têtes)
+  tri_colonne?: string;        // « bloc.champ:asc » ou « :desc » : tri d'une colonne du tableau détaillé, sur tous les sites
   seuil?: string;              // seuil de tolérance de l'Alerte App Fuel (code « minimum L_pourcentage »), tous les sites
   seuil_target?: string;       // seuil de tolérance du bloc Vs TARGET (code « minimum L_pourcentage » du target), tous les sites
   seuil_mensuel?: string;      // seuil de tolérance du bloc Vs mois précédent (code « minimum L_pourcentage » de l'équivalent N-1)

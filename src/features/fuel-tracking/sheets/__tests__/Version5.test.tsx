@@ -40,7 +40,7 @@ const TOTAUX: LigneTotaux[] = [{ cle: "tableau", libelle: "Total (2)", sites: 2,
 const afficher = (x: Partial<Parameters<typeof OutputFormatTable>[0]> = {}) => render(<OutputFormatTable rows={[BALOU, MESURE]} onDetail={vi.fn()} totauxLignes={TOTAUX} {...x} />);
 /** Cellule d'un site sous un en-tête donné (`rang` : 2e colonne du même nom, comme « Quantité laissée retenue »). */
 const cellule = (id: string, titre: RegExp | string, rang = 0) => {
-  const colonnes = [...screen.getAllByRole("row").find((r) => within(r).queryByText("ID du site"))!.children].map((c) => c.textContent!.replace(/▼.*$/, "").trim());
+  const colonnes = [...screen.getAllByRole("row").find((r) => within(r).queryByText("ID du site"))!.children].map((c) => (c as HTMLElement).dataset.titre ?? "");      // titre complet, l'écran en montre une forme courte
   const k = colonnes.map((c, i) => [c, i] as const).filter(([c]) => (typeof titre === "string" ? c === titre : titre.test(c)))[rang][1];
   return screen.getByRole("button", { name: `Voir le détail du site ${id}` }).closest("tr")!.children[k].textContent!.trim();
 };
@@ -167,7 +167,7 @@ describe("C11, A9, A11 : totaux, cohérence, présentation", () => {
   it("aucune colonne retirée : 132 avant (142 avec l'ID et les 9 séparations), plus les nouvelles", () => {
     const n = (mu: boolean) => blocsTableau(undefined, mu).reduce((s, b) => s + b.cols.length, 0);
     expect(n(false)).toBe(133);                                       // les 132 + cohérence inventaire
-    expect(n(true)).toBe(n(false) + 10);                              // + 2 colonnes de refus + taux de projection + 6 du dernier relevé connu + « Certifiable avec ce seuil »
+    expect(n(true)).toBe(n(false) + 11);                              // + 2 colonnes de refus + taux de projection + 6 du dernier relevé connu + « Certifiable avec ce seuil » + « Fin de période »
   });
 });
 
