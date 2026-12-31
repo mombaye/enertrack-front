@@ -30,7 +30,8 @@ vi.mock("@/services/api", () => ({
       { periode: "2026-11", facturee_kwh: 1000, efms_kwh: 950, mesure_source: "ACM", ecart_pct: -5, solaire_kwh: null, solaire_cible_kwh: null, litres_ge: null, cout_kwh: 120, part_solaire_pct: null, certification: null,
         grid_dispo_h_jour: 22.7, grid_coupures: 3, grid_motif: null },
       { periode: "2026-10", facturee_kwh: 900, efms_kwh: null, mesure_source: null, mesure_motif: "Index revenu en arrière", ecart_pct: null, solaire_kwh: null, solaire_cible_kwh: null, litres_ge: null, cout_kwh: 120,
-        part_solaire_pct: null, certification: null, grid_dispo_h_jour: null, grid_coupures: null, grid_motif: "Aucun jour mesuré : compteur muet." }] } });
+        part_solaire_pct: null, certification: null, grid_dispo_h_jour: null, grid_coupures: null, grid_motif: "Aucun jour mesuré : compteur muet.",
+        solaire_motif: "Supervision solaire absente 29 jours dans le mois" }] } });
     if (url.includes("/cph/sites/DKR_0028/")) return Promise.reject(new Error("pas de CPH"));
     if (url.includes("/esco/tickets/")) return Promise.resolve({ data: { count: 1, page: 1, pages: 1, roles: [], sources: [], results: [
       { id: 1, reference: "TK-1", site_code: "DKR_0028", probleme: "Marge GRID négative.", montant_en_jeu: 42300, statut: "OUVERT", statut_libelle: "Ouvert", en_retard: false, echeance: null }] } });
@@ -120,6 +121,7 @@ describe("Fiche site 360", () => {
     expect(screen.getByText(/3 coupures/)).toBeTruthy();
     expect(screen.getAllByTitle("Aucun jour mesuré : compteur muet.").map((x) => x.textContent)).toEqual(["n.d.", "n.d."]);
     expect(screen.getByTitle("Index revenu en arrière").textContent).toBe("n.d.");
+    expect(screen.getByTitle(/Supervision solaire absente 29 jours/).textContent).toBe("n.d. / n.d.");
   });
 
   it("le focus Fuel retire le GRID et les tickets GRID", async () => {

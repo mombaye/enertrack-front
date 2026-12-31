@@ -229,7 +229,7 @@ function BlocHistorique({ h, marges, erreur, chargement, grid, fuel }: { h?: His
                       <td style={{ ...tdCompact, fontWeight: 700 }}>{moisFr(x.periode)}</td>
                       {grid && <><td style={tdCompact}>{kwh(x.facturee_kwh)}</td><td style={tdCompact} title={x.mesure_motif ?? (x.mesure_source === "ACM" ? "Compteur AC : pas de mesure Grid ce mois" : undefined)}>{kwh(x.efms_kwh)}{x.mesure_source === "ACM" ? " · ACM" : ""}</td><td style={tdCompact}>{d1(x.ecart_pct, "%") ?? "n.d."}</td>
                         <td style={tdCompact} title={x.grid_motif ?? undefined}>{d1(x.grid_dispo_h_jour ?? null, "h") ?? "n.d."}</td><td style={tdCompact} title={x.grid_motif ?? undefined}>{kwh(x.grid_coupures ?? null)}</td></>}
-                      <td style={tdCompact}>{kwh(x.solaire_kwh)} / {kwh(x.solaire_cible_kwh)}</td>
+                      <td style={tdCompact} title={x.solaire_motif ?? undefined}>{kwh(x.solaire_kwh)} / {kwh(x.solaire_cible_kwh)}</td>
                       {fuel && <td style={tdCompact}>{kwh(x.litres_ge)}</td>}
                       {grid && <><td style={tdCompact}>{d1(x.cout_kwh, "F") ?? "n.d."}</td><td style={{ ...tdCompact, fontWeight: 800, color: Number(m) < 0 ? FT.red : FT.text }}>{fcfa(m) ?? "n.d."}</td><td style={tdCompact}>{x.certification ?? "n.d."}</td></>}
                     </tr>

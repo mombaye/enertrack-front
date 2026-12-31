@@ -10,7 +10,8 @@ const data = {
   certification: { summary: {}, rows: [] },
   conso_comparison: { rows: [
     { ...ligne, period: "2026-10", month: 10, conso_facturee: "900", conso_fms: "600", conso_acm: null, fms_grid_ramene: true, fms_grid_jours: 25, fms_acm_motif: "Index du compteur revenu en arrière 1 fois", grid_dispo_h_jour: 22.7, grid_coupures: 3, grid_motif: null },
-    { ...ligne, period: "2026-11", month: 11, conso_facturee: null, conso_fms: "9000", conso_acm: null, grid_dispo_h_jour: null, grid_coupures: null, grid_motif: "Aucun jour mesuré : compteur muet." },
+    { ...ligne, period: "2026-11", month: 11, conso_facturee: null, conso_fms: "9000", conso_acm: null, grid_dispo_h_jour: null, grid_coupures: null, grid_motif: "Aucun jour mesuré : compteur muet.",
+      solar_target_kwh: "1046", unavail_hours: 700, solar_motif: "Supervision solaire absente 29 jours dans le mois" },
   ] },
 };
 vi.mock("@/services/api", () => ({ default: { get: () => Promise.resolve({ data }) }, api: { get: () => Promise.resolve({ data }) } }));
@@ -37,6 +38,7 @@ describe("Détail d'un site : mesures Snowflake", () => {
     expect(screen.getByTitle("25 jours mesurés, ramenés au mois entier").textContent).toContain("*");
     expect(screen.getByTitle(/revenu en arrière 1 fois/).textContent).toBe("n.d.");
     expect(screen.getAllByTitle("Aucun jour mesuré : compteur muet.")).toHaveLength(2);
+    expect(screen.getByTitle(/Supervision solaire absente 29 jours/).textContent).toBe("n.d.");
     expect(screen.queryByText(/FMS/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Billing|Factur/ }));
     expect((await screen.findAllByText(/60.000 FCFA/)).length).toBeGreaterThan(0);

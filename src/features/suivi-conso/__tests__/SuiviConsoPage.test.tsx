@@ -92,6 +92,24 @@ describe("Conso & estimation", () => {
     expect(screen.getByText("Totaux non disponibles : actualiser")).toBeTruthy();
   });
 
+  it("solaire à 0 kWh sans supervision : « n.d. » avec le motif, et aucun écart ; un vrai 0 reste 0", async () => {
+    const motif = "Supervision solaire absente 29 jours dans le mois : production non mesurée (Snowflake affiche 0).";
+    etat.reseau = { solar_kwh: null, solar_motif: motif, solar_target: "1046", unavail_hours: 700 };
+    const { unmount } = monter();
+    const nd = await screen.findByTitle(motif);
+    expect(nd.textContent).toBe("n.d.");
+    expect(screen.queryByText(/-\s?100/)).toBeNull();
+    fireEvent.click(nd);
+    const f = await screen.findByRole("dialog", { name: "Production solaire" });
+    expect(f.textContent).toContain(motif);
+    expect(f.textContent).toContain("700,0 h");
+    unmount();
+    etat.reseau = { solar_kwh: "0.000", solar_motif: null, solar_target: null, unavail_hours: 0 };
+    monter();
+    expect((await screen.findAllByText(/^0\skWh$/)).length).toBeGreaterThan(0);
+    expect(screen.queryByTitle(motif)).toBeNull();
+  });
+
   it("montre la disponibilité et les coupures du réseau, « n.d. » avec le motif sans mesure", async () => {
     etat.reseau = { grid_etat: "MESURE", grid_motif: null, grid_dispo_h_jour: 22.68, grid_coupures: 3, grid_coupures_min: 250, grid_jours_mesures: 28 };
     const { unmount } = monter();

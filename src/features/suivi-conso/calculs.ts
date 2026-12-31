@@ -30,6 +30,8 @@ export type ConsoRow = {
   fms_acm_motif?: string | null;
 
   solar_kwh: string | null;
+  /** Pourquoi le solaire est « n.d. » (supervision absente 25 jours ou plus : le 0 de Snowflake n'est pas une mesure). */
+  solar_motif?: string | null;
   solar_target: string | null;
   solar_target_kwh?: string | null;
   unavail_hours: number | null;

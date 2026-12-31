@@ -151,9 +151,9 @@ export function explicationCellule(cle: CleCellule, r: ConsoRow, bo: AnalyseBo =
         calcul: `${dispo ? "Moyenne des heures de réseau des jours mesurés." : "Somme des coupures, et de leur durée, sur les jours mesurés."} Un jour ne compte pas si le compteur est resté muet (23 h ou plus sans mesure), ou s'il affiche 0 h de réseau alors que le site a consommé. Il faut au moins 3 jours mesurés.`,
         lignes: jm == null ? undefined : [{ label: "Jours mesurés", valeur: `${jm}${jours ? ` sur ${jours}` : ""}` }],
         lecture: mesureOk && !dispo ? "Les jours non mesurés ne sont pas comptés : le nombre réel de coupures peut être plus élevé." : undefined }; }
-    case "solaire": return { titre: "Production solaire", contexte, valeur: fmtKwh(r.solar_kwh), bref: "Énergie produite par les panneaux solaires du site.",
-      motif: absent(r.solar_kwh, `Moins de 3 jours de production lus sur Snowflake ce mois, ${HORS_LECTURE}.`),
-      calcul: "Somme des productions de chaque jour du mois, sans correction pour les jours manquants. Il faut au moins 3 jours.",
+    case "solaire": return { titre: "Production solaire", contexte, valeur: r.solar_motif ? "n.d." : fmtKwh(r.solar_kwh), bref: "Énergie produite par les panneaux solaires du site.",
+      motif: r.solar_motif ?? absent(r.solar_kwh, `Moins de 3 jours de production lus sur Snowflake ce mois, ${HORS_LECTURE}.`),
+      calcul: "Somme des productions de chaque jour du mois, sans correction pour les jours manquants. Il faut au moins 3 jours. Un total de 0 kWh n'est pas retenu si la supervision solaire a été absente 25 jours ou plus.",
       lignes: r.unavail_hours == null ? undefined : [{ label: "Supervision solaire indisponible", valeur: `${dec(r.unavail_hours)} h`, note: "Heures du mois sans mesure" }], source: SOURCE_SOLAIRE };
     case "cible_solaire": { const v = cibleSolaire(r), l = r.load_w, parLoad = l && jours ? (l / 1000) * 24 * jours : null;
       const auLoad = v !== null && parLoad !== null && Math.abs(v - parLoad) < 0.5, plafond = v !== null && jours ? v / (24 * jours) : null;
@@ -167,7 +167,7 @@ export function explicationCellule(cle: CleCellule, r: ConsoRow, bo: AnalyseBo =
         lecture: loadRepris,
         source: "Typologie et load du mois (évaluation financière), et puissance des équipements solaires S0 à S3." }; }
     case "ecart_solaire": { const s = maybeNum(r.solar_kwh), c = cibleSolaire(r), v = deltaPct(s, c); return { titre: "Écart solaire / cible", contexte, valeur: fmtPct(v),
-      bref: "Différence entre la production solaire du mois et sa cible.", motif: absent(v, s === null ? "Pas de production solaire lue ce mois." : "Pas de cible solaire pour ce site."),
+      bref: "Différence entre la production solaire du mois et sa cible.", motif: absent(v, s === null ? r.solar_motif ?? "Pas de production solaire lue ce mois." : "Pas de cible solaire pour ce site."),
       calcul: "Production solaire ÷ cible solaire − 1.", lignes: ecart(s, "Production", c, "Cible"),
       lecture: `Négatif : le solaire produit moins que prévu, ou des jours manquent dans la mesure. ${COULEUR_ECART}`, source: "Production lue sur Snowflake ; cible calculée avec la typologie et le load du site." }; }
     case "estimee": case "source_estimation": { const s = r.source_estimation, v = maybeNum(r.conso_estimee_kwh), conso = cle === "estimee"; return {

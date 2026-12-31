@@ -358,6 +358,7 @@ const EXPORT_COLUMN_GROUPS: ExportColumnGroup[] = [
       { key: "solar_kwh", label: "Solaire kWh" },
       { key: "solar_target", label: "Solaire Target kWh" },
       { key: "unavail_hours", label: "Heures indisponibilité" },
+      { key: "solar_motif", label: "Motif si vide" },
     ],
   },
   {
@@ -381,7 +382,7 @@ const DEFAULT_EXPORT_COLUMNS = [
   "fms_grid_kwh", "fms_acm_kwh", "solar_kwh", "solar_target",
   "montant_ht", "montant_estime", "marge_statut", "recurrence_type",
   "hors_catalogue", "typology", "load_w",
-  "fms_grid_jours", "fms_grid_ramene", "fms_acm_motif", "load_repris_de", "load_origine",
+  "fms_grid_jours", "fms_grid_ramene", "fms_acm_motif", "load_repris_de", "load_origine", "solar_motif",
 ];
 
 const PRESETS = [
@@ -1208,7 +1209,7 @@ function ConsoTableRow({ r, i, bo, snapshot }: { r: ConsoRow; i: number; bo?: BO
       <TD center e={e("ecart_mesure")}><DeltaBadge value={dFms} /></TD>
       <TD center e={e("source_mesure")}><span style={{ fontSize: 10.5, color: C.slate[500], fontWeight: 800 }}>{r.fms_grid_src || r.fms_acm_src || "—"}</span></TD>
       <CellulesReseau r={r} />
-      <TD right e={e("solaire")}>{r.solar_kwh ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 950, fontFamily: "monospace" }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span style={{ color: C.slate[400] }}>—</span>}</TD>
+      <TD right e={e("solaire")}>{r.solar_kwh ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 950, fontFamily: "monospace" }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span title={r.solar_motif ?? undefined} style={{ color: C.slate[400], cursor: r.solar_motif ? "help" : undefined }}>{r.solar_motif ? "n.d." : "—"}</span>}</TD>
       <TD right e={e("cible_solaire")}>{fmtKwh(r.solar_target_kwh ?? r.solar_target)}</TD>
       <TD center e={e("ecart_solaire")}><DeltaBadge value={dSol} /></TD>
       <TD right e={e("estimee")}>{r.conso_estimee_kwh ? <strong style={{ color: C.estim.dark, fontFamily: "monospace" }}>{fmtKwh(r.conso_estimee_kwh)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</TD>

@@ -115,6 +115,7 @@ type ConsoRow = {
   conso_acm: string | null;
   conso_target: string | null;
   solar_kwh: number | null;
+  solar_motif?: string | null;
   solar_target_kwh: string | null;
   unavail_hours: number | null;
   // Réseau électrique et façon dont la mesure Snowflake a été obtenue
@@ -532,7 +533,7 @@ function ConsoTable({ rows }: { rows: ConsoRow[] }) {
               <Td right>{r.grid_coupures != null ? fmt(r.grid_coupures) : <Nd motif={r.grid_motif} />}</Td>
               <Td right>{fmtKwh(r.conso_target)}</Td>
               <Td center><DeltaBadge value={deltaPct(r.conso_facturee, r.conso_target)} /></Td>
-              <Td right>{r.solar_kwh !== null ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 900 }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span style={{ color: C.slate[400] }}>—</span>}</Td>
+              <Td right>{r.solar_kwh !== null ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 900 }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : r.solar_motif ? <Nd motif={r.solar_motif} /> : <span style={{ color: C.slate[400] }}>—</span>}</Td>
               <Td right>{fmtKwh(r.solar_target_kwh)}</Td>
               <Td center><DeltaBadge value={solarDelta} /></Td>
               <Td right>{r.unavail_hours !== null && r.unavail_hours !== undefined ? `${fmt(r.unavail_hours, 1)} h` : "—"}</Td>
