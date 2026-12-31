@@ -223,6 +223,7 @@ const STEPS: Array<{ icon: ReactNode; title: string; text: string }> = [
 ];
 
 const L = (v: number) => v.toLocaleString("fr-FR");
+const jour = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Paramètres du calcul, lus dans le moteur : jamais recopiés à la main ici. */
 function Regles({ r, chargement }: { r?: ReglesFuel; chargement: boolean }) {
@@ -230,7 +231,8 @@ function Regles({ r, chargement }: { r?: ReglesFuel; chargement: boolean }) {
   const lignes: Array<[string, string]> = [
     ["Relevé de fin de période", `Le plus proche du dernier jour, entre ${r.fenetre_avant_j} jours avant et ${r.fenetre_apres_j} jours après`],
     ["Plusieurs sources le même jour", r.ordre_sources.map((x, i) => `${i + 1}. ${x.libelle}`).join(" · ")],
-    ["Certification", r.seuil_formule ? `Écart d'au plus ${r.seuil_formule.replace(" %", " % de la théorique")}${r.regle_version ? ` (règle ${r.regle_version}${r.regle_du ? `, en vigueur le ${r.regle_du.split("-").reverse().join("/")}` : ""})` : ""}` : `Écart d'au plus ${L(r.seuil_fixe_l)} L ou ${L(r.seuil_pct)} % de la théorique (le plus grand des deux)`],
+    ["Certification", r.seuil_formule ? `Écart d'au plus ${r.seuil_formule.replace(" %", " % de la théorique")}${r.regle_version ? ` (règle ${r.regle_version}${r.regle_du ? `, en vigueur le ${jour(r.regle_du)}` : ""}${r.regle_auteur ? `, décidée par ${r.regle_auteur}` : ""})` : ""}` : `Écart d'au plus ${L(r.seuil_fixe_l)} L ou ${L(r.seuil_pct)} % de la théorique (le plus grand des deux)`],
+    ...(r.regle_suivante ? [["Certification, à venir", `À partir du ${jour(r.regle_suivante.du)} : écart d'au plus ${r.regle_suivante.formule.replace(" %", " % de la théorique")} (règle ${r.regle_suivante.version}, décidée par ${r.regle_suivante.auteur})`] as [string, string]] : []),
     ["Ticket validé, non clôturé", `Compté pendant ${r.ticket_valide_age_max_j} jours au plus, marqué « livraison non confirmée »`],
     ["Ticket incohérent", `Refusé comme relevé si niveau avant + quantité ≠ niveau après (tolérance ${L(r.ticket_tolerance_l)} L ou ${L(r.ticket_tolerance_pct)} %) ; la quantité reste comptée`],
     ["Régularisation", `Commentaire obligatoire au-delà de ${L(r.commentaire_regularisation_l)} L`],

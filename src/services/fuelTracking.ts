@@ -3035,7 +3035,9 @@ export type SourceFuel = { cle: string; libelle: string; mode: "Automatique" | "
 /** Règles réellement appliquées par le calcul (lues dans le moteur) ; absent si l'API n'est pas à jour. */
 export type ReglesFuel = {
   version: string; mois_cloture_importe: string | null; moteur_depuis: string | null; ordre_sources: Array<{ code: string; libelle: string }>;
-  fenetre_avant_j: number; fenetre_apres_j: number; seuil_fixe_l: number; seuil_pct: number; seuil_formule?: string; regle_version?: string; regle_du?: string | null; ticket_valide_age_max_j: number;
+  fenetre_avant_j: number; fenetre_apres_j: number; seuil_fixe_l: number; seuil_pct: number; seuil_formule?: string; regle_version?: string; regle_du?: string | null; regle_auteur?: string | null;
+  /** Règle déjà enregistrée pour un mois à venir : elle ne change pas le mois en cours. */
+  regle_suivante?: { version: string; du: string; formule: string; auteur: string } | null; ticket_valide_age_max_j: number;
   ticket_tolerance_l: number; ticket_tolerance_pct: number; commentaire_regularisation_l: number; alerte_periode_ouverte_j: number };
 export type SourcesFuel = {
   regles?: ReglesFuel;
