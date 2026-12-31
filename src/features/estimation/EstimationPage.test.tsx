@@ -67,6 +67,12 @@ describe("EstimationPage", () => {
     const parties = within(bandeau.getByRole("navigation", { name: "Parties de l'estimation" })).getAllByRole("button");
     expect(parties.map(b => b.textContent)).toEqual(["Résultats EnerTrack", "Fiabilité et validation", "Détail du calcul", "Comparaison", "Contrôle a posteriori", "Coefficients K · S · F", "Nouveau calcul", "Méthode calcul conso"]);
     expect(parties[0]).toHaveAttribute("aria-current", "page");
+    // 31/12/2026 : Suivi Conso et Estimation sur la même ligne que les parties ; noms abrégés sur petit écran, complets au survol.
+    const pages = bandeau.getByRole("navigation", { name: "Conso & estimation" });
+    expect(within(pages).getAllByRole("link").map(a => a.textContent)).toEqual(["Suivi Conso", "Estimation"]);
+    expect(pages.parentElement).toContainElement(parties[0]);
+    expect(pages.parentElement).not.toContainElement(bandeau.getByRole("button", { name: "Lancer estimation" }));
+    expect(parties[1]).toHaveAttribute("title", "Fiabilité et validation");
     expect(screen.getAllByRole("button", { name: "Fiabilité et validation" })).toHaveLength(1);
     // Le mois en cours de calcul est signalé, et s'ouvre d'un clic.
     fireEvent.click(screen.getByRole("button", { name: "Voir" }));

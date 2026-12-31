@@ -10,7 +10,7 @@ import EtatSnowflake from "@/components/EtatSnowflake";
 
 /** `sousAdresses` : l'onglet couvre aussi ses sous-pages (ex. /dossier-grid-v11/synthese, /dossier-grid-v11/exigences). */
 export type OngletFusion = { to: string; label: string; roles?: string[]; sousAdresses?: boolean };
-/** `surUneLigne` : onglets tout à droite du titre, avec l'état de Snowflake et les actions de la page (`ActionsBandeau`) ; dessous, ses parties (`OngletsBandeau`). */
+/** `surUneLigne` : titre, état de Snowflake et actions de la page (`ActionsBandeau`) ; dessous, sur une même ligne, les onglets puis les parties de la page (`OngletsBandeau`). */
 export type Fusion = { id: string; titre: string; sousTitre: string; onglets: OngletFusion[]; sansBarreSur?: string[]; surUneLigne?: boolean };
 
 export const FUSIONS: Fusion[] = [
@@ -25,7 +25,7 @@ export const FUSIONS: Fusion[] = [
   },
   {
     // 23/12/2026 : rubrique « Conso & estimation » de la maquette cible ESCO (bloc Énergie du GRID).
-    // 30/12/2026 (demande utilisateur) : onglets à droite du bandeau, Prédiction IA retirée pour le moment (l'adresse /modules/prediction reste).
+    // 30/12/2026 (demande utilisateur) : onglets dans le bandeau, Prédiction IA retirée pour le moment (l'adresse /modules/prediction reste).
     id: "conso-estimation", titre: "Conso & estimation", sousTitre: "Facturée, mesurée et estimée, par site", surUneLigne: true,
     onglets: [
       { to: "/financial/suivi-conso", label: "Suivi Conso" },
@@ -76,20 +76,23 @@ export function OngletsFusion() {
         </div>
         <EtatSnowflake />
         <EmplacementActions />
-        <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, marginLeft: "auto", borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
+      </div>
+      {/* 31/12/2026 (demande utilisateur) : les deux pages au même niveau que les parties de l'Estimation (Résultats EnerTrack, Fiabilité…) */}
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 8, borderTop: "1px solid rgba(255,255,255,.16)", margin: "12px -6px -12px -6px" }}>
+        <nav aria-label={f.titre} style={{ display: "flex", gap: 3, padding: 3, margin: "7px 0", borderRadius: 10, background: "rgba(255,255,255,.14)" }}>
           {visibles.map((o) => {
             const actif = ongletCouvre(o, pathname);
             return (
               <Link key={o.to} to={o.to} aria-current={actif ? "page" : undefined}
-                style={{ padding: "7px 11px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
+                style={{ padding: "7px 10px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap",
                          color: actif ? FT.navy : "#fff", background: actif ? "#fff" : "transparent" }}>
                 {o.label}
               </Link>
             );
           })}
         </nav>
+        <EmplacementOnglets />
       </div>
-      <EmplacementOnglets />
     </div>
   );
   // Même bandeau que les écrans Fuel et Pilotage ESCO (dégradé bleu, titre « ESCO SN · … », onglets blancs).

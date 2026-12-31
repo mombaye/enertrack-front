@@ -559,8 +559,8 @@ function ComparisonTab({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 const PARTIES = [
-  ["resultats", "Résultats EnerTrack"], ["fiabilite", "Fiabilité et validation"], ["detail", "Détail du calcul"], ["comparaison", "Comparaison"],
-  ["controle", "Contrôle a posteriori"], ["coefficients", "Coefficients K · S · F"], ["nouveau", "Nouveau calcul"],
+  ["resultats", "Résultats EnerTrack"], ["fiabilite", "Fiabilité et validation", "Fiabilité"], ["detail", "Détail du calcul"], ["comparaison", "Comparaison"],
+  ["controle", "Contrôle a posteriori", "Contrôle"], ["coefficients", "Coefficients K · S · F", "Coefficients"], ["nouveau", "Nouveau calcul"],
   ["methode", "Méthode calcul conso"],
 ] as const;
 type EstimationTab = typeof PARTIES[number][0];
