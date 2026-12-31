@@ -2675,6 +2675,22 @@ export type ConsoFilters = {
   seuil_mensuel?: string;      // seuil de tolérance du bloc Vs mois précédent (code « minimum L_pourcentage » de l'équivalent N-1)
 };
 
+/** F11 : réglages d'une vue du tableau « Sites à traiter ». Un réglage absent vaut « aucun ». */
+export type EtatVueTableau = Pick<ConsoFilters, "tri_colonne" | "statut_bilan" | "zone" | "type_site" | "site" | "type_ge" | "fabricant_ge" | "typologie" | "typologie_energie"> & {
+  filtres_colonnes?: Record<string, string[]>; blocs_replies?: string[]; final_detaille?: boolean };
+export type VuesTableauFuel = { pretes: Array<{ cle: string; nom: string; aide: string; etat: EtatVueTableau }>; personnelles: Array<{ id: number; nom: string; etat: EtatVueTableau; modifie_le: string }> };
+export async function getVuesTableau() {
+  const { data } = await api.get<VuesTableauFuel>(`${BASE}/consommations/vues/`);
+  return data;
+}
+export async function enregistrerVueTableau(nom: string, etat: EtatVueTableau) {
+  const { data } = await api.post<VuesTableauFuel["personnelles"][number]>(`${BASE}/consommations/vues/`, { nom, etat });
+  return data;
+}
+export async function supprimerVueTableau(id: number) {
+  await api.delete(`${BASE}/consommations/vues/${id}/`);
+}
+
 /** Valeurs d'une colonne du tableau Suivi Conso (bouton ▼ de l'en-tête), parmi les sites retenus par les autres filtres. */
 export async function getConsoValeurs(params: ConsoFilters, colonne: string) {
   const { data } = await api.get<{ colonne: string; valeurs: Array<{ valeur: string; nb: number }> }>(`${BASE}/consommations/valeurs/`,

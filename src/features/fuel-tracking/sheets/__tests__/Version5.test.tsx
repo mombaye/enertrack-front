@@ -47,6 +47,7 @@ const cellule = (id: string, titre: RegExp | string, rang = 0) => {
 beforeEach(() => localStorage.clear());
 
 describe("C7 : relevés réels dans le tableau détaillé", () => {
+  beforeEach(() => localStorage.setItem("fuel-tableau-options", JSON.stringify({ finalDetaille: true })));      // colonnes du stock final une par une (F8 les regroupe d'office)
   it("BALOU : relevé du 19/11 au départ, période ouverte à la fin, sans quantité projetée ; le stock projeté reste dans le dernier bloc", () => {
     afficher();
     expect([cellule("BKL_0098", "Date de relevé initiale"), cellule("BKL_0098", "Quantité laissée retenue"), cellule("BKL_0098", "Source de donnée de stock")]).toEqual(["19/11/2026", "106,1", "Clôture de novembre (CK)"]);

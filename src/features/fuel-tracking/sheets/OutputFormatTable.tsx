@@ -6,6 +6,9 @@ import { createPortal } from "react-dom";
 import type { BlocTerrain, ConsoRavitaillement, ConsoRow, ConsoStockInitialSources, Certification, CertificationFuelSensor, FiabiliteFuelSensor, LigneTotaux, MoisAnalyse, ReleveEnoc, ReleveEnocPoint, SeuilAlerte } from "@/services/fuelTracking";
 import { ColumnFilterMenu, type ColValue } from "./ColumnFilterMenu";
 import { baseCourte, estLitres, estMoyenne, finTexte, formuleDelta, formuleTheorique, formuleVariation, pastilleFin, teinte, texteFiltre, titreCourt, URGENCE } from "./lectureTableau";
+import { CartesSites } from "./CartesSites";
+import { autresSources, autresTexte, cellulePourquoi, dernierReleveReel, libelleCapteur, pourquoiEtAction } from "./stockFinal";
+import { certificationBadge } from "./certificationBadge";
 
 const NAVY = "#1F3864";
 const GAP = 8;      // largeur (px) de l'espace entre deux blocs du tableau
@@ -58,7 +61,8 @@ const srcCompteur = (b: ConsoStockInitialSources | null | undefined) => (
 
 type Brut = string | number | null | undefined;
 /** `x` : valeur écrite dans l'export Excel quand elle n'est pas simplement celle du champ `f`. */
-type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; x?: (r: ConsoRow) => Brut; render: (r: ConsoRow) => ReactNode };
+/** `parts` : colonnes réunies dans celle-ci à l'écran (F8) ; l'export de la vue les écrit une par une. */
+type Col = { h: string; w: number; f?: string; left?: boolean; tot?: [string, string]; x?: (r: ConsoRow) => Brut; render: (r: ConsoRow) => ReactNode; parts?: Col[] };
 export type ColFilters = Record<string, string[]>;
 type ColFilterProps = { colFilters?: ColFilters; onColFilter?: (key: string, values: string[] | null) => void; loadValues?: (key: string) => Promise<ColValue[]> };
 export type ConsoTotaux = Record<string, Record<string, { total: number | null; sites: number; comptage?: boolean; oui?: boolean; valeur?: string;
@@ -76,7 +80,7 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
     `Fiabilité Fuel Sensor = ${f?.fiabilite_jours_fiables ?? "?"} jour(s) fiable(s) sur ${f?.fiabilite_jours ?? 30} (du ${fr(f?.fiabilite_debut)} au ${fr(f?.fiabilite_fin)}) = ${pct.toLocaleString("fr-FR")} %.`,
     "Un jour est fiable si :", ...(f?.fiabilite_criteres ?? []).map((c) => `  • ${c}`),
     ecarts.length ? `Jours non fiables : ${ecarts.map(([k, n]) => `${n} × ${k}`).join(" ; ")}.` : "Aucun jour non fiable.",
-    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Le Fuel Sensor est retenu pour le stock si ce taux atteint le seuil et si son statut de fiabilité (colonne voisine) n'est ni « Décalé » ni « Non certifié » ; sinon relevé ENOC, sinon relevé de terrain.",
+    "Source : données FMS uniquement (Snowflake VW_FUEL_REPORT). Le Fuel Sensor est retenu pour le stock si ce taux atteint le seuil et si son statut de fiabilité (colonne voisine) n'est ni « Décalé » ni « Non fiable » ; sinon relevé ENOC, sinon relevé de terrain.",
   ].join("\n");
   const color = pct >= 80 ? "#1E7B3C" : pct >= 50 ? "#B7791F" : "#B42318";
   return <span title={tip} style={{ fontWeight: 700, color }}>{pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %</span>;
@@ -85,7 +89,7 @@ const fiabilite = (pct: number | null | undefined, f: FiabiliteFuelSensor | unde
 // Statut de fiabilité Fuel Sensor (16/12/2026) : 3 contrôles cuve ; le survol explique ce qui a été appliqué
 const CERT_STYLE: Record<CertificationFuelSensor["code"], { bg: string; fg: string; icone: string }> = {
   CERTIFIE: { bg: "#E6F4EA", fg: "#1E7B3C", icone: "✓" }, PROBABLE: { bg: "#FFF8E1", fg: "#8A6100", icone: "≈" },
-  DECALE: { bg: "#FFF1E6", fg: "#B4530A", icone: "↕" }, NON_CERTIFIE: { bg: "#FDECEA", fg: "#B42318", icone: "✗" },
+  DECALE: { bg: "#FFF1E6", fg: "#B4530A", icone: "↕" }, NON_CERTIFIE: { bg: "#F1F3F6", fg: "#5B6B82", icone: "✗" },
   SANS_PREUVE: { bg: "#F1F3F6", fg: "#5B6B82", icone: "?" },
 };
 const statutFiabilite = (f: FiabiliteFuelSensor | undefined) => {
@@ -98,13 +102,13 @@ const statutFiabilite = (f: FiabiliteFuelSensor | undefined) => {
   const retenu = c.code === "DECALE" || c.code === "NON_CERTIFIE" ? "Fuel Sensor NON retenu pour le stock : relevé ENOC, sinon relevé de terrain."
     : c.code === "SANS_PREUVE" ? "Fuel Sensor retenu avec réserve (aucune preuve cuve sur la période)." : "Fuel Sensor retenu pour le stock.";
   const tip = [
-    `Statut : ${c.libelle} — ${c.pourquoi}.`, retenu, "",
+    `Statut : ${libelleCapteur(c)} — ${c.pourquoi}.`, retenu, "",
     `Contrôles appliqués (${c.periode ?? "60 jours avant le relevé"}) :`,
     ...(c.controles ?? []).map((x) => `  • ${x.controle} : ${x.resultat} — ${x.detail}`), "",
     c.regle ?? "",
   ].join("\n");
   return <span title={tip} style={{ display: "inline-block", padding: "2px 8px", borderRadius: 10, fontWeight: 700, fontSize: 12,
-    background: st.bg, color: st.fg, whiteSpace: "nowrap", cursor: "help" }}>{st.icone} {c.libelle}</span>;
+    background: st.bg, color: st.fg, whiteSpace: "nowrap", cursor: "help" }}>{st.icone} {libelleCapteur(c)}</span>;
 };
 
 // Relevé ENOC retenu (quantité et compteur) : le plus récent du jour entre le relevé de gardien et les refuelings ; d'où il vient au survol
@@ -245,6 +249,20 @@ const REFUS: Col[] = [
     return !t || t.nb == null ? ND(t?.motif_nd ?? undefined) : t.nb === 0 ? <span style={{ color: "#94A0B4" }} title="Aucun ticket refusé">—</span>
       : <span style={{ display: "block", whiteSpace: "normal" }}>{t.motifs}</span>; } },
 ];
+// F8 : à l'écran, 6 colonnes au lieu de 15 pour le stock final ; compteur du GE et tickets refusés ne changent pas. Tout revient avec « détail », et l'export du tableau garde tout
+function regrouperFinal(cols: Col[]): Col[] {
+  const de = (f: string) => cols.find((c) => c.f === f)!;
+  const S = "stock_final_terrain", D = "dernier_releve", F = "stock_final_sources";
+  const source = de(`${S}.source`), ouverte = (r: ConsoRow) => r.stock_final_terrain?.jours_ouverts != null;      // « Fin de période » le dit déjà : pas de source sans relevé de fin
+  return [FIN_PERIODE,
+    { ...de(`${S}.retenue_l`), h: "Stock final retenu (L)" }, { ...source, h: "Source retenue", x: (r) => (ouverte(r) ? null : source.x!(r)), render: (r) => (ouverte(r) ? ND(r.stock_final_terrain?.source ?? undefined) : source.render(r)) },
+    { h: "Dernier relevé réel", w: 190, f: `${D}.date`, left: true, tot: [D, "date"], parts: [de(`${D}.date`), de(`${D}.quantite_l`), de(`${D}.source`)], render: dernierReleveReel },
+    { h: "Pourquoi et action", w: 240, f: `${D}.remarque`, left: true, x: (r) => { const p = pourquoiEtAction(r); return [p.pourquoi, p.action].filter(Boolean).join(" ; ") || null; }, render: cellulePourquoi,
+      parts: [{ h: "Pourquoi", w: 0, x: (r) => pourquoiEtAction(r).pourquoi, render: () => null }, { h: "Action", w: 0, x: (r) => pourquoiEtAction(r).action ?? "", render: () => null }] },
+    { h: "Autres sources", w: 200, left: true, x: autresTexte, render: autresSources,
+      parts: [`${S}.terrain_l`, `${S}.gardiennage_l`, `${S}.fms_l`, `${F}.fms_fiabilite_pct`, `${F}.fms_certification`, `${D}.fms_date`, `${D}.fms_l`].map(de) },
+    ...cols.filter((c) => /^(stock_final_sources\.(compteur_|source_compteur)|tickets_refuses\.)/.test(c.f ?? ""))];
+}
 const DATE_FINALE_SRC: Record<string, string> = {
   FICHIER: "Date lue dans la ligne du fichier de clôture (Closing / Output App Fuel)",
   RELEVE: "Date du relevé de stock retenu, le dernier jour du mois (R-08)",
@@ -720,16 +738,6 @@ const analyseVariation = (moteurUnique: boolean): Col[] => [
   // Détail de l'alerte en langage clair, affiché en entier (retour à la ligne), liseré de la couleur de l'alerte
   { h: "Détail Alerte App Fuel", w: 440, left: true, f: "analyse_variation.alerte_detail", x: (r) => r.analyse_variation?.alerte_detail, render: (r) => alerteDetail(r.analyse_variation?.alerte, r.analyse_variation?.alerte_detail) },
 ];
-// Badge de la règle unique (lot R1) ; survol = motif, écart, seuil, version de la règle ; n.d. si non calculable
-function certificationBadge(c: Certification | null | undefined) {
-  if (!c) return <span style={{ color: "#94A0B4" }}>n.d.</span>;
-  const tip = [c.motif, c.ecart_l != null && c.seuil_l != null ? `écart ${Math.round(c.ecart_l)} L, seuil ${Math.round(c.seuil_l)} L` : null,
-    c.ratio != null ? `ratio retenue / théorique ${c.ratio}` : null, `${c.regle} (version ${c.regle_version})`].filter(Boolean).join(" · ");
-  if (c.statut === "NON_CALCULABLE") return <span style={{ color: "#6B7A90", fontWeight: 700 }} title={tip}>{c.libelle || "Non calculable"}</span>;
-  const ok = c.statut === "CERTIFIE";
-  return <span title={tip} style={{ fontWeight: 800, padding: "2px 8px", borderRadius: 999,
-    background: ok ? "#E6F4EA" : "#FDE8E8", color: ok ? "#1E7B3C" : "#B42318" }}>{ok ? "✓" : "✕"} {c.libelle || (ok ? "Certifié" : "Non certifié")}</span>;
-}
 const verdict = (a: { alerte?: string | null; alerte_nd?: string | null } | null | undefined) => a?.alerte ?? (a?.alerte_nd ? `n.d. — ${a.alerte_nd}` : null);
 // Badge « Alerte App Fuel » (analyse variation et analyse mensuelle) ; survol = motif / détail ; n.d. si non calculable
 function alerteBadge(alerte: string | null | undefined, tip: string | null | undefined, nd: string, sansVerdict?: string | null) {
@@ -1079,7 +1087,14 @@ const valeurBrute = (c: Col, r: ConsoRow): string | number => {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? fr(String(v)) : String(v);
 };
 export function lignesTableauDetaille(rows: ConsoRow[], totaux: LigneTotaux[] | null | undefined, mois: MoisAnalyse | undefined, moteurUnique: boolean) {
-  const blocs = blocsTableau(mois, moteurUnique);
+  return feuille(blocsTableau(mois, moteurUnique), rows, totaux, moteurUnique);
+}
+/** F16 : la vue telle qu'à l'écran, sur tous les sites du filtre : blocs dépliés seulement, colonnes vides masquées si l'option l'est, Stock final regroupé ou détaillé. */
+export function lignesVue(rows: ConsoRow[], totaux: LigneTotaux[] | null | undefined, mois: MoisAnalyse | undefined, moteurUnique: boolean, a: Pick<Affichage, "replis" | "opts">, gardees: string[] = []) {
+  const blocs = blocsVisibles(blocsEcran(mois, moteurUnique, a.opts.finalDetaille), rows, a.opts.masquerVides, gardees).filter((b) => !a.replis.includes(b.cle));
+  return feuille(blocs.map((b) => ({ ...b, cols: b.cols.flatMap((c) => c.parts ?? [c]) })), rows, totaux, moteurUnique);
+}
+function feuille(blocs: Bloc[], rows: ConsoRow[], totaux: LigneTotaux[] | null | undefined, moteurUnique: boolean) {
   const cols = blocs.flatMap((b) => b.cols.map((c) => ({ c, h: `${b.court} · ${c.h}` })));
   return {
     entetes: ["ID du site", ...(moteurUnique ? ["Points d'attention"] : []), ...cols.map((x) => x.h)],
@@ -1101,7 +1116,7 @@ const VUES_PROFIL: Array<[string, string, CleBloc[] | null]> = [
   ["fuel_manager", "Fuel Manager", ["initial", "ravitaillement", "final", "estimation"]],
   ["energy_desk", "Energy Desk", ["theorique", "variation", "mensuelle", "target", "estimation"]],
 ];
-const TOUS_BLOCS: CleBloc[] = ["inventaire", "initial", "ravitaillement", "final", "theorique", "variation", "mensuelle", "target", "estimation"];
+export const TOUS_BLOCS: CleBloc[] = ["inventaire", "initial", "ravitaillement", "final", "theorique", "variation", "mensuelle", "target", "estimation"];
 const lireReplis = (): CleBloc[] => {
   try { const v: unknown = JSON.parse(localStorage.getItem(REPLIS) ?? "[]"); return Array.isArray(v) ? TOUS_BLOCS.filter((b) => v.includes(b)) : []; } catch { return []; }
 };
@@ -1110,11 +1125,27 @@ const boutonVue = (actif: boolean): CSSProperties => ({ fontSize: 12, fontWeight
 
 // Options d'affichage (F5, F7, F14) : retenues sur ce navigateur, comme les blocs repliés
 const OPTIONS = "fuel-tableau-options";
-type Options = { barres: boolean; masquerVides: boolean; figer: boolean };
+type Options = { barres: boolean; masquerVides: boolean; figer: boolean; finalDetaille: boolean };
 const lireOptions = (): Options => {
-  const defaut = { barres: true, masquerVides: false, figer: false };
+  const defaut = { barres: true, masquerVides: false, figer: false, finalDetaille: false };
   try { const v = JSON.parse(localStorage.getItem(OPTIONS) ?? "{}") as Partial<Options> | null; return { ...defaut, ...(v && typeof v === "object" ? v : {}) }; } catch { return defaut; }
 };
+/** Blocs repliés et options du tableau. La page les tient quand elle doit les lire ou les changer (vues enregistrées, export de la vue). */
+export type Affichage = { replis: CleBloc[]; opts: Options; replier: (r: CleBloc[]) => void; regler: (x: Partial<Options>) => void };
+export function useAffichage(): Affichage {
+  const [replis, setReplis] = useState<CleBloc[]>(lireReplis);
+  const [opts, setOpts] = useState<Options>(lireOptions);
+  const retenir = (cle: string, v: unknown) => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage du navigateur indisponible : valable pour cette visite */ } };
+  return { replis, opts, replier: (r) => { setReplis(r); retenir(REPLIS, r); }, regler: (x) => { const o = { ...opts, ...x }; setOpts(o); retenir(OPTIONS, o); } };
+}
+/** Blocs tels qu'à l'écran : ceux du tableau, avec le bloc Stock final regroupé (F8) sauf si le détail est demandé. */
+const blocsEcran = (mois: MoisAnalyse | undefined, moteurUnique: boolean, finalDetaille: boolean) => blocsTableau(mois, moteurUnique)
+  .map((b) => (moteurUnique && !finalDetaille && b.cle === "final" ? { ...b, cols: regrouperFinal(b.cols) } : b));
+/** F5 : sans les colonnes qui n'ont aucune valeur sur ces sites. Une colonne filtrée ou triée (`gardees`) reste visible, sinon son réglage le serait moins. */
+function blocsVisibles(blocs: Bloc[], rows: ConsoRow[], masquerVides: boolean, gardees: string[]): Bloc[] {
+  if (!masquerVides || !rows.length) return blocs;
+  return blocs.map((g) => { const cols = g.cols.filter((c) => (c.f && gardees.includes(c.f)) || !rows.every((r) => VIDE.has(valeurBrute(c, r)))); return { ...g, cols: cols.length ? cols : g.cols.slice(0, 1) }; });
+}
 const INCOHERENCE = "incoherences.codes";
 /** Colonnes DELTA : la barre dit si l'écart dépasse le seuil de la ligne (celui du process, jamais le seuil simulé). */
 const seuilDelta = (r: ConsoRow, f: string | undefined): number | null | undefined => (f === "analyse_variation.delta_mesure_l" || f === "analyse_variation.delta_l" ? r.analyse_variation?.seuil_certification_l ?? r.analyse_variation?.tolerance_l
@@ -1122,7 +1153,9 @@ const seuilDelta = (r: ConsoRow, f: string | undefined): number | null | undefin
 const VIDE = new Set<string | number>(["n.d.", "", "—"]);
 
 export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters, onColFilter, loadValues, seuil, onSeuil, mois, tri, onTri, seuilsUrgence,
-  seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel, totauxLignes, moteurUnique = rows.some((r) => !!r.moteur) }: {
+  seuilTarget, onSeuilTarget, seuilMensuel, onSeuilMensuel, totauxLignes, affichage, cartes, moteurUnique = rows.some((r) => !!r.moteur) }: {
+  affichage?: Affichage;                    // tenu par la page ; sinon par le tableau lui-même
+  cartes?: boolean;                         // F15 : écran de moins de 700 px, une carte par site au lieu du tableau
   totauxLignes?: LigneTotaux[] | null;      // C11 : Total des lignes affichées, puis sites boostés, hors tableau et ensemble du parc
   moteurUnique?: boolean;                   // décembre 2026 et après : relevés réels de la chaîne terrain et conso déclarée de la chaîne comptable
   rows: ConsoRow[]; onDetail: (r: ConsoRow) => void; totaux?: ConsoTotaux; nbSites?: number;
@@ -1169,16 +1202,11 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
       </span>
     );
   };
-  const [replis, setReplis] = useState<CleBloc[]>(lireReplis);
-  const replier = (r: CleBloc[]) => { setReplis(r); try { localStorage.setItem(REPLIS, JSON.stringify(r)); } catch { /* stockage du navigateur indisponible : valable pour cette visite */ } };
-  const [opts, setOpts] = useState<Options>(lireOptions);
-  const regler = (x: Partial<Options>) => { const o = { ...opts, ...x }; setOpts(o); try { localStorage.setItem(OPTIONS, JSON.stringify(o)); } catch { /* idem */ } };
-  const tous = useMemo(() => blocsTableau(mois, moteurUnique), [mois, moteurUnique]);
-  // F5 : colonnes sans aucune valeur sur les sites affichés. Une colonne filtrée ou triée reste visible, sinon son réglage le serait moins
-  const vides = useMemo(() => (opts.masquerVides && rows.length
-    ? new Set(tous.flatMap((g) => g.cols.filter((c) => rows.every((r) => VIDE.has(valeurBrute(c, r)))).map((c) => `${g.cle}|${c.h}`))) : new Set<string>()), [opts.masquerVides, rows, tous]);
-  const masquee = (g: Bloc, c: Col) => vides.has(`${g.cle}|${c.h}`) && !(c.f && (colFilters?.[c.f] || triCle === c.f));
-  const groups = tous.map((g) => { const cols = g.cols.filter((c) => !masquee(g, c)); return { ...g, cols: cols.length ? cols : g.cols.slice(0, 1) }; });
+  const interne = useAffichage();
+  const { replis, opts, replier, regler } = affichage ?? interne;
+  const tous = useMemo(() => blocsEcran(mois, moteurUnique, opts.finalDetaille), [mois, moteurUnique, opts.finalDetaille]);
+  const gardees = [...Object.keys(colFilters ?? {}), triCle].join("|");
+  const groups = useMemo(() => blocsVisibles(tous, rows, opts.masquerVides, gardees.split("|")), [tous, rows, opts.masquerVides, gardees]);
   const nbMasquees = tous.reduce((s, g, i) => s + g.cols.length - groups[i].cols.length, 0);
   // F14 : colonnes figées à côté de l'ID (elles restent aussi dans leur bloc)
   const figees = opts.figer && moteurUnique ? [FIN_PERIODE, ...tous.flatMap((g) => g.cols).filter((c) => c.f === "analyse_variation.certification.statut")] : [];
@@ -1289,41 +1317,52 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
   const nomColonne = (key: string) => {
     if (key === "site_id") return "ID du site";
     if (key === INCOHERENCE) return "Incohérences";
-    for (const g of tous) { const c = g.cols.find((x) => x.f === key); if (c) return `${g.court} · ${titreCourt(c.h, c.f)}`; }
+    if (key === "analyse_variation.certification.libelle") return "Analyse variation · Certification";
+    // noms des colonnes détaillées : un filtre posé avant le regroupement garde le sien
+    for (const g of blocsTableau(mois, moteurUnique)) { const c = g.cols.find((x) => x.f === key); if (c) return `${g.court} · ${titreCourt(c.h, c.f)}`; }
     return key;
   };
   const filtres = Object.entries(colFilters ?? {});
   const puce: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid #B9CDEB", background: "#EAF2FD", color: "#173E75", borderRadius: 999, padding: "3px 4px 3px 10px", fontSize: 12, fontWeight: 600 };
   const croix: CSSProperties = { border: "none", background: "none", color: "inherit", fontSize: 15, lineHeight: 1, cursor: "pointer", padding: "2px 6px" };
   const surIncoherences = !!colFilters?.[INCOHERENCE], nbIncoherences = T("incoherences", "codes");
+  const legende = (
+    <div role="note" aria-label="Légende du tableau" style={{ padding: "0 12px 8px", fontSize: 11.5, color: "#4A5568", lineHeight: 1.6 }}>
+      <b>Légende.</b> <b>*</b> valeur négative, plafonnée, extrapolée ou avec réserve · <b>≈</b> estimation, jamais un relevé · <b>↺</b> livraison corrigée d'après le relevé · <b>ⓘ ⚠</b> à vérifier · <b>n.d.</b> non disponible,
+      jamais 0. Le motif s'affiche au survol.{moteurUnique && <> Barre à gauche de l'ID, jours sans relevé réel : {([["vert", "période fermée"], ["gris", seuilsUrgence ? `moins de ${seuilsUrgence.ambre} j` : "récent"], ["ambre", seuilsUrgence ? `${seuilsUrgence.ambre} à ${seuilsUrgence.rouge - 1} j` : "à surveiller"],
+        ["rouge", seuilsUrgence ? `${seuilsUrgence.rouge} j et plus, ou pas de stock de départ` : "urgent, ou pas de stock de départ"], ["hors", "site boosté, hors bilan"]] as const).map(([k, lib], i) => <span key={k} style={{ whiteSpace: "nowrap" }}>{i ? ", " : ""}
+          <span aria-hidden style={{ display: "inline-block", width: 5, height: 11, borderRadius: 2, background: URGENCE[k].barre, verticalAlign: "-1px", marginRight: 4 }} />{lib}</span>)}.
+        {" "}Sous l'ID du site : {(["rouge", "orange", "bleu"] as const).map((k, i) => <span key={k}>{i ? ", " : ""}<b style={{ color: ATTENTION[k].c }}>{k}</b> {ATTENTION[k].lib}</span>)}.</>}
+    </div>);
   const caseOption = (cle: keyof Options, lib: string, aide: string) => (
     <label title={aide} style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "#1B2433", cursor: "pointer" }}>
       <input type="checkbox" checked={opts[cle]} onChange={(e) => regler({ [cle]: e.target.checked })} />{lib}</label>);
   return (
     <div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", padding: "8px 12px 6px" }}>
-        <span role="group" aria-label="Vue du tableau par profil" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
+        {!cartes && <span role="group" aria-label="Vue du tableau par profil" style={{ display: "inline-flex", flexWrap: "wrap", gap: 6 }}>
           {VUES_PROFIL.map(([cle, lib, blocs]) => <button key={cle} type="button" aria-pressed={vueActive === cle} style={boutonVue(vueActive === cle)}
             title={blocs ? `Déplie ${groups.filter((g) => blocs.includes(g.cle)).map((g) => g.court.toLowerCase()).join(", ")} ; les autres blocs restent repliés, à portée de clic` : "Déplie les 9 blocs"}
             onClick={() => replier(blocs ? TOUS_BLOCS.filter((b) => !blocs.includes(b)) : [])}>{lib}</button>)}
-        </span>
-        {replis.length < TOUS_BLOCS.length && <button type="button" style={boutonVue(false)} onClick={() => replier(TOUS_BLOCS)}>Tout replier</button>}
+        </span>}
+        {!cartes && replis.length < TOUS_BLOCS.length && <button type="button" style={boutonVue(false)} onClick={() => replier(TOUS_BLOCS)}>Tout replier</button>}
         {moteurUnique && onColFilter && (nbIncoherences != null || surIncoherences) && <button type="button" aria-pressed={surIncoherences} disabled={!nbIncoherences && !surIncoherences}
           title="Sites où deux chiffres du tableau se contredisent : la case en cause est encadrée en rouge, sa raison est au survol" onClick={() => onColFilter(INCOHERENCE, surIncoherences ? null : ["sauf:"])}
           style={{ ...boutonVue(false), ...(surIncoherences ? { background: "#A32020", borderColor: "#A32020", color: "#fff" } : nbIncoherences ? { borderColor: "#E3A3A3", color: "#A32020" } : { color: "#5B6577", cursor: "default" }) }}>
           Sites avec incohérence : {(nbIncoherences ?? 0).toLocaleString("fr-FR")}</button>}
-        <span role="group" aria-label="Options d'affichage" style={{ display: "inline-flex", flexWrap: "wrap", gap: 12, marginLeft: "auto" }}>
+        {!cartes && <span role="group" aria-label="Options d'affichage" style={{ display: "inline-flex", flexWrap: "wrap", gap: 12, marginLeft: "auto" }}>
           {caseOption("masquerVides", `Masquer les colonnes vides${nbMasquees ? ` (${nbMasquees} masquée${nbMasquees > 1 ? "s" : ""})` : ""}`, "Colonnes sans aucune valeur sur les sites affichés ; l'export garde toutes les colonnes")}
           {caseOption("barres", "Barres", "Barre proportionnelle à la plus grande valeur affichée ; pour un DELTA, rouge au-delà du seuil, verte sinon")}
+          {moteurUnique && caseOption("finalDetaille", "Stock final détaillé", "Montre une par une les colonnes regroupées du bloc Stock final")}
           {moteurUnique && caseOption("figer", "Figer fin de période et certification", "Garde ces deux colonnes à côté de l'ID pendant le défilement")}
-        </span>
+        </span>}
       </div>
-      <nav aria-label="Blocs du tableau" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "0 12px 6px" }}>
+      {!cartes && <nav aria-label="Blocs du tableau" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "0 12px 6px" }}>
         {groups.map((g) => { const p = plie(g), chiffre = p ? chiffreCle[g.cle]() : null; return (
           <button key={g.cle} type="button" role="link" onClick={() => allerA(g.cle)} title={p ? `Déplier « ${g.nom} » et y aller` : `Aller à « ${g.nom} »`}
             style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700, padding: "3px 9px", borderRadius: 8, border: "1px solid transparent", background: p ? "#F3F5F9" : teinte(g.fond, 0.09), color: "#1B2433", cursor: "pointer" }}>
             <span aria-hidden style={{ width: 9, height: 9, borderRadius: 3, background: g.fond }} />{g.court}{chiffre && <span style={{ fontWeight: 600, color: "#5B6577" }}>{chiffre}</span>}</button>); })}
-      </nav>
+      </nav>}
       {(filtres.length > 0 || triCle) && <div role="group" aria-label="Filtres et tri en cours" style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "0 12px 6px" }}>
         {filtres.map(([key, v]) => <span key={key} style={puce}>
           {key !== INCOHERENCE && loadValues ? <button type="button" title="Modifier ce filtre" onClick={(e) => setMenu({ key, title: nomColonne(key), anchor: e.currentTarget.getBoundingClientRect() })}
@@ -1332,13 +1371,8 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
         {triCle && <span style={{ ...puce, background: "#F3F5F9", borderColor: "#C9D3E3", color: "#1B2433" }}><span>Tri : <b>{nomColonne(triCle)}</b> {triSens === "asc" ? "▲ croissant" : "▼ décroissant"}</span>
           <button type="button" aria-label="Retirer le tri" style={croix} onClick={() => onTri?.(null)}>×</button></span>}
       </div>}
-      <div role="note" aria-label="Légende du tableau" style={{ padding: "0 12px 8px", fontSize: 11.5, color: "#4A5568", lineHeight: 1.6 }}>
-        <b>Légende.</b> <b>*</b> valeur négative, plafonnée, extrapolée ou avec réserve · <b>≈</b> estimation, jamais un relevé · <b>↺</b> livraison corrigée d'après le relevé · <b>ⓘ ⚠</b> à vérifier · <b>n.d.</b> non disponible,
-        jamais 0. Le motif s'affiche au survol.{moteurUnique && <> Barre à gauche de l'ID, jours sans relevé réel : {([["vert", "période fermée"], ["gris", seuilsUrgence ? `moins de ${seuilsUrgence.ambre} j` : "récent"], ["ambre", seuilsUrgence ? `${seuilsUrgence.ambre} à ${seuilsUrgence.rouge - 1} j` : "à surveiller"],
-          ["rouge", seuilsUrgence ? `${seuilsUrgence.rouge} j et plus, ou pas de stock de départ` : "urgent, ou pas de stock de départ"], ["hors", "site boosté, hors bilan"]] as const).map(([k, lib], i) => <span key={k} style={{ whiteSpace: "nowrap" }}>{i ? ", " : ""}
-            <span aria-hidden style={{ display: "inline-block", width: 5, height: 11, borderRadius: 2, background: URGENCE[k].barre, verticalAlign: "-1px", marginRight: 4 }} />{lib}</span>)}.
-          {" "}Sous l'ID du site : {(["rouge", "orange", "bleu"] as const).map((k, i) => <span key={k}>{i ? ", " : ""}<b style={{ color: ATTENTION[k].c }}>{k}</b> {ATTENTION[k].lib}</span>)}.</>}
-      </div>
+      {cartes ? <details style={{ padding: "0 12px 8px", fontSize: 12 }}><summary style={{ cursor: "pointer", color: "#4A5568", fontWeight: 600 }}>Légende</summary>{legende}</details> : legende}
+      {cartes ? <CartesSites rows={rows} onSite={onDetail} /> :
     <div ref={zone} style={{ overflow: "auto", maxHeight: "72vh", borderRadius: 14, border: TRAIT, margin: "0 8px 8px" }} tabIndex={0} role="region" aria-label="Tableau des sites au format du fichier Output App Fuel">
       <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "max-content", minWidth: "100%" }}>
         <thead>
@@ -1356,6 +1390,10 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
                       style={{ position: p ? "static" : "sticky", left: largeurFigee + 18, border: "none", background: p && actifs ? "#1F5FBF" : "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer",
                         ...(p ? { width: "100%", height: "100%", borderRadius: "12px 12px 0 0" } : {}) }}>
                       {p ? "▸" : `▾ ${g.nom}`}</button>
+                    {!p && moteurUnique && g.cle === "final" && <button type="button" aria-pressed={opts.finalDetaille} onClick={() => regler({ finalDetaille: !opts.finalDetaille })}
+                      title={opts.finalDetaille ? "Regrouper les relevés du stock final en 6 colonnes" : "Montrer une par une les colonnes regroupées ; l'export du tableau détaillé les garde toutes"}
+                      style={{ marginLeft: 12, border: "1px solid rgba(255,255,255,.65)", background: "none", color: "#fff", borderRadius: 999, padding: "1px 9px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
+                      {opts.finalDetaille ? "▾ regrouper" : "▸ détail"}</button>}
                   </th>
                 </Fragment>);
             })}
@@ -1427,7 +1465,7 @@ export function OutputFormatTable({ rows, onDetail, totaux, nbSites, colFilters,
         </tbody>
         {autresTot.length > 0 && <tfoot>{autresTot.map((l, k) => totRow(l, k + 1))}</tfoot>}
       </table>
-    </div>
+    </div>}
       {menu && loadValues && onColFilter && (
         <ColumnFilterMenu key={menu.key} title={menu.title} anchor={menu.anchor} selected={colFilters?.[menu.key]} load={() => loadValues(menu.key)}
           onApply={(v) => { onColFilter(menu.key, v); setMenu(null); }} onClose={() => setMenu(null)} />

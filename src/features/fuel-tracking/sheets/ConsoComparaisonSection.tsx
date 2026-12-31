@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Database, Download, Eye, Factory, Layers, List, MapPin, RefreshCw, Search, Tag, XCircle, Zap } from "lucide-react";
 import {
   certifyPeriodBalance, downloadConsoExport, getConsoValeurs, getConsommations, getConsommationsPeriodes, getDroitsFuel,
-  type ConsoFilters, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut, telechargerAnalyseFinance, telechargerClotureFinance,
+  type ConsoFilters, type EtatVueTableau, type ConsoFraicheur, type FuelConsommationSources, type ConsoRow, type ConsoStatutBilan, type ConsoTargetStatut, telechargerAnalyseFinance, telechargerClotureFinance,
 } from "@/services/fuelTracking";
 import { telechargerExcel } from "../exportExcel";
 import { Modal, Skeleton } from "../ui";
@@ -18,7 +18,9 @@ import { SitesBoostesSection } from "./SitesBoostesSection";
 import { ControleEnocSection } from "./ControleEnocSection";
 import { VueEnsemble } from "./VueEnsemble";
 import { aQualifier, calculTheorique, DrillSites, EnteteMaquette, EtatTousSites, FicheSite, fr as litres, lignesExportMoteur, OngletAQualifier, OngletCertification, OngletRepartition, SEUIL_UNIQUE_LIB, signe, SitesCompact, SyntheseAnalyses, SyntheseInventaire, valeursSite, VueDirection, moisEntier, nbSitesPerimetre, perimetreLib, type DrillKey, type OngletConso, type VueConso } from "./SuivisConsoVues";
-import { lignesTableauDetaille, OutputFormatTable, type ColFilters } from "./OutputFormatTable";
+import { lignesTableauDetaille, lignesVue, OutputFormatTable, TOUS_BLOCS, useAffichage, type ColFilters } from "./OutputFormatTable";
+import { VuesTableau } from "./VuesTableau";
+import { useEtroit } from "./useEtroit";
 import { DataHealthPanel } from "./DataHealthPanel";
 import { RegleCph, SiteDetailModal } from "./ControleCphSheet";
 
@@ -240,7 +242,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   const [vue, setVue] = useState<VueConso>("direction");   // Direction s'ouvre en premier
   const [drill, setDrill] = useState<DrillKey | null>(null);
   const [fiche, setFiche] = useState<ConsoRow | null>(null);
-  const [modeSites, setModeSites] = useState<"compact" | "detail">("compact");
+  const [modeChoisi, setModeSites] = useState<"compact" | "detail">("compact");
+  const etroit = useEtroit();
+  const modeSites = etroit ? "detail" : modeChoisi;        // F15 : sur téléphone, une seule vue, en cartes
+  const affichage = useAffichage();                        // blocs et options du tableau détaillé : lus par les vues enregistrées et l'export de la vue
   const droitsQ = useQuery({ queryKey: ["fuel-droits"], queryFn: getDroitsFuel, staleTime: 5 * 60_000, retry: 1 });
   const droits = droitsQ.data;
   const tousDroits = !!droits && !droits.role_fuel && Object.values(droits.actions).length > 0 && Object.values(droits.actions).every(Boolean);
@@ -300,6 +305,16 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
     set("filtres_colonnes", Object.keys(next).length ? JSON.stringify(next) : "");
   };
 
+  // F11 : ce qu'une vue enregistrée garde, et comment elle s'ouvre. Les filtres posés avant sont remplacés ; les seuils choisis restent
+  const vueEcran: EtatVueTableau = { filtres_colonnes: colFilters, tri_colonne: f.tri_colonne, statut_bilan: f.statut_bilan, zone: f.zone, type_site: f.type_site, site: site || undefined,
+    type_ge: f.type_ge, fabricant_ge: f.fabricant_ge, typologie: f.typologie, typologie_energie: f.typologie_energie, blocs_replies: affichage.replis, final_detaille: affichage.opts.finalDetaille };
+  const ouvrirVue = ({ filtres_colonnes, blocs_replies, final_detaille, site: s, ...reste }: EtatVueTableau) => {
+    setF((o) => ({ seuil: o.seuil, seuil_target: o.seuil_target, seuil_mensuel: o.seuil_mensuel, ...reste, filtres_colonnes: filtres_colonnes && Object.keys(filtres_colonnes).length ? JSON.stringify(filtres_colonnes) : undefined }));
+    setSite(s ?? ""); setSiteInput(s ?? ""); setPage(1); setModeSites("detail");
+    affichage.replier(TOUS_BLOCS.filter((b) => blocs_replies?.includes(b)));
+    if (final_detaille !== undefined) affichage.regler({ finalDetaille: final_detaille });
+  };
+
   const exportCsv = async (kind: "controle_complet" | "anomalies_fuel" | "priorites_donnees" | "rapport_imports") => {
     setBusy(kind); setMsg(null);
     try {
@@ -334,13 +349,17 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
   };
 
   // C7.5 : le tableau détaillé tel qu'à l'écran, sur tous les sites filtrés, avec toutes ses colonnes (blocs repliés compris) et ses lignes de totaux
-  const exporterTableau = async () => {
+  // F16 : `vue`, les seules colonnes affichées (blocs dépliés, colonnes vides masquées si l'option l'est)
+  const exporterTableau = async (vue = false) => {
     setBusy("tableau"); setMsg(null);
+    const nom = vue ? "Vue affichée" : "Tableau détaillé";
     try {
       const { r, rows } = await toutesLesLignes(params.tri_colonne);
-      const x = lignesTableauDetaille(rows.map(safeRow), r.totaux_lignes ?? (r.totaux ? [{ cle: "tableau", libelle: "Total", sites: r.total, totaux: r.totaux }] : null), r.analyse_mensuelle, !!r.vue_ensemble?.certification.type);
-      telechargerExcel(`tableau_detaille_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, "Tableau détaillé");
-      setMsg(`Tableau détaillé : ${rows.length.toLocaleString("fr-FR")} site(s), ${x.entetes.length.toLocaleString("fr-FR")} colonnes.${(r.sources_en_attente ?? 0) > 0 ? ` Lecture en cours pour ${r.sources_en_attente} site(s) : leurs cases « n.d. » ne sont pas définitives.` : ""}`);
+      const totaux = r.totaux_lignes ?? (r.totaux ? [{ cle: "tableau" as const, libelle: "Total", sites: r.total, totaux: r.totaux }] : null), unique = !!r.vue_ensemble?.certification.type, lignes = rows.map(safeRow);
+      const x = vue ? lignesVue(lignes, totaux, r.analyse_mensuelle, unique, affichage, [...Object.keys(colFilters), (f.tri_colonne ?? "").split(":")[0]])
+        : lignesTableauDetaille(lignes, totaux, r.analyse_mensuelle, unique);
+      telechargerExcel(`${vue ? "vue" : "tableau_detaille"}_${r.periode?.debut?.slice(0, 10)}_${r.periode?.fin?.slice(0, 10)}`, x.entetes, x.lignes, nom);
+      setMsg(`${nom} : ${rows.length.toLocaleString("fr-FR")} site(s), ${x.entetes.length.toLocaleString("fr-FR")} colonnes.${(r.sources_en_attente ?? 0) > 0 ? ` Lecture en cours pour ${r.sources_en_attente} site(s) : leurs cases « n.d. » ne sont pas définitives.` : ""}`);
     } catch { setMsg("Export impossible pour cette période."); } finally { setBusy(null); }
   };
 
@@ -540,6 +559,7 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
             <input type="checkbox" checked={!!colFilters[HORS_ESCO.colonne]?.includes(HORS_ESCO.sauf)} onChange={(e) => setColFilter(HORS_ESCO.colonne, e.target.checked ? [HORS_ESCO.sauf] : null)} />
             Masquer les sites hors scope ESCO
           </label>
+          {mu && <VuesTableau ecran={vueEcran} onOuvrir={ouvrirVue} style={filtre} />}
           {nColFilters > 0 && (
             <button type="button" onClick={() => set("filtres_colonnes", "")} title="Retirer les filtres posés dans les en-têtes de colonnes"
               style={{ height: 38, fontSize: 12.5, fontWeight: 700, padding: "0 12px", borderRadius: 10, border: `1px solid ${FT.border}`, background: FT.card, color: FT.text, cursor: "pointer" }}>
@@ -555,10 +575,10 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
             {exportOuvert && (
               <div role="menu" style={{ position: "absolute", right: 0, top: 44, zIndex: 20, minWidth: 220, background: FT.card, border: `1px solid ${FT.border}`, borderRadius: 12,
                                         boxShadow: "0 12px 28px rgba(15,23,42,.14)", padding: 6 }}>
-                {([["controle_complet", mu ? (enAnalyse ? "Analyse de la période (Excel)" : "Fichier Finance (Excel)") : "Contrôle complet"], ["tableau", "Tableau détaillé (Excel)"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).map(([kind, label]) => {
+                {([["controle_complet", mu ? (enAnalyse ? "Analyse de la période (Excel)" : "Fichier Finance (Excel)") : "Contrôle complet"], ["vue", "Vue affichée (Excel)"], ["tableau", "Tableau détaillé (Excel)"], ["anomalies_fuel", "Anomalies Fuel"], ["priorites_donnees", "Priorités données"], ["rapport_imports", "Rapport imports"]] as const).filter(([kind]) => kind !== "vue" || (modeSites === "detail" && !etroit)).map(([kind, label]) => {
                   const off = noBilan && !mu && kind !== "rapport_imports";
                   return (
-                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void (kind === "tableau" ? exporterTableau() : kind === "controle_complet" ? exporterFinance() : mu && kind !== "rapport_imports" ? exporterListe(kind, label) : exportCsv(kind)); }}
+                    <button key={kind} type="button" role="menuitem" disabled={off} onClick={() => { setExportOuvert(false); void (kind === "tableau" || kind === "vue" ? exporterTableau(kind === "vue") : kind === "controle_complet" ? exporterFinance() : mu && kind !== "rapport_imports" ? exporterListe(kind, label) : exportCsv(kind)); }}
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 13,
                                fontWeight: 600, color: off ? FT.textSub : FT.text, cursor: off ? "not-allowed" : "pointer" }}
                       onMouseEnter={(e) => { if (!off) e.currentTarget.style.background = FT.slateL; }} onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}>
@@ -594,16 +614,16 @@ export function ConsoComparaisonSection({ extra, period, periodPicker, sources }
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderBottom: `1px solid ${FT.border}` }}>
           <span style={{ fontSize: 13, fontWeight: 800, color: FT.text }}>Sites à traiter · {nf(d?.rows.length ?? 0)} sur {nf(d?.total ?? 0)}{modeSites === "compact" ? ", triés par écart" : ""}</span>
-          <span role="group" aria-label="Affichage des sites" style={{ display: "inline-flex", gap: 4 }}>
+          {!etroit && <span role="group" aria-label="Affichage des sites" style={{ display: "inline-flex", gap: 4 }}>
             {([["compact", "Vue compacte"], ["detail", "Tableau détaillé"]] as const).map(([k, lib]) => (
               <button key={k} type="button" aria-pressed={modeSites === k} onClick={() => setModeSites(k)}
                 style={{ fontSize: 12.5, fontWeight: 700, padding: "6px 12px", borderRadius: 999, border: `1px solid ${modeSites === k ? FT.navy : FT.border}`,
                   background: modeSites === k ? FT.navy : FT.card, color: modeSites === k ? "#fff" : FT.textMid, cursor: "pointer" }}>{lib}</button>
             ))}
-          </span>
+          </span>}
         </div>
         <div style={{ opacity: pageLoading ? 0.45 : 1, transition: "opacity .15s", pointerEvents: pageLoading ? "none" : undefined }} aria-busy={pageLoading}>
-          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => setDetail({ row: r, tab: "hub" })} totaux={d?.totaux} totauxLignes={d?.totaux_lignes} nbSites={d?.total} moteurUnique={mu}
+          {modeSites === "compact" ? <SitesCompact rows={(d?.rows ?? []).map(safeRow)} total={d?.total ?? 0} onSite={setFiche} /> : <OutputFormatTable rows={(d?.rows ?? []).map(safeRow)} onDetail={(r) => (etroit ? setFiche(r) : setDetail({ row: r, tab: "hub" }))} cartes={etroit} affichage={affichage} totaux={d?.totaux} totauxLignes={d?.totaux_lignes} nbSites={d?.total} moteurUnique={mu}
             colFilters={colFilters} onColFilter={setColFilter} loadValues={(key) => getConsoValeurs(params, key)}
             tri={f.tri_colonne} onTri={(t) => set("tri_colonne", t ?? "")} seuilsUrgence={d?.seuils_urgence_j}
             mois={d?.analyse_mensuelle} seuil={d?.seuil_alerte} onSeuil={(code) => set("seuil", code === d?.seuil_alerte?.defaut ? "" : code)}
