@@ -24,6 +24,14 @@ const lignes = async () => (await screen.findAllByRole("row")).slice(1).map((r) 
 describe("Écart de redevance par site", () => {
   beforeEach(() => vi.restoreAllMocks());
 
+  it("dit la condition qui manque quand un site facturé n'est pas évalué", async () => {
+    vi.spyOn(apiFin, "fetchEcartsRedevance").mockResolvedValue({ ...d, causes: { SANS_REDEVANCE: { sites: 1, ecart: "0" } },
+      lignes: [l("DKR_0010", { cause: "SANS_REDEVANCE", ecart: null, enertrack: null, evalue: false, connu: true, raison: "« Paiement facture » = Sonatel, pas Aktivco" })] });
+    rendre();
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "SANS_REDEVANCE" } });
+    expect((await lignes())[0]).toContain("Pas dans l'évaluation financière du mois : « Paiement facture » = Sonatel, pas Aktivco.");
+  });
+
   it("montre les sites en écart, leur cause et le load provisoire", async () => {
     vi.spyOn(apiFin, "fetchEcartsRedevance").mockResolvedValue(d);
     rendre();

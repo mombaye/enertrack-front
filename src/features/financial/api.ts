@@ -467,6 +467,8 @@ export interface LigneEcart {
   site_id: string; site_name: string | null; zone: string | null; cause: CauseEcart; ecart: string | null;
   /** Dans l'évaluation financière du mois ; dans la Gestion des sites. */
   evalue: boolean; connu: boolean;
+  /** Site facturé sans redevance dans EnerTrack : la condition qui manque. */
+  raison?: string | null;
   enertrack: { redevance: string | null; typologie: string | null; configuration: string | null; load_w: number | null; load_origine: string | null; load_mois: string | null } | null;
   aktivco: { typologie: string | null; configuration: string | null; load_w: number | null; prorata: string | null; redevance: string | null; mois_entier: string | null; cible_kwh: string | null; recalcule?: boolean } | null;
 }
