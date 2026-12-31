@@ -713,8 +713,9 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
     const countHc = Number((evalStats as any)?.count_hc || 0);
     const countPc = Number((evalStats as any)?.count_pc || 0);
     const countTotal = Number((evalStats as any)?.count_total || 0);
-    const ratio = totalFacture ? (totalRedevance / totalFacture - 1) * 100 : null;
-    return { totalRedevance, totalFacture, totalMarge, countOk, countNok, countHc, countPc, countTotal, ratio };
+    const sansCout = n((evalStats as any)?.redevance_sans_cout), countSansCout = Number((evalStats as any)?.count_sans_cout || 0);
+    const ratio = totalFacture ? ((totalRedevance - sansCout) / totalFacture - 1) * 100 : null;
+    return { totalRedevance, totalFacture, totalMarge, countOk, countNok, countHc, countPc, countTotal, sansCout, countSansCout, ratio };
   }, [evalStats]);
 
   const activeFilters = [
@@ -735,6 +736,7 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
     marge: n(r.total_marge),
     ok: Number(r.sites_ok || 0),
     nok: Number(r.sites_nok || 0),
+    sansCout: n(r.redevance_sans_cout),
   })), [chartData]);
 
   const inputStyle: CSSProperties = { height: 38, borderRadius: 12, border: `1px solid ${C.slate[200]}`, background: "#fff", padding: "0 12px", fontSize: 12, color: C.slate[700], outline: "none", boxShadow: "0 1px 2px rgba(0,0,0,.04)" };
@@ -761,7 +763,7 @@ function FinancialModuleContent({ onLock }: { onLock: () => void }) {
       <div style={{ display: "grid", gap: 16 }}>
         <GrilleKpi>
           <KpiCard label="Marge cumulée" value={fmtMoney(stats.totalMarge)} sub={`${stats.countOk} OK · ${stats.countNok} NOK`} accent={moneyColor(stats.totalMarge)} help="Somme des marges : redevance - montant HTVA réel." />
-          <KpiCard label="Redevance" value={fmtMoney(stats.totalRedevance)} sub="Total attendu" accent={C.blue[300]} help="Somme des redevances calculées depuis le catalogue." />
+          <KpiCard label="Redevance" value={fmtMoney(stats.totalRedevance)} sub={stats.countSansCout ? `dont ${fmtMoney(stats.sansCout)} sans coût connu` : "Total attendu"} accent={C.blue[300]} help={`Somme des redevances calculées depuis le catalogue.${stats.countSansCout ? ` ${stats.countSansCout} lignes n'ont ni facture ni estimation : leur redevance est comptée ici, pas dans la marge ni dans le rapport Redev./Fact.` : ""}`} />
           <KpiCard label="Facture HTVA" value={fmtMoney(stats.totalFacture)} sub="Total réel Sénélec" accent={C.orange.main} help="Montant hors TVA réel facturé." />
           <KpiCard label="Marge NOK" value={String(stats.countNok)} sub={`${stats.countTotal} lignes analysées`} accent={stats.countNok ? C.nok.main : C.ok.main} help="Nombre de lignes dont la marge est négative." />
           <KpiCard label="Hors catalogue" value={String(stats.countHc)} sub={`${stats.countPc} périodes courtes`} accent={stats.countHc ? C.warn.main : C.cyan.main} help="Sites dont le load a nécessité un fallback catalogue." />
@@ -1012,7 +1014,8 @@ function EvaluationTable({ rows, onOpenDetail, selectedIds, onToggleSelect, allO
                     ) : null}
                   </div>
                 </Td>
-                <Td right><strong style={{ color: moneyColor(ev.marge), fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtMoney(ev.marge)}</strong></Td>
+                <Td right>{ev.marge_statut ? <strong style={{ color: moneyColor(ev.marge), fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtMoney(ev.marge)}</strong>
+                  : <span title={ev.calculation_warning || "Redevance ou coût du mois non connu."} style={{ color: C.slate[500], fontWeight: 800 }}>n.d.</span>}</Td>
                 <Td center><StatusBadge status={ev.marge_statut} /></Td>
                 <Td center><RecurrenceBadge type={ev.recurrence_type} months={ev.recurrence_mois_nok} /></Td>
                 <Td center><div style={{ display: "inline-flex", gap: 5 }}>{ev.hors_catalogue ? <Badge tone="warn">HC</Badge> : null}{ev.periode_courte ? <Badge tone="cyan">PC</Badge> : null}{!ev.hors_catalogue && !ev.periode_courte ? <span style={{ color: C.slate[400] }}>—</span> : null}</div></Td>
@@ -1027,12 +1030,13 @@ function EvaluationTable({ rows, onOpenDetail, selectedIds, onToggleSelect, allO
 }
 
 function DashboardView({ loading, chartRows, margeData }: { loading: boolean; chartRows: any[]; margeData: SiteMargeRow[] }) {
+  const sansCout = chartRows.reduce((s, r) => s + (r.sansCout || 0), 0);
   if (loading) return <Card><EmptyState title="Chargement du dashboard…" text="Préparation des graphiques financiers." icon={<Loader2 size={22} style={{ animation: "spin 1s linear infinite" }} />} /></Card>;
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1.35fr .65fr", gap: 16 }}>
       <Card>
-        <SectionTitle icon={<TrendingUp size={18} />} title="Évolution financière mensuelle" subtitle="Redevance, montant HTVA réel et marge" />
+        <SectionTitle icon={<TrendingUp size={18} />} title="Évolution financière mensuelle" subtitle={sansCout ? `Redevance, montant HTVA réel et marge. ${fmtMoney(sansCout)} de redevance viennent de sites sans coût connu, absents de la marge.` : "Redevance, montant HTVA réel et marge"} />
         <div style={{ height: 380, padding: 18 }}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartRows} margin={{ top: 8, right: 18, bottom: 8, left: 4 }}>

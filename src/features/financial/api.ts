@@ -156,6 +156,9 @@ export interface EvaluationStats {
   count_pc:        number;   // période courte
   count_hc:        number;   // hors catalogue
   count_total:     number;
+  /** Redevance des sites dont le coût du mois n'est pas connu : dans le total des redevances, pas dans la marge. */
+  redevance_sans_cout?: string;
+  count_sans_cout?:     number;
 }
 
 // ─── Analytics Types ──────────────────────────────────────────────────────────

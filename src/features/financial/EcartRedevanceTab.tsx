@@ -39,7 +39,7 @@ const recalcule = (d: EcartsRedevance) => d.montants === "CATALOGUE";
 const sourceDe = (d: EcartsRedevance) => `EnerTrack : évaluation financière du mois, avec le catalogue Redevance et cible Aktivco. Facture : ${SOURCE_FACTURE.toLowerCase().replace("akt inv. senegal", "Akt Inv. Senegal").replace("fuel", "Fuel")} (${d.fichier}, facture du ${jj(d.date_facture!)}).${recalcule(d) ? " Ce fichier dit seulement si le site est facturé : le montant est recalculé avec le même catalogue." : ""}`;
 
 /** Pourquoi EnerTrack n'a pas de redevance pour un site facturé. */
-const sansRedevance = (l: LigneEcart) => l.raison && l.connu && !l.evalue ? `Pas dans l'évaluation financière du mois : ${l.raison}.` : !l.connu ? "Ce site n'existe pas dans la Gestion des sites." : !l.evalue ? "Ce site n'est pas dans l'évaluation financière du mois : contrat Senelec non lié, ou payeur différent d'Aktivco."
+const sansRedevance = (l: LigneEcart) => l.raison && l.connu && !l.evalue ? `Pas dans l'évaluation financière du mois : ${l.raison}.` : !l.connu ? "Ce site n'existe pas dans la Gestion des sites." : !l.evalue ? "Ce site n'est pas dans l'évaluation financière du mois : payeur différent d'Aktivco, ou redevance Grid à Non."
   : !l.enertrack?.load_w ? "Aucun load connu pour ce site." : "Sa typologie, sa configuration et son load ne sont pas dans le catalogue.";
 
 export function explicationEcart(l: LigneEcart, d: EcartsRedevance): Explication {

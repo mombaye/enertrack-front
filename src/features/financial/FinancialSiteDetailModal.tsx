@@ -172,7 +172,7 @@ type SiteDetail = {
   };
   period: { year: number; month_start: number; month_end: number };
   summary: {
-    total_marge: string;
+    total_marge: string | null;
     count_ok: number;
     count_nok: number;
     count_hors_catalogue: number;
@@ -858,7 +858,7 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
           <>
             {/* KPI strip */}
             <div style={{ padding: 18, display: "grid", gridTemplateColumns: "repeat(6,minmax(145px,1fr))", gap: 10, flexShrink: 0 }}>
-              <KpiCard label="Marge cumulée" value={fmtMoney(aggregates.totalMarge)} sub={`${data.summary.count_ok} OK · ${data.summary.count_nok} NOK`} color={colorByValue(aggregates.totalMarge)} />
+              <KpiCard label="Marge cumulée" value={aggregates.totalMarge === null ? "n.d." : fmtMoney(aggregates.totalMarge)} sub={`${data.summary.count_ok} OK · ${data.summary.count_nok} NOK`} color={colorByValue(aggregates.totalMarge)} />
               <KpiCard label="Redevance" value={fmtMoney(aggregates.totalRedevance)} sub="Total attendu" color={C.blue[600]} />
               <KpiCard label="Montant HTVA" value={fmtMoney(aggregates.totalFacture)} sub="Facturé Sénélec" color={C.orange.main} />
               <KpiCard label="Écart Fact/FMS" value={fmtPct(aggregates.gapFms)} sub="Facturée vs mesure" color={Math.abs(aggregates.gapFms ?? 0) <= 10 ? C.ok.main : C.warn.main} />
