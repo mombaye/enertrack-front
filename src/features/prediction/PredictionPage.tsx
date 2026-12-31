@@ -703,7 +703,7 @@ export default function PredictionForecastPage() {
               Prévision consommation, météo & événements
             </h2>
             <div style={{ fontSize: 13, color: "rgba(255,255,255,.62)", maxWidth: 900 }}>
-              Prévision hybride basée sur l’historique factures, eFMS, estimations, météo, saisonnalité annuelle et événements mensuels.
+              Prévision hybride basée sur l’historique factures, mesures Snowflake, estimations, météo, saisonnalité annuelle et événements mensuels.
             </div>
           </div>
 
@@ -872,7 +872,7 @@ export default function PredictionForecastPage() {
 
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginTop: 12 }}>
                   <HelpBox tone="blue" icon={<LineIcon size={14} />} title="Historique" text="Compare la tendance récente et le même mois de N-1 / N-2." />
-                  <HelpBox tone="cyan" icon={<Activity size={14} />} title="eFMS & estimation" text="Utilise les signaux ACM, Grid et EstimationResult quand ils sont disponibles." />
+                  <HelpBox tone="cyan" icon={<Activity size={14} />} title="Mesures Snowflake & estimation" text="Utilise les signaux ACM, Grid et EstimationResult quand ils sont disponibles." />
                   <HelpBox tone="warn" icon={<CloudRain size={14} />} title="Météo & événements" text="Intègre hivernage, chaleur, pluie, Magal, Gamou, Korité, Tabaski…" />
                   <HelpBox tone="purple" icon={<Target size={14} />} title="Mois partiel" text="Sépare la consommation observée et le reste prédit." />
                 </div>

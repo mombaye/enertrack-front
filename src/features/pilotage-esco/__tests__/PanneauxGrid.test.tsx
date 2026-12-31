@@ -31,9 +31,9 @@ describe("Panneaux GRID de la maquette", () => {
     rep["/ecrans/conso/"] = { periodes: ["2026-11"], periode: "2026-11", tolerance_pct: 10, nb_exceptions: 1,
       lots: [{ periode: "2026-11", statut: null, libelle: "Non lancé", total: null, non_calculables: null, termine_le: null }],
       kpis: { nb_sites: 1, facturee_kwh: 1000, nb_facturee: 1, efms_kwh: null, nb_efms: 0, solaire_kwh: null, nb_solaire: 0, solaire_cible_kwh: null, hors_target: 1, au_dessus: 1, evalues_target: 1, sans_target: 0, sans_target_pct: 0 },
-      exceptions: [{ site_id: "DKR_0001", site_name: "A", zone: "DKR", facturee_kwh: 1000, efms_kwh: null, ecart_efms_pct: null, solaire_kwh: null, solaire_cible_kwh: null, target_kwh: 620, ecart_target_pct: 61.3, diagnostic: "Pas de mesure eFMS" }] };
+      exceptions: [{ site_id: "DKR_0001", site_name: "A", zone: "DKR", facturee_kwh: 1000, efms_kwh: null, ecart_efms_pct: null, solaire_kwh: null, solaire_cible_kwh: null, target_kwh: 620, ecart_target_pct: 61.3, diagnostic: "Pas de mesure Snowflake" }] };
     afficher(<SyntheseConso />);
-    expect(await screen.findByText("Pas de mesure eFMS")).toBeTruthy();
+    expect(await screen.findByText("Pas de mesure Snowflake")).toBeTruthy();
     expect(screen.getByText("Non lancé")).toBeTruthy();
     expect(screen.getAllByText("n.d.").length).toBeGreaterThan(1);
   });

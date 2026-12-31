@@ -204,7 +204,8 @@ function BlocHistorique({ h, marges, erreur, chargement, grid, fuel }: { h?: His
   const l = h?.lignes ?? [], kwh = (v: number | null) => (v == null ? "n.d." : nf(v));
   const d1 = (v: number | null, u: string) => (v == null ? null : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${u}`);
   const der = l.find((x) => x.facturee_kwh != null);
-  const tetes = ["Mois", ...(grid ? ["Facturé (kWh)", "eFMS (kWh)", "Écart"] : []), "Solaire / cible (kWh)", ...(fuel ? ["GE (L)"] : []), ...(grid ? ["Coût du kWh", "Marge GRID", "Certification"] : [])];
+  const res = l.find((x) => x.grid_dispo_h_jour != null);
+  const tetes = ["Mois", ...(grid ? ["Facturé (kWh)", "Mesuré Snowflake (kWh)", "Écart", "Réseau (h/jour)", "Coupures"] : []), "Solaire / cible (kWh)", ...(fuel ? ["GE (L)"] : []), ...(grid ? ["Coût du kWh", "Marge GRID", "Certification"] : [])];
   return (
     <Carte titre="Historique 6 mois — grid, solaire, carburant">
       {chargement ? <Skeleton h={160} /> : erreur ? <Nd raison="Historique non accessible." /> : l.length === 0 ? <Nd raison="Aucune consommation sur les 12 derniers mois." /> : (
@@ -214,6 +215,7 @@ function BlocHistorique({ h, marges, erreur, chargement, grid, fuel }: { h?: His
               <Mini label="Énergie facturée" valeur={der ? `${nf(der.facturee_kwh!)} kWh` : null} sous={der ? moisFr(der.periode) : undefined} />
               <Mini label="Part solaire" valeur={d1(der?.part_solaire_pct ?? null, "%")} sous="solaire ÷ (solaire + facturé), hors groupe" />
               <Mini label="Coût Sénélec du kWh" valeur={d1(der?.cout_kwh ?? null, "F")} sous="facture HT ÷ kWh facturés, hors carburant et O&M" />
+              <Mini label="Réseau disponible" valeur={d1(res?.grid_dispo_h_jour ?? null, "h/jour")} sous={res ? `${moisFr(res.periode)} · ${res.grid_coupures == null ? "coupures n.d." : `${nf(res.grid_coupures)} coupure${res.grid_coupures > 1 ? "s" : ""}`}` : l[0]?.grid_motif ?? undefined} />
             </div>
           )}
           <div style={{ overflowX: "auto" }}>
@@ -225,7 +227,8 @@ function BlocHistorique({ h, marges, erreur, chargement, grid, fuel }: { h?: His
                   return (
                     <tr key={x.periode} style={{ background: i % 2 ? FT.cardAlt : "#fff" }}>
                       <td style={{ ...tdCompact, fontWeight: 700 }}>{moisFr(x.periode)}</td>
-                      {grid && <><td style={tdCompact}>{kwh(x.facturee_kwh)}</td><td style={tdCompact}>{kwh(x.efms_kwh)}</td><td style={tdCompact}>{d1(x.ecart_pct, "%") ?? "n.d."}</td></>}
+                      {grid && <><td style={tdCompact}>{kwh(x.facturee_kwh)}</td><td style={tdCompact} title={x.mesure_motif ?? (x.mesure_source === "ACM" ? "Compteur AC : pas de mesure Grid ce mois" : undefined)}>{kwh(x.efms_kwh)}{x.mesure_source === "ACM" ? " · ACM" : ""}</td><td style={tdCompact}>{d1(x.ecart_pct, "%") ?? "n.d."}</td>
+                        <td style={tdCompact} title={x.grid_motif ?? undefined}>{d1(x.grid_dispo_h_jour ?? null, "h") ?? "n.d."}</td><td style={tdCompact} title={x.grid_motif ?? undefined}>{kwh(x.grid_coupures ?? null)}</td></>}
                       <td style={tdCompact}>{kwh(x.solaire_kwh)} / {kwh(x.solaire_cible_kwh)}</td>
                       {fuel && <td style={tdCompact}>{kwh(x.litres_ge)}</td>}
                       {grid && <><td style={tdCompact}>{d1(x.cout_kwh, "F") ?? "n.d."}</td><td style={{ ...tdCompact, fontWeight: 800, color: Number(m) < 0 ? FT.red : FT.text }}>{fcfa(m) ?? "n.d."}</td><td style={tdCompact}>{x.certification ?? "n.d."}</td></>}

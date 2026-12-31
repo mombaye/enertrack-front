@@ -117,6 +117,13 @@ type ConsoRow = {
   solar_kwh: number | null;
   solar_target_kwh: string | null;
   unavail_hours: number | null;
+  // Réseau électrique et façon dont la mesure Snowflake a été obtenue
+  fms_grid_jours?: number | null;
+  fms_grid_ramene?: boolean;
+  fms_acm_motif?: string | null;
+  grid_dispo_h_jour?: number | null;
+  grid_coupures?: number | null;
+  grid_motif?: string | null;
   fms_available: boolean;
   acm_available: boolean;
   ratio_fms: string | null;
@@ -482,19 +489,25 @@ function MargeTable({ rows }: { rows: MargeRow[] }) {
   );
 }
 
+function Nd({ motif }: { motif?: string | null }) {
+  return <span style={{ color: C.slate[400] }} title={motif ?? undefined}>n.d.</span>;
+}
+
 function ConsoTable({ rows }: { rows: ConsoRow[] }) {
   if (!rows.length) return <EmptyBlock title="Aucune consommation" text="Aucune donnée de consommation disponible pour ce site sur la période." />;
 
   return (
-    <TableShell minWidth={1180}>
+    <TableShell minWidth={1340}>
       <thead>
         <tr>
           <Th>Période</Th>
           <Th right>Jours</Th>
           <Th right>Facturée</Th>
-          <Th right>FMS/Grid</Th>
+          <Th right>Grid</Th>
           <Th right>ACM</Th>
-          <Th center>Δ FMS</Th>
+          <Th center>Δ mesure</Th>
+          <Th right>Réseau</Th>
+          <Th right>Coupures</Th>
           <Th right>Target</Th>
           <Th center>Δ Target</Th>
           <Th right>Solaire</Th>
@@ -512,9 +525,11 @@ function ConsoTable({ rows }: { rows: ConsoRow[] }) {
               <Td><strong style={{ color: C.blue[800], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{r.period}</strong></Td>
               <Td right>{r.nb_jours ?? "—"}</Td>
               <Td right><strong style={{ color: C.blue[700], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtKwh(r.conso_facturee)}</strong></Td>
-              <Td right>{r.conso_fms ? <strong style={{ color: C.cyan.dark, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtKwh(r.conso_fms)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</Td>
-              <Td right>{r.conso_acm ? <strong style={{ color: C.purple.dark, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtKwh(r.conso_acm)}</strong> : <span style={{ color: C.slate[400] }}>—</span>}</Td>
+              <Td right>{r.conso_fms ? <strong style={{ color: C.cyan.dark, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }} title={r.fms_grid_ramene ? `${r.fms_grid_jours ?? "?"} jours mesurés, ramenés au mois entier` : undefined}>{fmtKwh(r.conso_fms)}{r.fms_grid_ramene ? " *" : ""}</strong> : <Nd motif="Pas de mesure Grid sur Snowflake pour ce mois." />}</Td>
+              <Td right>{r.conso_acm ? <strong style={{ color: C.purple.dark, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{fmtKwh(r.conso_acm)}</strong> : <Nd motif={r.fms_acm_motif ?? "Pas de mesure du compteur AC sur Snowflake pour ce mois."} />}</Td>
               <Td center><DeltaBadge value={deltaPct(fmsMain, r.conso_facturee)} /></Td>
+              <Td right>{r.grid_dispo_h_jour != null ? `${fmt(r.grid_dispo_h_jour, 1)} h/jour` : <Nd motif={r.grid_motif} />}</Td>
+              <Td right>{r.grid_coupures != null ? fmt(r.grid_coupures) : <Nd motif={r.grid_motif} />}</Td>
               <Td right>{fmtKwh(r.conso_target)}</Td>
               <Td center><DeltaBadge value={deltaPct(r.conso_facturee, r.conso_target)} /></Td>
               <Td right>{r.solar_kwh !== null ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.solar.dark, fontWeight: 900 }}><Sun size={12} />{fmtKwh(r.solar_kwh)}</span> : <span style={{ color: C.slate[400] }}>—</span>}</Td>
@@ -550,7 +565,7 @@ function BillingTable({ rows }: { rows: BillingRow[] }) {
           <tr key={r.period} style={{ background: i % 2 ? C.slate[50] : "#fff" }}>
             <Td><strong style={{ color: C.blue[800], fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{r.period}</strong></Td>
             <Td right><MoneyCell value={r.montant_hors_tva ?? r.montant_htva} positiveGood={false} /></Td>
-            <Td right>{fmtKwh(r.energie)}</Td>
+            <Td right>{fmtMoney(r.energie)}</Td>
             <Td right>{fmtMoney(r.abonnement)}</Td>
             <Td right>{fmtMoney(r.montant_cosinus_phi)}</Td>
             <Td right>{fmtMoney(r.penalite_abonnement)}</Td>
@@ -621,7 +636,7 @@ function ConsoChart({ rows }: { rows: ConsoRow[] }) {
           <Tooltip content={<ChartTooltip />} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
           <Area type="monotone" dataKey="facturee" name="Facturée" stroke={C.blue[600]} fill="url(#factFill)" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-          <Line type="monotone" dataKey="fms" name="FMS/ACM" stroke={C.cyan.main} strokeWidth={2.2} strokeDasharray="6 4" dot={false} connectNulls />
+          <Line type="monotone" dataKey="fms" name="Mesurée (Snowflake)" stroke={C.cyan.main} strokeWidth={2.2} strokeDasharray="6 4" dot={false} connectNulls />
           <Line type="monotone" dataKey="target" name="Target" stroke={C.ok.main} strokeWidth={2.1} dot={{ r: 3 }} connectNulls />
           <Line type="monotone" dataKey="solar" name="Solaire" stroke={C.solar.main} strokeWidth={2.1} dot={{ r: 3 }} connectNulls />
         </ComposedChart>
@@ -692,6 +707,16 @@ function DiagnosticsPanel({ diagnostics }: { diagnostics: Diagnostic[] }) {
 // Main component
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Écart entre le facturé et une référence, sur les seuls mois qui ont les deux : un mois mesuré sans facture ne le fausse pas.
+export function ecartMemesMois(rows: ConsoRow[], ref: (r: ConsoRow) => number | null): number | null {
+  let facturee = 0, reference = 0;
+  for (const r of rows) {
+    const f = toNum(r.conso_facturee), v = ref(r);
+    if (f !== null && v !== null) { facturee += f; reference += v; }
+  }
+  return reference > 0 ? (facturee / reference - 1) * 100 : null;
+}
+
 export default function FinancialSiteDetailModal({ siteId, siteName, year, monthStart, monthEnd, onClose }: FinancialSiteDetailModalProps) {
   const [data, setData] = useState<SiteDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -755,8 +780,8 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
     const totalCosphi = toNum(data?.summary.billing_total_cosphi);
     const totalPenalite = toNum(data?.summary.billing_total_penalite);
 
-    const gapFms = totalFacturee !== null && totalFms !== null && totalFms > 0 ? (totalFacturee / totalFms - 1) * 100 : null;
-    const gapTarget = totalFacturee !== null && totalTarget !== null && totalTarget > 0 ? (totalFacturee / totalTarget - 1) * 100 : null;
+    const gapFms = ecartMemesMois(consoRows as ConsoRow[], (r) => toNum(r.conso_fms) ?? toNum(r.conso_acm));
+    const gapTarget = ecartMemesMois(consoRows as ConsoRow[], (r) => toNum(r.conso_target));
     const gapSolar = totalSolar !== null && totalSolarTarget !== null && totalSolarTarget > 0 ? (totalSolar / totalSolarTarget - 1) * 100 : null;
     const costKwh = totalFacturee !== null && totalFacture !== null && totalFacturee > 0 ? totalFacture / totalFacturee : null;
 
@@ -861,7 +886,7 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
               <KpiCard label="Marge cumulée" value={aggregates.totalMarge === null ? "n.d." : fmtMoney(aggregates.totalMarge)} sub={`${data.summary.count_ok} OK · ${data.summary.count_nok} NOK`} color={colorByValue(aggregates.totalMarge)} />
               <KpiCard label="Redevance" value={fmtMoney(aggregates.totalRedevance)} sub="Total attendu" color={C.blue[600]} />
               <KpiCard label="Montant HTVA" value={fmtMoney(aggregates.totalFacture)} sub="Facturé Sénélec" color={C.orange.main} />
-              <KpiCard label="Écart Fact/FMS" value={fmtPct(aggregates.gapFms)} sub="Facturée vs mesure" color={Math.abs(aggregates.gapFms ?? 0) <= 10 ? C.ok.main : C.warn.main} />
+              <KpiCard label="Écart facturé / mesuré" value={fmtPct(aggregates.gapFms)} sub="Mesure Snowflake, mêmes mois" color={Math.abs(aggregates.gapFms ?? 0) <= 10 ? C.ok.main : C.warn.main} />
               <KpiCard label="Coût moyen" value={aggregates.costKwh !== null ? `${fmt(aggregates.costKwh)} FCFA/kWh` : "—"} sub="HTVA / kWh" color={C.cyan.main} />
               <KpiCard label="Pénalités" value={fmtMoney((aggregates.totalCosphi ?? 0) + (aggregates.totalPenalite ?? 0))} sub="Cos φ + puissance" color={C.nok.main} />
             </div>
@@ -935,7 +960,7 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
                   </div>
 
                   <Panel style={{ gridColumn: "1 / -1" }}>
-                    <PanelTitle icon={<Activity size={18} />} title="Consommations multi-sources" subtitle="Facturée, FMS/ACM, target et solaire" />
+                    <PanelTitle icon={<Activity size={18} />} title="Consommations multi-sources" subtitle="Facturée, mesurée sur Snowflake (Grid, sinon ACM), target et solaire" />
                     <ConsoChart rows={consoRows} />
                   </Panel>
                 </div>
@@ -950,7 +975,7 @@ export default function FinancialSiteDetailModal({ siteId, siteName, year, month
 
               {tab === "conso" ? (
                 <Panel>
-                  <PanelTitle icon={<Activity size={18} />} title="Comparaison consommation" subtitle="Facturée vs FMS/ACM vs target vs solaire" right={<Badge tone="cyan">Δ FMS {fmtPct(aggregates.gapFms)}</Badge>} />
+                  <PanelTitle icon={<Activity size={18} />} title="Comparaison consommation" subtitle="Facturée, mesures Snowflake du mois (Grid, ACM, réseau), target et solaire · * mois incomplet ramené au mois entier" right={<Badge tone="cyan">Facturé / mesuré {fmtPct(aggregates.gapFms)}</Badge>} />
                   <div style={{ padding: 16 }}>{displayMode === "chart" ? <ConsoChart rows={consoRows} /> : <ConsoTable rows={consoRows} />}</div>
                 </Panel>
               ) : null}

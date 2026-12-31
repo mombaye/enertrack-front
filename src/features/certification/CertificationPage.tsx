@@ -92,10 +92,10 @@ const RULE_PILL: Record<string, string> = {
 // ✅ Grid = primaire, ACM = fallback
 function getSourceTag(r: CertificationResult): { label: string; cls: string; title: string } {
   if (!r.fms_available && !r.acm_available)
-    return { label: "—",    cls: "bg-slate-50   text-slate-400  border-slate-200",  title: "Aucune source eFMS" };
+    return { label: "—",    cls: "bg-slate-50   text-slate-400  border-slate-200",  title: "Aucune mesure sur Snowflake" };
   if (r.acm_available)
     return { label: "ACM",  cls: "bg-violet-50  text-violet-700 border-violet-200", title: "ACM (fallback Grid absent)" };
-  return { label: "Grid",   cls: "bg-sky-50     text-sky-700    border-sky-200",    title: "FMS Grid (source primaire)" };
+  return { label: "Grid",   cls: "bg-sky-50     text-sky-700    border-sky-200",    title: "Grid, lu sur Snowflake (source primaire)" };
 }
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
@@ -721,7 +721,7 @@ function ResultRow({ result: listed }: { result: CertificationResult }) {
                     Grid indisponible — ACM utilisé pour la certification
                   </p>
                 ) : !result.fms_available ? (
-                  <p className="text-[11px] text-slate-400">Aucune donnée eFMS</p>
+                  <p className="text-[11px] text-slate-400">Aucune mesure Snowflake sur la période</p>
                 ) : (
                   /* Grid disponible et utilisé */
                   <>

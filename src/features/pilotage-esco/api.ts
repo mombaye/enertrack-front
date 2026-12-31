@@ -185,7 +185,9 @@ export interface EcartsReferentiel {
 
 export interface HistoriqueSite {
   site_id: string;
-  lignes: { periode: string; facturee_kwh: number | null; efms_kwh: number | null; ecart_pct: number | null; solaire_kwh: number | null; solaire_cible_kwh: number | null;
+  // efms_kwh : nom d'origine gardé dans l'API ; la mesure vient de Snowflake (Grid, sinon compteur AC)
+  lignes: { periode: string; facturee_kwh: number | null; efms_kwh: number | null; mesure_source?: "Grid" | "ACM" | null; mesure_motif?: string | null;
+    grid_dispo_h_jour?: number | null; grid_coupures?: number | null; grid_motif?: string | null; ecart_pct: number | null; solaire_kwh: number | null; solaire_cible_kwh: number | null;
     litres_ge: number | null; cout_kwh: number | null; part_solaire_pct: number | null; certification: string | null }[];
 }
 
